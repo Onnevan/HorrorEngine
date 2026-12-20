@@ -9,11 +9,11 @@ const door=box(0,1.15,-2,1.78,2.3,.16,0x493326);box(-1.7,.8,1,1.5,.15,.8,0x59402
 const key=new T.Group();const mat=new T.MeshStandardMaterial({color:0xc9a044,metalness:.7,roughness:.35,emissive:0x332200});const ring=new T.Mesh(new T.TorusGeometry(.09,.025,8,20),mat);ring.rotation.x=-Math.PI/2;key.add(ring);const shaft=new T.Mesh(new T.BoxGeometry(.23,.035,.045),mat);shaft.position.x=.17;key.add(shaft);const tooth=new T.Mesh(new T.BoxGeometry(.04,.035,.09),mat);tooth.position.set(.26,0,.035);key.add(tooth);key.position.set(-1.7,.93,1);scene.add(key);
 const keys=new Set();let held=false,opened=false,yaw=0,pitch=0;const msg=document.querySelector('#msg');function use(){const p=camera.position;if(!held&&p.distanceTo(key.position)<2){held=true;key.visible=false;document.querySelector('#inv').textContent='Inventario: llave';msg.textContent='Has recogido la llave.';}else if(!opened&&p.distanceTo(door.position)<2.5){if(!held){msg.textContent='La puerta está cerrada.';return;}opened=true;door.position.x=2;solids.splice(solids.indexOf(door),1);msg.textContent='Algo se mueve al fondo del pasillo...';lamp.intensity=8;setTimeout(()=>lamp.intensity=35,900);}else msg.textContent='Acércate a un objeto.';}
 addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.key.toLowerCase()==='e'&&!e.repeat)use();if(e.key.toLowerCase()==='f'&&!e.repeat)lamp.visible=!lamp.visible;});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key);});document.querySelector('#act').onclick=use;document.querySelector('#light').onclick=()=>lamp.visible=!lamp.visible;
-// Independent touch zones: left look, right floating movement.
+// Independent touch zones: right look, left floating movement.
 const canvas=renderer.domElement;
 let look=null,move=null,mx=0,my=0;
 canvas.onpointerdown=e=>{
- const isLook=e.pointerType==='mouse'||e.clientX<innerWidth/2;
+ const isLook=e.pointerType==='mouse'||e.clientX>=innerWidth/2;
  if(isLook){if(look)return;look={id:e.pointerId,x:e.clientX,y:e.clientY};}
  else {if(move)return;move={id:e.pointerId,x:e.clientX,y:e.clientY};mx=my=0;}
  canvas.setPointerCapture(e.pointerId);
