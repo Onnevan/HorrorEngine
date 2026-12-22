@@ -2,7 +2,7 @@ import * as T from 'three';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
 const loader=new T.TextureLoader(),cache=new Map();
 function tex(path,color){if(!path)return null;const k=path+color;if(!cache.has(k)){const t=loader.load(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
-export function materialId(d){return d.material||({Pared:'plaster',Suelo:'tiles',Techo:'concrete',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
+export function materialId(d){return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'concrete',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 export function material(d){const m=catalog.materials[materialId(d)];return new T.MeshStandardMaterial({color:m?0xffffff:d.color,roughness:m?.roughness??.85,map:tex(m?.map,true),normalMap:tex(m?.normal,false),roughnessMap:tex(m?.roughnessMap,false),transparent:d.type==='Ventana',opacity:d.type==='Ventana'?.5:1})}
 export function box(w,h,d){const g=new T.BoxGeometry(w,h,d),uv=g.attributes.uv;for(let i=0;i<24;i++){const f=Math.floor(i/4),a=f<2?d:w,b=f<2?h:f<4?d:h;uv.setXY(i,uv.getX(i)*a,uv.getY(i)*b)}return g}
 export function shadows(root){root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}})}
