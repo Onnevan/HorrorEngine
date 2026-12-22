@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {procedural} from './pbr.js?v=2';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
+try{const r=await fetch('./assets/texture-pack.json',{cache:'no-cache'});if(r.ok){const pack=await r.json();for(const [id,m] of Object.entries(pack.materials||{}))catalog.materials[id]={...catalog.materials[id],...m}}}catch(e){console.warn('Texture pack unavailable',e)}
 const loader=new T.TextureLoader(),cache=new Map();
 function tex(path,color){if(!path)return null;const k=path+color;if(!cache.has(k)){const t=loader.load(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
 export function materialId(d){return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'concrete',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
