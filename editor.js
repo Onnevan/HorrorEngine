@@ -161,3 +161,18 @@ canvas.addEventListener('pointerdown',e=>{if(mode!=='plan'||$('landBrush').value
 canvas.addEventListener('pointermove',e=>{if(brushPointer!==e.pointerId)return;e.stopImmediatePropagation();paintLandscape(e)},true);for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(brushPointer!==e.pointerId)return;brushPointer=null;lastBrush=null;e.stopImmediatePropagation()},true);
 
 const previewBases=new Map();function beginRecord(id){if(!meshes.has(id))return;window.heRecordTarget=id;tool='Seleccionar';attachGizmo()}function endRecord(){window.heRecordTarget=null;attachGizmo()}function capturePose(id){const root=meshes.get(id),d=data.find(v=>v.id===id);if(!root||!d)return null;return {x:root.position.x-d.x,y:root.position.y-d.y,z:root.position.z-d.z,rx:root.rotation.x*180/Math.PI,ry:root.rotation.y*180/Math.PI-d.rot,rz:root.rotation.z*180/Math.PI,sx:root.scale.x,sy:root.scale.y,sz:root.scale.z}}function restorePreview(){for(const [root,b] of previewBases){root.position.copy(b.p);root.rotation.copy(b.r);root.scale.copy(b.s)}previewBases.clear()}function previewKeys(clips,t){restorePreview();for(const c of clips){if(c.a.type!=='animate'||c.at>t)continue;const root=meshes.get(c.a.target);if(!root)continue;if(!previewBases.has(root))previewBases.set(root,baseTransform(root));applyKeys(root,baseTransform(root),sampleKeys(c.a.keys||[],t-c.at))}}let timelineOwner=null;let timeline=null;function timelineRefresh(){if(window.heTimeline&&!$('timelinePanel').hidden)timeline.render()}timeline=window.heTimeline=createTimeline($('timelineContent'),{selected:()=>data.find(d=>d.id===timelineOwner),followSelection:()=>{timelineOwner=selected},actions,checkpoint,targets:()=>data.filter(d=>['GLB','Objeto','Mesa','Caja'].includes(d.type)),preview:previewKeys,restore:restorePreview,beginRecord,endRecord,capture:capturePose,changed:()=>renderLogic()});$('toggleTimeline').onclick=()=>{const p=$('timelinePanel');p.hidden=!p.hidden;if(p.hidden){timeline.stop();timelineOwner=null}else{timelineOwner=selected;timeline.render()}window.dispatchEvent(new Event('resize'))};$('closeTimeline').onclick=()=>$('toggleTimeline').click();
+
+
+function frameSelected(){
+ const id=window.heRecordTarget||selected,d=data.find(v=>v.id===id);if(!d){status('Selecciona un objeto para encuadrar');return}
+ if(transforming||flyLook)return;
+ const root=meshes.get(id),bounds=new T.Box3();
+ if(root){root.updateWorldMatrix(true,true);bounds.setFromObject(root)}
+ if(bounds.isEmpty()){const a=(d.rot||0)*Math.PI/180,ex=(Math.abs(Math.cos(a))*d.w+Math.abs(Math.sin(a))*d.depth)/2,ez=(Math.abs(Math.sin(a))*d.w+Math.abs(Math.cos(a))*d.depth)/2;bounds.min.set(d.x-ex,d.y-d.h/2,d.z-ez);bounds.max.set(d.x+ex,d.y+d.h/2,d.z+ez)}
+ const c=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+ if(mode==='plan'){top.position.x=c.x;top.position.z=c.z;zoom=T.MathUtils.clamp(11/Math.max(.15,size.z,size.x*host.clientHeight/Math.max(1,host.clientWidth)),.015,32);top.zoom=zoom;top.updateProjectionMatrix();top.updateMatrixWorld(true)}
+ else{const dir=perspective.position.clone().sub(orbit.target);if(dir.lengthSq()<1e-8)dir.set(1,.7,1);dir.normalize();const vf=perspective.fov*Math.PI/360,hf=Math.atan(Math.tan(vf)*perspective.aspect),radius=Math.max(.15,size.length()/2),dist=Math.max(.35,radius/Math.sin(Math.min(vf,hf))*1.2);orbit.target.copy(c);perspective.position.copy(c).addScaledVector(dir,dist);orbit.update()}
+ status('Encuadrado: '+d.name)
+}
+$('frameSelected').onclick=frameSelected;
+window.addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||editingText())return;if(e.code==='KeyF'||e.code==='NumpadDecimal'){e.preventDefault();frameSelected()}});
