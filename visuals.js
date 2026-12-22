@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {procedural} from './pbr.js?v=1';
+import {procedural} from './pbr.js?v=2';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
 const loader=new T.TextureLoader(),cache=new Map();
 function tex(path,color){if(!path)return null;const k=path+color;if(!cache.has(k)){const t=loader.load(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
