@@ -1,0 +1,21 @@
+{
+  "materials": {
+    "plaster": {
+      "map": "assets/textures/plaster.svg",
+      "roughness": 0.92
+    },
+    "concrete": {
+      "map": "assets/textures/concrete.svg",
+      "roughness": 0.95
+    },
+    "tiles": {
+      "map": "assets/textures/tiles.svg",
+      "roughness": 0.65
+    },
+    "wood": {
+      "map": "assets/textures/wood.svg",
+      "roughness": 0.8
+    }
+  },
+  "models": []
+}
