@@ -57,5 +57,30 @@
       "metalness": 0
     }
   },
-  "models": []
+  "models": [
+    {
+      "name": "Camilla hospital",
+      "path": "assets/models/hospital-bed.gltf",
+      "license": "CC0",
+      "prototype": true
+    },
+    {
+      "name": "Taquilla metálica",
+      "path": "assets/models/locker.gltf",
+      "license": "CC0",
+      "prototype": true
+    },
+    {
+      "name": "Escritorio",
+      "path": "assets/models/desk.gltf",
+      "license": "CC0",
+      "prototype": true
+    },
+    {
+      "name": "Estantería",
+      "path": "assets/models/bookcase.gltf",
+      "license": "CC0",
+      "prototype": true
+    }
+  ]
 }
