@@ -1,4 +1,4 @@
-import {catalog,materialId,material,box,shadows,setupRenderer,light as makeLight} from './visuals.js?v=2';
+import {catalog,materialId,material,box,shadows,setupRenderer,light as makeLight} from './visuals.js?v=12';
 import {generateBuilding} from './generator.js?v=4';
 import {wallParts,floorParts,connection,addConnection} from './architecture.js?v=3';
 import * as T from 'three';
@@ -53,7 +53,7 @@ $('undo').onclick=()=>{if(history.length){const s=JSON.parse(history.pop());data
 function save(){try{localStorage.setItem('horror-level',JSON.stringify(data));localStorage.setItem('horror-levels',JSON.stringify(levels));status('Escena guardada');return true}catch{status('Sin espacio local: exporta JSON');return false}}$('save').onclick=save;
 $('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:2,objects:data,levels},null,2)],{type:'application/json'}));a.download='level.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const v=JSON.parse(await $('file').files[0].text());if(!Array.isArray(v.objects)||v.objects.some(d=>!defs[d.type]||!['x','y','z','w','h','depth','rot','color'].every(k=>Number.isFinite(d[k]))))throw Error();checkpoint();data=v.objects;levels=v.levels||[{id:'base',name:'Planta baja',height:0}];activeLevel=levels[0].id;refreshLevels();selected=null;build()}catch{status('JSON no válido')}};
-$('play').onclick=()=>{if(save())location.href='./preview.html?v=10'};
+$('play').onclick=()=>{if(save())location.href='./test-pbr-012.html'};
 function refreshLevels(){$('level').replaceChildren();for(const l of levels){const o=document.createElement('option');o.value=l.id;o.textContent=l.name+' · '+l.height+' m';$('level').append(o)}$('level').value=activeLevel;const h=levels.find(l=>l.id===activeLevel)?.height||0;$('targetLevel').replaceChildren();for(const l of levels.filter(l=>l.height>h)){const o=document.createElement('option');o.value=l.id;o.textContent=l.name;$('targetLevel').append(o)}top.position.y=h+30;plane.constant=-h;scene.children.find(o=>o.type==='GridHelper').position.y=h}
 $('level').onchange=()=>{activeLevel=$('level').value;selected=null;chainEnd=null;refreshLevels();build()};$('addLevel').onclick=()=>{const name=prompt('Nombre de la planta','Planta '+levels.length);if(!name)return;const raw=prompt('Cota en metros',String(Math.max(...levels.map(l=>l.height))+3));if(raw===null||!Number.isFinite(Number(raw)))return;checkpoint();activeLevel=uid();levels.push({id:activeLevel,name,height:Number(raw)});selected=null;chainEnd=null;refreshLevels();build()};
 try{data=JSON.parse(localStorage.getItem('horror-level')||'[]');levels=JSON.parse(localStorage.getItem('horror-levels')||'null')||levels;activeLevel=levels[0].id}catch{}
