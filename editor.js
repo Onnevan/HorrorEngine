@@ -1,4 +1,4 @@
-import {atmosphere} from './atmosphere.js?v=4';
+import {atmosphere} from './atmosphere.js?v=5';
 import {effects,animateLight} from './light-effects.js?v=32';
 import {createGI} from './rendering-016.js?v=31';
 import {doorAssembly,syncDoors} from './doors.js?v=1';
