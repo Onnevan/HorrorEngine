@@ -15,6 +15,22 @@
     "wood": {
       "map": "assets/textures/wood.svg",
       "roughness": 0.8
+    },
+    "wallpaper": {
+      "map": "assets/textures/wallpaper.svg",
+      "roughness": 0.9
+    },
+    "parquet": {
+      "map": "assets/textures/parquet.svg",
+      "roughness": 0.65
+    },
+    "carpet": {
+      "map": "assets/textures/carpet.svg",
+      "roughness": 0.9
+    },
+    "paint": {
+      "map": "assets/textures/paint.svg",
+      "roughness": 0.9
     }
   },
   "models": []
