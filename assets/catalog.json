@@ -62,25 +62,29 @@
       "name": "Camilla hospital",
       "path": "assets/models/hospital-bed.gltf",
       "license": "CC0",
-      "prototype": true
+      "prototype": true,
+      "id": "builtin:hospital-bed"
     },
     {
       "name": "Taquilla metálica",
       "path": "assets/models/locker.gltf",
       "license": "CC0",
-      "prototype": true
+      "prototype": true,
+      "id": "builtin:locker"
     },
     {
       "name": "Escritorio",
       "path": "assets/models/desk.gltf",
       "license": "CC0",
-      "prototype": true
+      "prototype": true,
+      "id": "builtin:desk"
     },
     {
       "name": "Estantería",
       "path": "assets/models/bookcase.gltf",
       "license": "CC0",
-      "prototype": true
+      "prototype": true,
+      "id": "builtin:bookcase"
     }
   ]
 }
