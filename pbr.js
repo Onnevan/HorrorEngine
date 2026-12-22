@@ -7,8 +7,8 @@ function noise(x,y,k){x*=k;y*=k;const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-
 const clamp=v=>Math.max(0,Math.min(1,v)),fract=v=>v-Math.floor(v);
 export function procedural(id){if(cache.has(id))return cache.get(id);const p=profiles[id];if(!p)return {};const H=new Float32Array(N*N),R=new Float32Array(N*N),C=new Uint8ClampedArray(N*N*4);
 for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=i/N,y=j/N,k=j*N+i,n=noise(x,y,8),fine=noise(x,y,128),cloud=noise(x,y,3),grain=hash(i,j),wear=clamp((cloud*.65+n*.35-.55)*3),crack=Math.abs(noise(x,y,12)-.5)<.012&&n>.55;let h=.5+(fine-.5)*.12+(grain-.5)*.035,c=1+(n-.5)*.24+(fine-.5)*.12-wear*.35,rough=p[3]+(fine-.5)*.18+wear*.12;
-if(id==='tiles'){const u=fract(x*3),v=fract(y*3),edge=Math.min(u,1-u,v,1-v),grout=clamp(edge/.025);h=.18+.58*grout+(fine-.5)*.025;c*=.48+.52*grout;rough=.94-.43*grout+wear*.2}
-if(id==='wood'||id==='parquet'){const row=Math.floor(y*6),u=fract(x*2+row*.5),v=fract(y*6),edge=Math.min(u,1-u,v,1-v),joint=clamp(edge/.018),g=Math.sin(TAU*(y*65+noise(x,y,5)*2+Math.sin(x*TAU*3)*.35));h=.25+.4*joint+g*.055;c*= (.62+.38*joint)*(1+g*.15+(hash(Math.floor(x*2+row*.5),row)-.5)*.25);rough+=g*.08}
+if(id==='tiles'){const u=fract(x*3),v=fract(y*3),edge=Math.min(u,1-u,v,1-v),grout=clamp(edge/.025);h=.18+.58*grout+(fine-.5)*.025;c*=.48+.52*grout;rough=.92-.69*grout+wear*.32+(fine-.5)*.12}
+if(id==='wood'||id==='parquet'){const row=Math.floor(y*6),u=fract(x*2+row*.5),v=fract(y*6),edge=Math.min(u,1-u,v,1-v),joint=clamp(edge/.018),g=Math.sin(TAU*(y*65+noise(x,y,5)*2+Math.sin(x*TAU*3)*.35));h=.25+.4*joint+g*.055;c*= (.62+.38*joint)*(1+g*.15+(hash(Math.floor(x*2+row*.5),row)-.5)*.25);rough=(id==='parquet'?.32:.55)+g*.09+wear*.28+(1-joint)*.45}
 if(id==='wallpaper'){const u=x*TAU*4,v=y*TAU*4,orn=Math.pow(Math.abs(Math.cos(u+Math.sin(v)*1.5)*Math.cos(v)),7);c*=.85+orn*.55;h+=orn*.045}
 if(id==='carpet'){const u=x*TAU*8,v=y*TAU*8,orn=Math.pow(Math.abs(Math.cos(u)*Math.cos(v)),6);c*=.85+orn*.45;h=.5+(grain-.5)*.35+orn*.07}
 if(['plaster','concrete','paint'].includes(id)){h+=(n-.5)*.16;if(crack){h-=.18;c*=.55}if(id==='concrete'&&grain>.985){h-=.18;c*=.65}}
