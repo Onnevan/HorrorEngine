@@ -1,36 +1,60 @@
 {
   "materials": {
     "plaster": {
-      "map": "assets/textures/plaster.svg",
-      "roughness": 0.92
+      "roughness": 0.92,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     },
     "concrete": {
-      "map": "assets/textures/concrete.svg",
-      "roughness": 0.95
+      "roughness": 0.95,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     },
     "tiles": {
-      "map": "assets/textures/tiles.svg",
-      "roughness": 0.65
+      "roughness": 0.65,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     },
     "wood": {
-      "map": "assets/textures/wood.svg",
-      "roughness": 0.8
+      "roughness": 0.8,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     },
     "wallpaper": {
-      "map": "assets/textures/wallpaper.svg",
-      "roughness": 0.9
+      "roughness": 0.9,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     },
     "parquet": {
-      "map": "assets/textures/parquet.svg",
-      "roughness": 0.65
+      "roughness": 0.65,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     },
     "carpet": {
-      "map": "assets/textures/carpet.svg",
-      "roughness": 0.9
+      "roughness": 0.9,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     },
     "paint": {
-      "map": "assets/textures/paint.svg",
-      "roughness": 0.9
+      "roughness": 0.9,
+      "procedural": true,
+      "normalStrength": 0.65,
+      "bumpScale": 0.025,
+      "metalness": 0
     }
   },
   "models": []
