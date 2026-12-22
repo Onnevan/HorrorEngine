@@ -2,11 +2,11 @@ import {readPrefabs,savePrefabs,capturePrefab,applyPrefab,detachPrefab} from './
 import {registerAsset,registerAssets} from './asset-registry.js?v=1';
 import {visualSlot,visualSource,setVisual,resetVisual,sameVisual} from './entities.js';
 import {atmosphere} from './atmosphere.js?v=5';
-import {effects,animateLight} from './light-effects.js?v=32';
+import {effects,animateLight} from './light-effects.js?v=33';
 import {createGI} from './rendering-016.js?v=31';
-import {doorAssembly,syncDoors} from './doors.js?v=2';
+import {doorAssembly,syncDoors} from './doors.js?v=3';
 import {events,conditions,actions} from './logic.js?v=1';
-import {assetSize,fittedAsset,attachVisual} from './model-assets.js?v=2';
+import {assetSize,fittedAsset,attachVisual,assetSockets} from './model-assets.js?v=3';
 import {library,publish} from './level-library.js?v=1';
 import {catalog,materialId,material,box,shadows,setupRenderer,light as makeLight} from './visuals.js?v=20';
 import {generateBuilding} from './generator.js?v=5';
@@ -78,7 +78,7 @@ let shared=null;async function refreshLibrary(){shared=await library();const el=
 
 const customModels=[];try{customModels.push(...JSON.parse(localStorage.getItem('horror-custom-models')||'[]'))}catch{}
 const libraryModels=registerAssets([...(catalog.models||[]),...customModels]);let chosenAsset=null;
-function assetCards(){const el=$('assetCards');el.replaceChildren();const q=$('assetSearch').value.toLowerCase();for(const m of libraryModels){if(!m.name.toLowerCase().includes(q))continue;const b=document.createElement('button');b.textContent=m.name+' · '+data.filter(d=>d.visual?.assetId===m.id||(!d.visual?.assetId&&visualSource(d)===m.path)).length+' usos';b.classList.toggle('active',chosenAsset===m);b.onclick=()=>{chosenAsset=m;assetCards();$('assetSelected').textContent=m.name};el.append(b)}}
+function assetCards(){const el=$('assetCards');el.replaceChildren();const q=$('assetSearch').value.toLowerCase();for(const m of libraryModels){if(!m.name.toLowerCase().includes(q))continue;const b=document.createElement('button');b.textContent=m.name+' · '+data.filter(d=>d.visual?.assetId===m.id||(!d.visual?.assetId&&visualSource(d)===m.path)).length+' usos';b.classList.toggle('active',chosenAsset===m);b.onclick=()=>{chosenAsset=m;assetCards();$('assetSelected').textContent=m.name;assetSockets(m.path).then(names=>{if(chosenAsset===m)$('assetSelected').textContent=m.name+' · '+(names.join(', ')||'Sin sockets')}).catch(console.warn)};el.append(b)}}
 async function prepareAsset(m){const size=await assetSize(m.path);return {src:m.path,visual:{slot:'body',assetId:m.id,src:m.path},name:m.name,w:Math.max(.01,size.x),h:Math.max(.01,size.y),depth:Math.max(.01,size.z)}}
 $('assetSearch').oninput=assetCards;$('assetPlace').onclick=async()=>{if(!chosenAsset)return;try{pending=await prepareAsset(chosenAsset);choose('GLB');status('Toca la planta para colocar '+pending.name)}catch(e){status(e.message)}};
 $('assetReplace').onclick=()=>{const d=data.find(v=>v.id===selected);if(!d||!chosenAsset||!visualSlot(d)){status('Selecciona un objeto compatible y un modelo');return}checkpoint();setVisual(d,chosenAsset.path,chosenAsset.id);build();status('Modelo sustituido; dimensiones conservadas')};
