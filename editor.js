@@ -1,7 +1,7 @@
 import {library,publish} from './level-library.js?v=1';
 import {catalog,materialId,material,box,shadows,setupRenderer,light as makeLight} from './visuals.js?v=18';
 import {generateBuilding} from './generator.js?v=5';
-import {wallParts,floorParts,connection,addConnection} from './architecture.js?v=3';
+import {wallParts,floorParts,connection,addConnection} from './architecture.js?v=4';
 import * as T from 'three';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
