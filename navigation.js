@@ -116,7 +116,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
 }
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
-export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify,event=()=>{}}){
+export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify,visible=()=>true,event=()=>{}}){
  const meshes=new Map(),agents=[],points=objects.filter(d=>d.type==='NavPoint');
  const hidden=id=>roots.get(id)?.visible===false;
  for(const d of objects.filter(isAgent)){
@@ -148,11 +148,14 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   if(!a.listen)schedule(a);
   if(was!==(a.listen>0))event(a.listen?'listenStart':'listenEnd',id);
  }
+ function condition(c,id,v){const a=agents.find(a=>a.d.id===id);if(!a)return false;const keys={fearAbove:'fear',aggressionAbove:'aggression',curiosityAbove:'curiosity'};return keys[c]?(a.d[keys[c]]??50)>Number(v):c==='playerVisible'?!!a.sees:c==='playerAudible'?!!a.hears:false}
+ function command(id,mode){const a=agents.find(a=>a.d.id===id);if(!a)return;a.override=mode==='aiResume'?null:mode;a.path=[];a.search=null;a.wait=0;}
  function pose(dt,player,motion){
   for(const a of nurses){
    if(!a.root.visible)continue;
    const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
    const hears=motion&&Math.hypot(dx,dz,player.y-p.y)<(a.d.hearing??5);
+   a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??0)&&Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360&&visible(a,player);if(sees||hears)a.lastStimulus={x:player.x,y:p.y-a.d.h/2,z:player.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
    if(a.listen>0&&hears){
     const angle=Math.atan2(dx,dz)-a.root.rotation.y;
     a.bearing=Math.max(-1,Math.min(1,Math.atan2(Math.sin(angle),Math.cos(angle))));
@@ -179,8 +182,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
      else{state(a,false);continue}
     }else if((a.next-=dt)<=0){listen(d.id);state(a,false);continue}
    }
-   const patrol=d.navMode==='patrol';
-   if(d.navMode==='idle'||(patrol&&!a.points.length)){
+   const patrol=!a.override&&d.navMode==='patrol';
+   if(a.override==='aiIdle'||(!a.override&&d.navMode==='idle')||(patrol&&!a.points.length)){
     if(patrol&&!a.warned){notify('Patrulla sin puntos · '+d.name);a.warned=true}
     state(a,false);continue;
    }
@@ -189,8 +192,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if(performance.now()>deadline){state(a,false);continue}
     if(!a.search){
      const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*(d.navRange??6);
-     const target=patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
-     a.search=mesh.route({x:p.x,y:p.y-d.h/2,z:p.z},target,patrol?null:a.home,d.navRange??6);
+     const stimulus=a.lastStimulus;const target=a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-d.h/2}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
+     a.search=mesh.route({x:p.x,y:p.y-d.h/2,z:p.z},target,patrol||a.override?null:a.home,d.navRange??6);
     }
     let result;
     do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
@@ -214,10 +217,10 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    state(a,moved);
    if(!a.path.length){
     a.wait=(patrol?a.points[a.index].navWait:undefined)??d.navWait??1;
-    if(patrol)a.index=(a.index+1)%a.points.length;
+    if(patrol)a.index=(a.index+1)%a.points.length;if(a.override==='aiInvestigate')a.override='aiIdle';event('arrive',d.id);
    }
   }
   cursor=(cursor+1)%agents.length;
  }
- return {tick,reset,agents,meshes,listen,pose};
+ return {tick,reset,agents,meshes,listen,pose,condition,command};
 }
