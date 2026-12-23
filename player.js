@@ -1,3 +1,4 @@
+import {stepEditor} from './footsteps.js?v=601';
 // The player belongs to the scene. Inicio objects supply its possible spawn transforms.
 export const playerRow={id:'__player__',type:'Player',name:'Player · Jugador'};
 const sections=[
@@ -12,6 +13,10 @@ const sections=[
   ['reach','Interacción (m)',2.6,.3,12,.1],
   ['pickup','Recogida (m)',.48,.1,4,.01]
  ]],
+ ['Pasos',[
+  ['stride','Distancia por paso (m)',.72,.15,3,.01],
+  ['stepVolume','Volumen (0–1)',.7,0,1,.05]
+ ]],
  ['Linterna',[
   ['on','Encendida al inicio',true],
   ['battery','Batería inicial (%)',100,0,100,1],
@@ -23,7 +28,7 @@ const sections=[
  ]]
 ];
 export function playerSettings(raw={}){
- const values={start:raw?.start||''};
+ const values={steps:raw?.steps||{},start:raw?.start||''};
  for(const [,fields] of sections)for(const [key,,def,min,max] of fields){
   const value=raw?.[key]??def;
   values[key]=typeof def==='boolean'?!!value:Number.isFinite(+value)?Math.max(min,Math.min(max,+value)):def;
@@ -34,7 +39,7 @@ export function playerStart(objects,settings,arrival){
  const starts=objects.filter(d=>d.type==='Inicio');
  return (arrival&&starts.find(d=>d.arrival===arrival))||starts.find(d=>d.id===settings?.start)||starts[0];
 }
-export function inspectPlayer(el,data,raw,save,locate){
+export function inspectPlayer(el,data,raw,save,locate,chooseClip,sound,status){
  const values=playerSettings(raw),starts=data.filter(d=>d.type==='Inicio');
  function card(title){
   const group=document.createElement('section'),heading=document.createElement('b');
@@ -72,5 +77,6 @@ export function inspectPlayer(el,data,raw,save,locate){
    };
    row(group,name,input);
   }
+  if(title==='Pasos')stepEditor(group,values,save,chooseClip,sound,status);
  }
 }

@@ -149,12 +149,32 @@ export function spatialAudio(report){
    }
   }
  }
- function clear(){for(const id of voices.keys())stop(id)}
+ // Player-local clips bypass 3D emitters but share the mute control.
+ const steps=new Map(),playing=new Set();
+ async function oneShot(clip,volume){
+  if(!context||muted||volume<=0)return;
+  const key=clip.audioKey||clip.audioData;
+  try{
+   if(!steps.has(key)){
+    if(steps.size>=24)steps.delete(steps.keys().next().value);
+    steps.set(key,readClip(clip).then(b=>b.arrayBuffer()).then(bytes=>context.decodeAudioData(bytes)));
+   }
+   const buffer=await steps.get(key);
+   if(context.state!=='running'||muted||!steps.has(key))return;
+   if(playing.size>=4)playing.values().next().value.stop();
+   const source=context.createBufferSource(),gain=context.createGain();
+   source.buffer=buffer;gain.gain.value=volume;
+   source.connect(gain).connect(master);playing.add(source);
+   source.onended=()=>{playing.delete(source);source.disconnect();gain.disconnect()};
+   source.start();
+  }catch(e){steps.delete(key);report('Error de pisada · '+e.message)}
+ }
+ function clear(){for(const source of playing)source.stop();playing.clear();steps.clear();for(const id of voices.keys())stop(id)}
  document.addEventListener('visibilitychange',()=>{
   if(!context)return;
   if(document.hidden)context.suspend().catch(()=>{});
   else unlock();
  });
  window.addEventListener('pagehide',e=>{if(!e.persisted){clear();context?.close()}});
- return {play,stop,clear,unlock,update,mute(value){muted=value;if(master)master.gain.setTargetAtTime(value?0:1,context.currentTime,.02)}};
+ return {play,oneShot,stop,clear,unlock,update,mute(value){muted=value;if(master)master.gain.setTargetAtTime(value?0:1,context.currentTime,.02)}};
 }

@@ -1,3 +1,4 @@
+import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
 import {catalog,materialId} from './visuals.js?v=431';
 import {procedural} from './pbr.js?v=2';
 
@@ -66,6 +67,11 @@ export function materialPanel(el,d,change){
  for(const key of ['',...Object.keys(catalog.materials)])select.add(new Option(key.replaceAll('_',' ')||'Sin textura',key));
  select.value=id;select.onchange=()=>change('material',select.value);
  title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);
+ const index=surfaceMenu(),auto=surfaceIndex({...d,footIndex:null},id);
+ index.prepend(new Option('Auto · '+auto+' '+surfaces[auto],'-1'));
+ index.value=String(d.footIndex??-1);
+ index.onchange=()=>change('footIndex',index.value==='-1'?null:Number(index.value));
+ const surface=node('label','Índice de pisada');surface.append(index);panel.append(surface);
  const tint=node('input');tint.type='color';tint.value='#'+(d.materialTint??0xffffff).toString(16).padStart(6,'0');
  tint.onchange=()=>change('materialTint',parseInt(tint.value.slice(1),16));
  const label=node('label','Tinte');label.append(tint);panel.append(label);
