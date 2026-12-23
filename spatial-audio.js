@@ -1,0 +1,160 @@
+// Store imported audio separately so scene history only contains lightweight references.
+let db;
+function store(key,file){
+ db??=new Promise((resolve,reject)=>{
+  const req=indexedDB.open('horror-sounds',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('clips');
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+ return db.then(database=>new Promise((resolve,reject)=>{
+  const tx=database.transaction('clips',file?'readwrite':'readonly'),clips=tx.objectStore('clips');
+  const req=file?clips.put(file,key):clips.get(key);
+  tx.oncomplete=()=>resolve(req.result);
+  tx.onabort=()=>reject(tx.error);
+ }));
+}
+async function saveClip(blob){
+ const bytes=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+ const key=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+ await store(key,blob);
+ return key;
+}
+async function readClip(d){
+ if(d.audioData?.startsWith('data:audio/'))return (await fetch(d.audioData)).blob();
+ const file=d.audioKey&&await store(d.audioKey);
+ if(!file)throw Error('Falta el archivo de '+d.name);
+ return file;
+}
+export async function portable(value,importing=false){
+ const copy=structuredClone(value),seen=new Map();
+ async function visit(d){
+  if(!d||typeof d!=='object')return;
+  if(d.type==='Sonido'){
+   if(importing&&d.audioData?.startsWith('data:audio/')){
+    if(!seen.has(d.audioData))seen.set(d.audioData,await saveClip(await readClip(d)));
+    d.audioKey=seen.get(d.audioData);delete d.audioData;
+   }else if(!importing&&d.audioKey){
+    if(!seen.has(d.audioKey)){
+     const blob=await readClip(d);
+     const url=await new Promise((resolve,reject)=>{
+      const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(blob);
+     });
+     seen.set(d.audioKey,url);
+    }
+    d.audioData=seen.get(d.audioKey);delete d.audioKey;
+   }
+  }
+  for(const child of Object.values(d))if(child&&typeof child==='object')await visit(child);
+ }
+ await visit(copy);return copy;
+}
+export function chooseClip(done,status){
+ const input=document.createElement('input');input.type='file';input.accept='audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac';
+ input.onchange=async()=>{
+  const file=input.files[0];if(!file)return;
+  try{
+   const blob=file.type.startsWith('audio/')?file:file.slice(0,file.size,'audio/mpeg');
+   const audioKey=await saveClip(blob);
+   done({audioKey,audioName:file.name});
+  }catch(e){status('Error al guardar audio · '+e.message)}
+ };
+ input.click();
+}
+const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+export function spatialAudio(report){
+ let context,master,muted=false;
+ const voices=new Map(),buffers=new Map();
+ function unlock(){
+  if(!context){
+   context=new AudioContext();
+   master=context.createGain();master.gain.value=muted?0:1;master.connect(context.destination);
+  }
+  if(context.state!=='running')context.resume().catch(()=>report('Toca para activar el sonido'));
+ }
+ function stop(id){
+  const voice=voices.get(id);if(!voice)return;
+  voices.delete(id);
+  if(voice.source){
+   voice.source.onended=null;voice.source.stop();voice.source.disconnect();
+   voice.pan.disconnect();voice.gain.disconnect();
+  }
+  if(![...voices.values()].some(v=>v.key===voice.key))buffers.delete(voice.key);
+ }
+ function play(d){
+  stop(d.id);
+  voices.set(d.id,{d,key:d.audioKey||d.audioData});
+ }
+ async function start(v){
+  v.loading=true;
+  const {d,key}=v;
+  try{
+   if(!buffers.has(key))buffers.set(key,readClip(d).then(blob=>blob.arrayBuffer()).then(bytes=>context.decodeAudioData(bytes)));
+   const buffer=await buffers.get(key);
+   if(voices.get(d.id)!==v)return;
+   const source=context.createBufferSource(),pan=context.createPanner(),gain=context.createGain();
+   source.buffer=buffer;source.loop=d.audioLoop!==false;
+   pan.panningModel='HRTF';pan.rolloffFactor=0;
+   gain.gain.value=0;
+   source.connect(pan).connect(gain).connect(master);
+   Object.assign(v,{source,pan,gain});
+   source.onended=()=>{if(voices.get(d.id)===v)stop(d.id)};
+   source.start();
+  }catch(e){
+   if(voices.get(d.id)===v){stop(d.id);report('No se pudo reproducir '+d.name+' · '+e.message)}
+  }
+ }
+ function update(camera,roots,solo=false){
+  if(!context||context.state!=='running'||!voices.size)return;
+  // Transform to camera space. Web Audio's default listener looks down -Z.
+  camera.updateMatrixWorld(true);
+  const m=camera.matrixWorldInverse.elements;
+  for(const v of voices.values()){
+   const d=v.d,root=roots.get(d.id);
+   if(!root){stop(d.id);continue}
+   const {x,y,z}=root.position;
+   const px=solo?0:m[0]*x+m[4]*y+m[8]*z+m[12];
+   const py=solo?0:m[1]*x+m[5]*y+m[9]*z+m[13];
+   const pz=solo?-1:m[2]*x+m[6]*y+m[10]*z+m[14];
+   const distance=solo?0:Math.hypot(px,py,pz);
+   const inner=Math.max(0,d.audioNear??1),outer=Math.max(inner+.01,d.audioFar??15);
+   const t=clamp((distance-inner)/(outer-inner),0,1);
+   const volume=root.visible?clamp(d.audioVolume??.8,0,1)*(1-t*t*(3-2*t)):0;
+   if(!v.source){
+    if(!v.loading){
+     if(volume>0)void start(v);
+     else if(d.audioLoop===false)stop(d.id);
+    }
+    continue;
+   }
+   v.source.loop=d.audioLoop!==false;
+   // Release distant looping sources after the fade, with hysteresis at the boundary.
+   if(!volume&&v.source.loop&&(distance>outer+1||!root.visible)){
+    v.outSince??=context.currentTime;
+    if(context.currentTime-v.outSince>.4){
+     v.source.onended=null;v.source.stop();v.source.disconnect();v.gain.disconnect();v.pan.disconnect();
+     v.source=v.pan=v.gain=null;v.loading=false;v.volume=undefined;
+     if(![...voices.values()].some(other=>other.key===v.key&&(other.source||other.loading)))buffers.delete(v.key);
+     continue;
+    }
+   }else v.outSince=null;
+   if(volume!==v.volume){
+    v.gain.gain.setTargetAtTime(volume,context.currentTime,.025);
+    v.volume=volume;
+   }
+   if(volume>0){
+    const p=v.pan;
+    if(p.positionX){p.positionX.value=px;p.positionY.value=py;p.positionZ.value=pz}
+    else p.setPosition(px,py,pz);
+   }
+  }
+ }
+ function clear(){for(const id of voices.keys())stop(id)}
+ document.addEventListener('visibilitychange',()=>{
+  if(!context)return;
+  if(document.hidden)context.suspend().catch(()=>{});
+  else unlock();
+ });
+ window.addEventListener('pagehide',e=>{if(!e.persisted){clear();context?.close()}});
+ return {play,stop,clear,unlock,update,mute(value){muted=value;if(master)master.gain.setTargetAtTime(value?0:1,context.currentTime,.02)}};
+}
