@@ -1,0 +1,76 @@
+// The player belongs to the scene. Inicio objects supply its possible spawn transforms.
+export const playerRow={id:'__player__',type:'Player',name:'Player · Jugador'};
+const sections=[
+ ['Cámara',[
+  ['eye','Altura de ojos (m)',1.65,.4,3,.05],
+  ['fov','Campo visual (°)',70,35,115,1],
+  ['sensitivity','Sensibilidad',1,.1,4,.1]
+ ]],
+ ['Movimiento e interacción',[
+  ['speed','Velocidad (m/s)',2,.1,12,.1],
+  ['radius','Radio de colisión (m)',.24,.05,1,.01],
+  ['reach','Interacción (m)',2.6,.3,12,.1],
+  ['pickup','Recogida (m)',.48,.1,4,.01]
+ ]],
+ ['Linterna',[
+  ['on','Encendida al inicio',true],
+  ['battery','Batería inicial (%)',100,0,100,1],
+  ['drain','Consumo (%/s)',.12,0,10,.01],
+  ['power','Intensidad',35,0,500,1],
+  ['range','Alcance (m)',18,1,100,1],
+  ['cone','Apertura total (°)',55,5,150,1],
+  ['flicker','Parpadeos',true]
+ ]]
+];
+export function playerSettings(raw={}){
+ const values={start:raw?.start||''};
+ for(const [,fields] of sections)for(const [key,,def,min,max] of fields){
+  const value=raw?.[key]??def;
+  values[key]=typeof def==='boolean'?!!value:Number.isFinite(+value)?Math.max(min,Math.min(max,+value)):def;
+ }
+ return values;
+}
+export function playerStart(objects,settings,arrival){
+ const starts=objects.filter(d=>d.type==='Inicio');
+ return (arrival&&starts.find(d=>d.arrival===arrival))||starts.find(d=>d.id===settings?.start)||starts[0];
+}
+export function inspectPlayer(el,data,raw,save,locate){
+ const values=playerSettings(raw),starts=data.filter(d=>d.type==='Inicio');
+ function card(title){
+  const group=document.createElement('section'),heading=document.createElement('b');
+  group.className='matCard';heading.textContent=title;group.append(heading);el.append(group);return group;
+ }
+ function row(group,title,input){
+  const label=document.createElement('label');label.textContent=title;label.append(input);group.append(label);
+ }
+ const spawn=card('Posición inicial'),select=document.createElement('select');
+ select.add(new Option('Automático',''));
+ for(const d of starts)select.add(new Option(d.name,d.id));
+ select.value=starts.some(d=>d.id===values.start)?values.start:'';
+ row(spawn,'Inicio',select);
+ const button=document.createElement('button');
+ function refresh(){
+  const target=playerStart(starts,values);
+  button.textContent=target?'Localizar · '+target.name:'Colocar punto de inicio';
+  button.onclick=()=>locate(target);
+ }
+ select.onchange=()=>{values.start=select.value;save({...values});refresh()};
+ spawn.append(button);refresh();
+ for(const [title,fields] of sections){
+  const group=card(title);
+  for(const [key,name,def,min,max,step] of fields){
+   const input=document.createElement('input');input.dataset.player=key;
+   if(typeof def==='boolean'){input.type='checkbox';input.checked=values[key]}
+   else Object.assign(input,{type:'number',min,max,step,value:values[key]});
+   input.onchange=()=>{
+    if(input.type==='checkbox')values[key]=input.checked;
+    else{
+     if(Number.isFinite(input.valueAsNumber))values[key]=Math.max(min,Math.min(max,input.valueAsNumber));
+     input.value=values[key];
+    }
+    save({...values});
+   };
+   row(group,name,input);
+  }
+ }
+}

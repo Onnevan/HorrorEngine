@@ -4,7 +4,7 @@ import {procedural} from './pbr.js?v=2';
 const node=(tag,text,cls)=>{
  const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;
 };
-const categories={
+const categories={Jugador:['Player'],
  Luces:['Luz'],Objetos:['Objeto','Mesa','Caja','GLB'],Imágenes:['Imagen'],
  Sonidos:['Sonido','Audio','Sound'],Arquitectura:['Pared','Suelo','Techo','Escalera','Rampa','Puerta','Ventana'],
  Entorno:['Entorno'],Vegetación:[],Animales:[],Lógica:['Trigger','Portal','Inicio'],Otros:[]
