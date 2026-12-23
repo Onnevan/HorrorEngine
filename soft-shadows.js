@@ -10,7 +10,7 @@ export function setSoftness(post){
 // Rotated grid, four hardware-filtered comparisons. Fixed offsets avoid
 // per-pixel trigonometry and screen-space noise when the camera moves.
 const grid=[[-.375,-1.125],[1.125,-.375],[.375,1.125],[-1.125,.375]];
-const filter=Fn(({depthTexture,shadowCoord,shadow,bd3D,dp})=>{
+const makeFilter=softness=>Fn(({depthTexture,shadowCoord,shadow,bd3D,dp})=>{
  const result=float(0).toVar();
  const radius=softness.div(shadow.mapSize.x);
  const point=shadow.isPointLightShadow;
@@ -34,11 +34,16 @@ const filter=Fn(({depthTexture,shadowCoord,shadow,bd3D,dp})=>{
  return result;
 });
 
-export function filterLight(light){
- if(light?.shadow)light.shadow.filterNode=filter;
+const inherited=makeFilter(softness);
+export function filterLight(light,settings={}){
+ if(!light?.shadow)return light;
+ const value=Number(settings?.shadowSoftness??1);
+ const local=settings?.shadowMode==='hard'?0:Math.min(2,Math.max(0,Number.isFinite(value)?value:1));
+ light.shadow.filterNode=['hard','soft'].includes(settings?.shadowMode)
+  ?makeFilter(uniform(local)):inherited;
  return light;
 }
-export function filterSky(scene){
+export function filterSky(scene,settings){
  const sky=scene.getObjectByName('__outdoor');
- sky?.children.forEach(child=>{if(child.isDirectionalLight)filterLight(child)});
+ sky?.children.forEach(child=>{if(child.isDirectionalLight)filterLight(child,settings)});
 }
