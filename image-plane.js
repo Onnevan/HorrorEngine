@@ -9,7 +9,7 @@ export function pruneImages(objects){
 export function imagePlane(d,plan=false){
  if(plan)return new T.Mesh(new T.BoxGeometry(d.w,.02,Math.max(d.depth,.16)),new T.MeshBasicMaterial({color:0x78c6f7}));
  const src=d.imageData;
- if(/^data:image\/(png|jpeg|webp);base64,/i.test(src)&&!textures.has(src)){
+ if((/^data:image\/(png|jpeg|webp);base64,/i.test(src)||src?.startsWith("https://raw.githubusercontent.com/Onnevan/HorrorEngine/main/projects/assets/"))&&!textures.has(src)){
   const map=new T.TextureLoader().load(src);
   map.colorSpace=T.SRGBColorSpace;
   textures.set(src,map);

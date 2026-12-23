@@ -5,7 +5,124 @@ export function snapshot(){const storage={};for(const k of keys){const v=localSt
 function validate(p){if(p?.version!==1||!p.storage||typeof p.storage!=='object')throw Error('Formato de proyecto inválido');const w=p.storage['horror-world'];if(!w?.scenes||typeof w.scenes!=='object')throw Error('Proyecto sin mundo válido');for(const m of Object.values(w.scenes))if(!Array.isArray(m.objects)||!Array.isArray(m.levels)||!m.levels.length)throw Error('Escena inválida');return p}
 export function restore(p){validate(p);const old=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));try{for(const k of keys){if(!(k in p.storage))localStorage.removeItem(k);else localStorage.setItem(k,k==='horror-active-scene'?p.storage[k]:JSON.stringify(p.storage[k]))}}catch(e){for(const k of keys)localStorage.removeItem(k);for(const k of keys)if(old[k]!==null)localStorage.setItem(k,old[k]);throw Error('No hay espacio local suficiente; se ha intentado restaurar la copia anterior')} }
 export function download(p){const u=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='HorrorEngine-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function client(token){return async(path,method='GET',body)=>{const res=await fetch(api+path,{method,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'},cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});if(!res.ok)throw Error('GitHub '+res.status+' · '+path);return res.json()}}
 function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
-export async function upload(p,token,progress=()=>{}){validate(p);const req=client(token),ref=await req('/git/ref/heads/main'),head=ref.object.sha,commit=await req('/git/commits/'+head),tree=[],seen=new Map();async function visit(v){if(typeof v==='string'&&v.startsWith('data:')){if(seen.has(v))return seen.get(v);const response=await fetch(v),bytes=new Uint8Array(await response.arrayBuffer()),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join(''),mime=response.headers.get('content-type')||'',ext=mime.includes('png')?'png':mime.includes('jpeg')?'jpg':mime.includes('webp')?'webp':mime.includes('gltf+json')?'gltf':mime.includes('audio/wav')?'wav':mime.includes('audio/ogg')?'ogg':mime.includes('audio/mpeg')?'mp3':mime.includes('audio/mp4')?'m4a':'glb',path='projects/assets/'+hash+'.'+ext;progress('Subiendo asset '+hash.slice(0,8));const blob=await req('/git/blobs','POST',{content:b64(bytes),encoding:'base64'});if(!tree.some(x=>x.path===path))tree.push({path,mode:'100644',type:'blob',sha:blob.sha});const url='https://raw.githubusercontent.com/'+repo+'/main/'+path;seen.set(v,url);return url}if(Array.isArray(v)){const a=[];for(const x of v)a.push(await visit(x));return a}if(v&&typeof v==='object'){const o={};for(const [k,x] of Object.entries(v))o[k]=await visit(x);return o}return v}const clean=await visit(p);const world=clean.storage['horror-world'];const id=clean.storage['horror-active-scene'];if(id&&world.scenes[id]){world.scenes[id].objects=clean.storage['horror-level']??world.scenes[id].objects;world.scenes[id].levels=clean.storage['horror-levels']??world.scenes[id].levels;world.scenes[id].post=clean.storage['horror-draft-post']??world.scenes[id].post}const libraryBlob=await req('/git/blobs','POST',{content:JSON.stringify(world,null,2),encoding:'utf-8'});tree.push({path:'levels/library.json',mode:'100644',type:'blob',sha:libraryBlob.sha});const blob=await req('/git/blobs','POST',{content:JSON.stringify(clean,null,2),encoding:'utf-8'});tree.push({path:manifest,mode:'100644',type:'blob',sha:blob.sha});const t=await req('/git/trees','POST',{base_tree:commit.tree.sha,tree});const c=await req('/git/commits','POST',{message:'HorrorEngine project snapshot '+p.savedAt,tree:t.sha,parents:[head]});await req('/git/refs/heads/main','PATCH',{sha:c.sha,force:false});return c.sha}
-export async function remote(token){const req=client(token),f=await req('/contents/'+manifest+'?ref=main');if(f.content)return validate(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content),c=>c.charCodeAt(0)))));const res=await fetch(f.download_url,{cache:'no-store'});if(!res.ok)throw Error('No se pudo descargar proyecto');return validate(await res.json())}
+const prefix='https://raw.githubusercontent.com/'+repo+'/main/projects/assets/';
+function client(token){
+ return async(path,body,method=body?'POST':'GET')=>{
+  const headers={Accept:'application/vnd.github+json'};
+  if(token)headers.Authorization='Bearer '+token;
+  if(body)headers['Content-Type']='application/json';
+  const r=await fetch(api+path,{method,headers,cache:'no-store',body:JSON.stringify(body)});
+  if(r.ok)return r.json();
+  const msg=(await r.json().catch(()=>({}))).message||r.statusText;
+  const wait=r.headers.get('retry-after'),left=r.headers.get('x-ratelimit-remaining');
+  const hint=wait?'Reintentar en '+wait+' s':left==='0'?'Cuota agotada':r.status===403?'Revisar acceso a Onnevan/HorrorEngine, Contents: Read and write y reglas de main':'';
+  throw Error(['GitHub '+r.status,method+' '+path,msg,hint,r.headers.get('x-github-request-id')].filter(Boolean).join(' · '));
+ };
+}
+async function mapStrings(v,fn){
+ if(typeof v==='string')return fn(v);
+ if(v&&typeof v==='object')for(const k of Object.keys(v))v[k]=await mapStrings(v[k],fn);
+ return v;
+}
+async function digest(bytes){
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function bytesOf(url){
+ const r=await fetch(url);
+ if(!r.ok)throw Error('Recurso inaccesible '+r.status+' '+url.slice(-75));
+ const bytes=new Uint8Array(await r.arrayBuffer());
+ if(!bytes.length||bytes.length>=100*1024*1024)throw Error('Recurso vacío o de 100 MiB o más');
+ return [bytes,r.headers.get('content-type')||'application/octet-stream'];
+}
+export async function embed(p,linked=false){
+ const cache=new Map();
+ return mapStrings(structuredClone(p),async url=>{
+  if(!url.startsWith(prefix)&&!url.startsWith('blob:'))return url;
+  if(!cache.has(url)){
+   const [bytes,type]=await bytesOf(url);
+   if(url.startsWith(prefix)&&url.slice(prefix.length, prefix.length+64)!==await digest(bytes))throw Error('Hash incorrecto '+url);
+   cache.set(url,linked&&url.startsWith(prefix)&&!(p.media?.[url]||type).startsWith('audio/')?url:'data:'+(p.media?.[url]||type)+';base64,'+b64(bytes));
+  }
+  return cache.get(url);
+ });
+}
+export function normalize(p){
+ validate(p);
+ const s=p.storage,w=s['horror-world'],id=s['horror-active-scene']||w.initial||Object.keys(w.scenes)[0];
+ if(!Object.hasOwn(w.scenes,id))throw Error('Escena activa inexistente');
+ const m=w.scenes[id];
+ s['horror-active-scene']=id;
+ for(const [key,field] of [['horror-level','objects'],['horror-levels','levels'],['horror-draft-post','post']]){
+  if(s[key]!=null)m[field]=s[key];
+  else if(m[field]!=null)s[key]=m[field];
+ }
+ return validate(p);
+}
+export async function inspect(token){
+ const req=client(token);
+ const head=(await req('/git/ref/heads/main')).object.sha;
+ const base=(await req('/git/commits/'+head)).tree.sha;
+ const index=await req('/git/trees/'+base+'?recursive=1');
+ if(index.truncated)throw Error('Índice de GitHub incompleto');
+ const files=new Map(index.tree.map(x=>[x.path,x.sha]));
+ const version=[manifest,'levels/library.json'].map(k=>files.get(k)||'-').join('/');
+ return {version,files,head,base};
+}
+export async function remote(token,state){
+ const {head,files}=state||await inspect(token);
+ const path=files.has(manifest)?manifest:'levels/library.json';
+ const f=await client(token)('/contents/'+path+'?ref='+head);
+ if(f.sha!==files.get(path))throw Error('Versión incoherente');
+ let p;
+ if(f.content)p=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content),c=>c.charCodeAt(0))));
+ else{
+  const r=await fetch(f.download_url,{cache:'no-store'});
+  if(!r.ok)throw Error('Descarga '+r.status);
+  p=await r.json();
+ }
+ return normalize(path===manifest?p:{version:1,storage:{'horror-world':p}});
+}
+export async function upload(project,token,progress,expected){
+ if(!token||!expected)throw Error('Falta autenticación o versión base');
+ const req=client(token),{head,base,files,version}=await inspect(token);
+ if(expected!==version)throw Error('La nube cambió. Exporta una copia y revisa las escenas.');
+ const p=normalize(structuredClone(project)),seen=new Map(),pending=new Map(),tree=[];
+ p.media={};
+ await mapStrings(p.storage,async url=>{
+  if(url.startsWith(prefix)){
+   if(!p.media[url]&&!files.has('projects/assets/'+url.slice(prefix.length)))throw Error('Recurso ausente '+url);
+   if(project.media?.[url])p.media[url]=project.media[url];
+   return url;
+  }
+  if(!/^(blob|data):/.test(url))return url;
+  if(seen.has(url))return seen.get(url);
+  const [bytes,type]=await bytesOf(url),hash=await digest(bytes);
+  const ext=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','model/gltf+json':'gltf','audio/wav':'wav','audio/ogg':'ogg','audio/mpeg':'mp3','audio/mp4':'m4a','audio/flac':'flac','audio/aac':'aac'})[type.split(';')[0]]||'glb';
+  const name=hash+'.'+ext,path='projects/assets/'+name;
+  if(!files.has(path))pending.set(path,bytes);
+  seen.set(url,prefix+name);
+  p.media[prefix+name]=type;
+  return prefix+name;
+ });
+ const total=pending.size;
+ for(const [path,bytes] of pending){
+  progress('Recursos pendientes '+pending.size+' de '+total);
+  const {sha}=await req('/git/blobs',{content:b64(bytes),encoding:'base64'});
+  tree.push({path,mode:'100644',type:'blob',sha});
+  pending.delete(path);
+  if(pending.size)await new Promise(resolve=>setTimeout(resolve,1000));
+ }
+ progress('0 recursos pendientes · Creando árbol');
+ for(const [path,value] of [[manifest,p],['levels/library.json',p.storage['horror-world']]]){
+  tree.push({path,mode:'100644',type:'blob',content:JSON.stringify(value)});
+ }
+ const t=await req('/git/trees',{base_tree:base,tree});
+ progress('Creando commit');
+ const c=await req('/git/commits',{message:'HorrorEngine project snapshot '+p.savedAt,tree:t.sha,parents:[head]});
+ progress('Actualizando main sin forzar');
+ await req('/git/refs/heads/main',{sha:c.sha,force:false},'PATCH');
+ const saved=await inspect(token);
+ if(saved.head!==c.sha)throw Error('La rama cambió tras publicar. Verifica la nube.');
+ return saved;
+}

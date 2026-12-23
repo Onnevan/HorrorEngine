@@ -21,7 +21,7 @@ async function saveClip(blob){
  return key;
 }
 async function readClip(d){
- if(d.audioData?.startsWith('data:audio/'))return (await fetch(d.audioData)).blob();
+ if(d.audioData){const r=await fetch(d.audioData);if(!r.ok)throw Error('Audio no disponible '+r.status);return r.blob()}
  const file=d.audioKey&&await store(d.audioKey);
  if(!file)throw Error('Falta el archivo de '+d.name);
  return file;
@@ -30,8 +30,8 @@ export async function portable(value,importing=false){
  const copy=structuredClone(value),seen=new Map();
  async function visit(d){
   if(!d||typeof d!=='object')return;
-  if(d.type==='Sonido'){
-   if(importing&&d.audioData?.startsWith('data:audio/')){
+  if(d.audioKey||d.audioData){
+   if(importing&&d.audioData?.startsWith('data:')){
     if(!seen.has(d.audioData))seen.set(d.audioData,await saveClip(await readClip(d)));
     d.audioKey=seen.get(d.audioData);delete d.audioData;
    }else if(!importing&&d.audioKey){

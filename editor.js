@@ -1,7 +1,7 @@
 import {navInspector,navMarker} from './nav-tools.js?v=613';
-import {playerRow,inspectPlayer,playerStart} from './player.js?v=601';
-import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=601';
-import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=598';
+import {playerRow,inspectPlayer,playerStart} from './player.js?v=602';
+import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=602';
+import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=599';
 import {outliner,materialPanel} from './studio-panels.js?v=611';
 import {groups,defaults as extraPost,effective,capture} from './post-settings.js?v=597';
 import {outdoorPerformance} from './outdoor-performance.js?v=1';
@@ -19,7 +19,7 @@ import {createTimeline} from './timeline.js?v=516';
 import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
 import {events,conditions,actions} from './logic.js?v=613';
 import {assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=52';
-import {library,publish,localWorld,saveWorld} from './level-library.js?v=58';
+import {library,publish,localWorld,saveWorld} from './level-library.js?v=59';
 import {catalog,material,box,shadows,setupRenderer,light as makeLight} from './visuals.js?v=431';
 import {generateBuilding} from './generator.js?v=38';
 import {wallParts,floorParts,connection,addConnection} from './architecture.js?v=5';
@@ -40,7 +40,7 @@ const defs={Enfermera:[.56,1.82,.44,0x405e60],Personaje:[.55,1.75,.45,0x6499ba],
 let touchNav='edit';let flyLook=null;let panMode=false,panDrag=null,spacePan=false;let levels=[{id:'base',name:'Planta baja',height:0}],activeLevel='base';let data=[],history=[],selected=null,tool='Seleccionar',mode='plan',camera=top;const meshes=new Map(),loader=new GLTFLoader();
 const gizmo=new TransformControls(top,renderer.domElement);scene.add(gizmo.getHelper());gizmo.setSize(1.35);let transformMode='translate', transforming=false;
 const uid=()=>crypto.randomUUID();const snap=v=>{const s=Number($('gridSize').value)||.5;return Math.round(v/s)*s};
-function checkpoint(){history.push(JSON.stringify({data,levels,activeLevel,player:post.player??null}));if(history.length>30)history.shift()}
+function checkpoint(){window.dispatchEvent(new Event('he-change'));history.push(JSON.stringify({data,levels,activeLevel,player:post.player??null}));if(history.length>30)history.shift()}
 function status(t){$('status').textContent=t}
 function outdoorLighting(scene,...args){buildSky(scene,...args);filterSky(scene,args[0].find(d=>d.type==="Entorno"))}
 const animatedLights=[];function build(){
@@ -296,6 +296,22 @@ function frameSelected(){
 $('frameSelected').onclick=frameSelected;
 window.addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||editingText())return;if(e.code==='KeyF'||e.code==='NumpadDecimal'){e.preventDefault();frameSelected()}});
 
+window.heHasDraft=()=>data.length>0;window.heCaptureProject=storage=>{
+ const world=localWorld();
+ let id=activeSceneId;
+ if(!id||!world.scenes[id]){
+  if(!data.length&&Object.keys(world.scenes).length)return storage;
+  const name=prompt('Nombre de la escena actual',$('worldName').value||'Asilo');
+  if(!name?.trim())throw Error('Captura cancelada');
+  id=crypto.randomUUID();
+  world.scenes[id]={name:name.trim()};
+  world.initial ||=id;
+ }
+ const scene=world.scenes[id];
+ Object.assign(scene,structuredClone({objects:data,levels,post}));
+ return {...storage,'horror-world':world,'horror-active-scene':id,'horror-level':scene.objects,
+  'horror-levels':scene.levels,'horror-draft-post':scene.post,'horror-custom-models':structuredClone(customModels)};
+};
 window.heProjectReady=true;
 
 function setTouchNav(v){touchNav=v;gesture=null;clearGhost();if(v!=='edit'&&panMode)panToggle(false);orbit.touches.ONE=v==='orbit'?T.TOUCH.ROTATE:v==='pan'?T.TOUCH.PAN:null;orbit.touches.TWO=T.TOUCH.DOLLY_PAN;orbit.mouseButtons.LEFT=v==='orbit'?T.MOUSE.ROTATE:v==='pan'?T.MOUSE.PAN:null;gizmo.enabled=v==='edit'&&!panMode;for(const b of document.querySelectorAll('[data-touch-nav]'))b.classList.toggle('active',b.dataset.touchNav===v);status(v==='edit'?'Editar · Pencil o dedo':v==='orbit'?'Órbita · arrastra con un dedo':'Desplazar · arrastra con un dedo')}
