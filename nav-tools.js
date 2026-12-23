@@ -45,6 +45,11 @@ export function navInspector(el,d,change,src,clips){
   number('hearing','Oído (m)',5,0,30);
  }
  if(mode==='off')return;
+ number('visionRange','Visión (m) · 0 desactiva',0,0,80);
+ number('visionFov','Campo visual (°)',110,10,360,5);
+ number('fear','Miedo (%)',50,0,100,1);
+ number('aggression','Agresividad (%)',50,0,100,1);
+ number('curiosity','Curiosidad (%)',50,0,100,1);
  if(mode==='patrol')number('navGroup','Ruta',1,1,999,1);
  if(mode==='wander'){
   number('navRange','Radio (m)',6,.5,80);
