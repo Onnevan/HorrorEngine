@@ -36,3 +36,24 @@ const wander={...d,navMode:'wander',navRange:1.6,navWait:0};
 const roaming=navigation({objects:[wander],roots:new Map([[d.id,{visible:true,position,rotation:{y:0}}]]),walk:[floor],solids:[],terrain:()=>null,opened,animate:()=>{},notify:assert.fail});
 for(let i=0;i<500;i++){roaming.tick(.03);assert(Math.hypot(position.x+1.92,position.z)<=1.6001)}
 console.log('Navigation tests passed');
+
+const nurse={...d,type:'Enfermera',listenInterval:0,listenSeconds:1,hearing:4};
+const events=[];
+let pose;
+const actor={visible:true,position,rotation:{y:0},children:[{userData:{pose:(...args)=>{pose=args}}}]};
+const round=navigation({objects:[nurse,{...b,type:'NavPoint'}],roots:new Map([[d.id,actor]]),
+ walk:[floor],solids:[],terrain:()=>null,opened,animate:()=>{},notify:assert.fail,
+ event:(type,id)=>events.push([type,id])});
+round.tick(.05);
+const before=position.x;
+round.listen(nurse.id);
+for(let i=0;i<10;i++)round.tick(.05);
+assert.equal(position.x,before);
+round.pose(.05,{x:before+1,y:1,z:0},true);
+assert(pose[2]&&pose[3]>0);
+for(let i=0;i<15;i++)round.tick(.05);
+assert(position.x>before);
+assert.deepEqual(events,[['listenStart',d.id],['listenEnd',d.id]]);
+round.listen(d.id,4);round.listen(d.id,0);
+assert.equal(round.agents[0].listen,0);
+console.log('Nurse stop, hearing and resume passed');

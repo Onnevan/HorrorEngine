@@ -115,8 +115,8 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
  return {nearest,route,cache,clear:()=>cache.clear()};
 }
 
-export const isAgent=d=>d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
-export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify}){
+export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
+export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify,event=()=>{}}){
  const meshes=new Map(),agents=[],points=objects.filter(d=>d.type==='NavPoint');
  const hidden=id=>roots.get(id)?.visible===false;
  for(const d of objects.filter(isAgent)){
@@ -134,6 +134,31 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   if(a.moving===moving)return;
   a.moving=moving;animate(a.root,moving?a.d.walkClip:a.d.idleClip,moving?a.d.walkRate??1:1);
  }
+ const nurses=agents.filter(a=>a.d.type==='Enfermera');
+ function schedule(a){
+  const interval=a.d.listenInterval??9;
+  a.next=interval>0?interval*(.7+Math.random()*.6):Infinity;
+ }
+ for(const a of nurses){schedule(a);a.listen=0;a.bearing=0}
+ function listen(id,duration){
+  const a=nurses.find(v=>v.d.id===id);if(!a)return;
+  const was=a.listen>0;
+  a.listen=Math.min(60,Math.max(0,Number(duration??a.d.listenSeconds??3.4)||0));
+  if(!a.listen)schedule(a);
+  if(was!==(a.listen>0))event(a.listen?'listenStart':'listenEnd',id);
+ }
+ function pose(dt,player,motion){
+  for(const a of nurses){
+   if(!a.root.visible)continue;
+   const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
+   const hears=motion&&Math.hypot(dx,dz,player.y-p.y)<(a.d.hearing??5);
+   if(a.listen>0&&hears){
+    const angle=Math.atan2(dx,dz)-a.root.rotation.y;
+    a.bearing=Math.max(-1,Math.min(1,Math.atan2(Math.sin(angle),Math.cos(angle))));
+   }else if(!a.listen)a.bearing=0;
+   a.root.children[0]?.userData.pose?.(dt,!!a.moving,a.listen>0,a.bearing,a.d.navSpeed??.85);
+  }
+ }
  let signature='',cursor=0;
  function tick(dt){
   if(!agents.length)return;
@@ -146,6 +171,12 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     const start=mesh.nearest(a.home);
     if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name);a.warned=true;state(a,false);continue}
     a.home=start;p.set(start.x,start.y+d.h/2,start.z);a.ready=true;
+   }
+   if(d.type==='Enfermera'){
+    if(a.listen>0){
+     if((a.listen-=dt)<=0){a.listen=0;schedule(a);event('listenEnd',d.id)}
+     else{state(a,false);continue}
+    }else if((a.next-=dt)<=0){listen(d.id);state(a,false);continue}
    }
    const patrol=d.navMode==='patrol';
    if(d.navMode==='idle'||(patrol&&!a.points.length)){
@@ -187,5 +218,5 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   }
   cursor=(cursor+1)%agents.length;
  }
- return {tick,reset,agents,meshes};
+ return {tick,reset,agents,meshes,listen,pose};
 }

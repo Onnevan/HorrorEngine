@@ -1,5 +1,7 @@
+import {nightNurse} from './night-nurse.js?v=611';
 import * as T from 'three';
 export function navMarker(d){
+ if(d.type==='Enfermera')return nightNurse(d);
  const g=new T.Group();
  if(d.type==='NavPoint'){
   const pin=new T.Mesh(new T.ConeGeometry(.18,.34,8),new T.MeshBasicMaterial({color:0x42eabf}));
@@ -37,6 +39,11 @@ export function navInspector(el,d,change,src,clips){
  }
  const mode=d.navMode??(d.type==='Personaje'?'wander':'off');
  select('navMode','Conducta',[...(d.type==='GLB'?[['off','Objeto estático']]:[]),['idle','Quieto'],['wander','Deambular'],['patrol','Patrullar']],mode);
+ if(d.type==='Enfermera'){
+  number('listenInterval','Escuchar cada (s)',9,0,180);
+  number('listenSeconds','Duración (s)',3.4,.5,60);
+  number('hearing','Oído (m)',5,0,30);
+ }
  if(mode==='off')return;
  if(mode==='patrol')number('navGroup','Ruta',1,1,999,1);
  if(mode==='wander'){
