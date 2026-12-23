@@ -13,14 +13,14 @@ import {visualSlot,visualSource,setVisual,resetVisual,sameVisual} from './entiti
 import {atmosphere} from './atmosphere.js?v=57';
 import {effects,animateLight} from './light-effects.js?v=431';
 import {filterLight,filterSky,setSoftness} from './soft-shadows.js?v=597';
-import {createGI} from './rendering-016.js?v=595';
+import {createGI} from './rendering-016.js?v=596';
 import {doorAssembly,syncDoors} from './doors.js?v=3';
 import {createTimeline} from './timeline.js?v=516';
 import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
 import {events,conditions,actions} from './logic.js?v=613';
 import {assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=52';
 import {library,publish,localWorld,saveWorld} from './level-library.js?v=59';
-import {catalog,material,box,shadows,setupRenderer,light as makeLight} from './visuals.js?v=431';
+import {catalog,material,box,shadows,setupRenderer,light as makeLight} from './visuals.js?v=432';
 import {generateBuilding} from './generator.js?v=38';
 import {wallParts,floorParts,connection,addConnection} from './architecture.js?v=5';
 import * as T from 'three';
