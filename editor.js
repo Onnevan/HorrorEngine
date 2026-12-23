@@ -1,4 +1,4 @@
-import {navInspector,navMarker} from './nav-tools.js?v=611';
+import {navInspector,navMarker} from './nav-tools.js?v=612';
 import {playerRow,inspectPlayer,playerStart} from './player.js?v=601';
 import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=601';
 import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=598';
