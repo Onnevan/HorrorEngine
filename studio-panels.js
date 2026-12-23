@@ -1,0 +1,91 @@
+import {catalog,materialId} from './visuals.js?v=431';
+import {procedural} from './pbr.js?v=2';
+
+const node=(tag,text,cls)=>{
+ const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;
+};
+const categories={
+ Luces:['Luz'],Objetos:['Objeto','Mesa','Caja','GLB'],Imágenes:['Imagen'],
+ Sonidos:['Sonido','Audio','Sound'],Arquitectura:['Pared','Suelo','Techo','Escalera','Rampa','Puerta','Ventana'],
+ Entorno:['Entorno'],Vegetación:[],Animales:[],Lógica:['Trigger','Portal','Inicio'],Otros:[]
+};
+function category(d){
+ if(d.terrain)return 'Entorno';
+ if(d.outdoorKind)return ({tree:'Vegetación',animal:'Animales',cabin:'Arquitectura'})[d.outdoorKind]||'Entorno';
+ return Object.keys(categories).find(k=>categories[k].includes(d.type))||'Otros';
+}
+const collapsed=new Set();
+const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+export function outliner(container,search,items,selected,makeRow){
+ const scroll=container.scrollTop;
+ const buckets=new Map(Object.keys(categories).map(k=>[k,[]]));
+ for(const d of items)buckets.get(category(d)).push(d);
+ const groups=[];
+ container.replaceChildren();
+ for(const [title,entries] of buckets){
+  if(!entries.length)continue;
+  const section=node('details',null,'sceneGroup'),header=node('summary',title),count=node('span');
+  header.append(count);section.append(header);container.append(section);
+  const rows=entries.map(d=>{
+   const row=makeRow(d);row.className='sceneRow';section.append(row);
+   return {row,key:normalize([title,d.type,d.name].join(' '))};
+  });
+  if(entries.some(d=>d.id===selected))collapsed.delete(title);
+  header.onclick=e=>{
+   e.preventDefault();
+   section.open=!section.open;
+   if(!search.value.trim())section.open?collapsed.delete(title):collapsed.add(title);
+  };
+  groups.push({section,count,rows,title});
+ }
+ const empty=node('p','', 'sceneEmpty');container.append(empty);
+ search.oninput=()=>{
+  const q=normalize(search.value.trim());let total=0;
+  for(const {section,count,rows,title} of groups){
+   let n=0;
+   for(const {row,key} of rows){row.hidden=!key.includes(q);if(!row.hidden)n++}
+   total+=n;count.textContent=n;section.hidden=!n;section.open=!!q||!collapsed.has(title);
+  }
+  empty.hidden=total>0;empty.textContent=q?'Sin coincidencias':'Planta vacía';
+ };
+ search.oninput();container.scrollTop=scroll;
+}
+
+export function materialPanel(el,d,change){
+ const id=materialId(d),m=catalog.materials[id]||{};
+ const panel=node('section',null,'matCard'),head=node('div',null,'matHead');
+ const preview=node('div',null,'matPreview');
+ preview.style.backgroundColor='#'+(d.materialTint??(id?0xffffff:d.color)).toString(16).padStart(6,'0');
+ if(m.map){const img=node('img');img.src=m.map;img.alt='';preview.append(img)}
+ else if(m.procedural){
+  const source=procedural(id).map?.image;
+  if(source){const c=node('canvas');c.width=c.height=72;c.getContext('2d').drawImage(source,0,0,72,72);preview.append(c)}
+ }
+ const title=node('div'),select=node('select');
+ select.setAttribute('aria-label','Material');
+ for(const key of ['',...Object.keys(catalog.materials)])select.add(new Option(key.replaceAll('_',' ')||'Sin textura',key));
+ select.value=id;select.onchange=()=>change('material',select.value);
+ title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);
+ const tint=node('input');tint.type='color';tint.value='#'+(d.materialTint??0xffffff).toString(16).padStart(6,'0');
+ tint.onchange=()=>change('materialTint',parseInt(tint.value.slice(1),16));
+ const label=node('label','Tinte');label.append(tint);panel.append(label);
+ for(const [key,name,def,min,max,step] of [
+  ['textureMeters','Escala (m)',m.meters??1,.1,null,.1],
+  ['materialRoughness','Rugosidad',m.roughnessMap||m.procedural?1:m.roughness??.85,0,1,.01],
+  ['materialNormal','Relieve',m.normalStrength??.65,0,3,.05],
+  ['materialMetalness','Metalizado',m.metalness??0,0,1,.01]
+ ]){
+  const row=node('label',name),number=node('input');
+  Object.assign(number,{type:'number',min,step,value:d[key]??def});
+  if(max!==null){
+   number.max=max;
+   const slider=node('input');
+   Object.assign(slider,{type:'range',min,max,step,value:number.value});
+   slider.setAttribute('aria-label',name);
+   slider.oninput=()=>{number.value=slider.value};
+   slider.onchange=()=>change(key,Number(slider.value));row.append(slider);
+  }
+  number.onchange=()=>change(key,Math.min(max??Infinity,Math.max(min,Number(number.value))));
+  row.append(number);panel.append(row);
+ }
+}
