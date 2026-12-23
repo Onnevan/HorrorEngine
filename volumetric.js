@@ -1,10 +1,17 @@
 import * as T from 'three';
-import {Fn,If,Loop,uniform,vec3,vec4,float,uv,getViewPosition,pass,vec2,mix,screenCoordinate} from 'three/tsl';
+import {Fn,If,Loop,texture,uniform,vec3,vec4,float,uv,getViewPosition,pass,vec2,mix,screenCoordinate} from 'three/tsl';
 
 export function createVolume(scene,camera,depth){
  const density=uniform(.08), extinction=uniform(.15), ambient=uniform(.12), limit=uniform(35);
  const strength=uniform(1), g=uniform(.35), tint=uniform(new T.Color(0x45484b));
  const world=uniform(camera.matrixWorld), inverse=uniform(camera.projectionMatrixInverse), eye=uniform(new T.Vector3());
+ // Use the surface lighting pass's comparison texture once Three has allocated it.
+ const fallback=new T.DepthTexture(1,1);
+ fallback.compareFunction=T.LessEqualCompare;
+ const skyMap=texture(fallback), skyMatrix=uniform(new T.Matrix4());
+ const skyDir=uniform(new T.Vector3()), skyColor=uniform(new T.Color());
+ const skyPower=uniform(0), skyShadow=uniform(0), skyBias=uniform(0);
+ let sky=null;
  const shadowCamera=new T.PerspectiveCamera(60,1,.04,35);
  const shadowPass=pass(scene,shadowCamera);
  shadowPass.transparent=false;
@@ -95,6 +102,34 @@ export function createVolume(scene,camera,depth){
      });
     });
    }
+   If(skyPower.greaterThan(0),()=>{
+    // Orthographic projection is affine, so transform the ray just once.
+    const origin=skyMatrix.mul(vec4(eye,1)).xyz.toVar();
+    const delta=skyMatrix.mul(vec4(ray,0)).xyz.toVar();
+    const integral=float(0).toVar();
+    const count=n*2;
+    // Invert the attenuation integral to spend more samples near the viewer.
+    const attenuation=sigma.add(.035);
+    const mass=end.mul(attenuation).negate().exp().oneMinus().toVar();
+    const step=mass.div(attenuation.mul(count));
+    Loop(count,({i})=>{
+     const u=float(i).add(jitter).div(count);
+     const t=mass.mul(u).oneMinus().max(.00001).log().negate().div(attenuation);
+     const visibility=float(1).toVar();
+     If(skyShadow.greaterThan(0),()=>{
+      const q=origin.add(delta.mul(t));
+      const st=vec2(q.x,q.y.oneMinus());
+      const lit=skyMap.sample(st.clamp(0,1)).compare(q.z.sub(skyBias));
+      // Fade to unobstructed sky outside the finite directional shadow map.
+      const bounds=q.min(q.oneMinus());
+      const edge=bounds.x.min(bounds.y).min(bounds.z);
+      visibility.assign(mix(float(1),lit,edge.smoothstep(0,.015)));
+     });
+     integral.addAssign(visibility);
+    });
+    const energy=integral.mul(step).mul(density).mul(phase(ray.dot(skyDir))).mul(skyPower);
+    sum.addAssign(skyColor.mul(energy));
+   });
    const light=sum.mul(strength);
    if(mode==='scatter')return vec4(light,1);
    if(mode==='additive')return vec4(base.rgb.add(light),base.a);
@@ -117,16 +152,33 @@ export function createVolume(scene,camera,depth){
   g.value=T.MathUtils.clamp(Number(post.volumeAnisotropy??.35),0,.85);
   tint.value.set(post.fogColor||'#45484b');
   const now=performance.now();
-  if(now-last>250){
+  if(now-last>250||sky&&!sky.parent){
    last=now;
-   lights=[];
+   lights=[]; sky=null;
    scene.traverseVisible(l=>{
+    if(l.isDirectionalLight&&l.userData.skyLight)sky=l;
     if((l.isSpotLight||l.isPointLight)&&l.parent!==camera&&l.intensity>0){
      lights.push({l,d:l.getWorldPosition(pos).distanceToSquared(eye.value)});
     }
    });
    lights.sort((a,b)=>a.d-b.d);
   }
+  skyPower.value=skyShadow.value=0;
+  if(sky?.parent&&sky.visible){
+   sky.getWorldPosition(skyDir.value);
+   sky.target.getWorldPosition(target);
+   skyDir.value.sub(target).normalize();
+   skyColor.value.copy(sky.color);
+   skyPower.value=Math.max(0,sky.intensity)*T.MathUtils.clamp(Number(post.volumeSky??1),0,5)*.65;
+   const shadow=sky.shadow, depthMap=shadow.map?.depthTexture;
+   if(post.volumeShadows!==false&&sky.castShadow&&renderer.shadowMap.enabled&&depthMap?.compareFunction!=null){
+    skyMap.value=depthMap;
+    skyMatrix.value.copy(shadow.matrix);
+    skyBias.value=.04/(shadow.camera.far-shadow.camera.near);
+    skyShadow.value=1;
+   }
+  }
+  if(!skyShadow.value)skyMap.value=fallback;
   const lamp=camera.children.find(l=>l.isSpotLight&&l.visible&&l.intensity>0);
   focused.value=shadows.value=0;
   for(let i=0;i<3;i++){
