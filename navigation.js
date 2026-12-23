@@ -131,12 +131,13 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   for(const a of agents){a.path=[];a.search=null;a.wait=0;a.unplaced=false}
  }
  function state(a,moving){
-  if(a.moving===moving)return;
-  a.moving=moving;animate(a.root,moving?a.d.walkClip:a.d.idleClip,moving?a.d.walkRate??1:1);
+  const clip=a.listen>0?(a.d.listenClip||a.d.idleClip):moving?a.d.walkClip:a.d.idleClip;
+  if(a.moving===moving&&a.clip===clip)return;
+  a.moving=moving;a.clip=clip;animate(a.root,clip,moving?a.d.walkRate??1:1);
  }
- const nurses=agents.filter(a=>a.d.type==='Enfermera');
+ const nurses=agents;
  function schedule(a){
-  const interval=a.d.listenInterval??9;
+  const interval=a.d.listenInterval??(a.d.type==='Enfermera'?9:0);
   a.next=interval>0?interval*(.7+Math.random()*.6):Infinity;
  }
  for(const a of nurses){schedule(a);a.listen=0;a.bearing=0}
@@ -172,7 +173,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name);a.warned=true;state(a,false);continue}
     a.home=start;p.set(start.x,start.y+d.h/2,start.z);a.ready=true;
    }
-   if(d.type==='Enfermera'){
+   if(a.listen>0||Number.isFinite(a.next)){
     if(a.listen>0){
      if((a.listen-=dt)<=0){a.listen=0;schedule(a);event('listenEnd',d.id)}
      else{state(a,false);continue}
