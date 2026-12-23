@@ -39,8 +39,8 @@ export function navInspector(el,d,change,src,clips){
  }
  const mode=d.navMode??(d.type==='Personaje'?'wander':'off');
  select('navMode','Conducta',[...(d.type==='GLB'?[['off','Objeto estático']]:[]),['idle','Quieto'],['wander','Deambular'],['patrol','Patrullar']],mode);
- if(d.type==='Enfermera'){
-  number('listenInterval','Escuchar cada (s)',9,0,180);
+ if(mode!=='off'){
+  number('listenInterval','Escuchar cada (s) · 0 desactiva',d.type==='Enfermera'?9:0,0,180);
   number('listenSeconds','Duración (s)',3.4,.5,60);
   number('hearing','Oído (m)',5,0,30);
  }
@@ -52,11 +52,12 @@ export function navInspector(el,d,change,src,clips){
  }
  number('navSpeed','Velocidad (m/s)',1.25,.1,8,.05);
  number('navRadius','Radio corporal (m)',.24,.08,1,.01);
+ number('navHeight','Altura de navegación (m)',Math.min(1.75,d.h),.2,4,.05);
  number('navOffset','Ajuste frontal (°)',0,-180,180,1);
  if(src)clips(src).then(list=>{
   if(!card.isConnected||!list.length)return;
   const options=[['','Sin animación'],...list.map(c=>[c.name,c.name])];
-  select('idleClip','Reposo',options,'');select('walkClip','Caminar',options,'');
+  select('idleClip','Reposo',options,'');select('walkClip','Caminar',options,'');select('listenClip','Escuchar',options,'');
   number('walkRate','Ritmo del clip',1,.1,4,.05);
  }).catch(()=>{});
 }
