@@ -7,7 +7,7 @@ import {registerAsset,registerAssets} from './asset-registry.js?v=1';
 import {visualSlot,visualSource,setVisual,resetVisual,sameVisual} from './entities.js';
 import {atmosphere} from './atmosphere.js?v=57';
 import {effects,animateLight} from './light-effects.js?v=431';
-import {createGI} from './rendering-016.js?v=59';
+import {createGI} from './rendering-016.js?v=591';
 import {doorAssembly,syncDoors} from './doors.js?v=3';
 import {createTimeline} from './timeline.js?v=516';
 import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
