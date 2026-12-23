@@ -13,6 +13,24 @@ const sections=[
   ['reach','Interacción (m)',2.6,.3,12,.1],
   ['pickup','Recogida (m)',.48,.1,4,.01]
  ]],
+ ['Balanceo al caminar',[
+  ['bobEnabled','Activar balanceo',true],
+  ['bobFrequency','Frecuencia (rad/s)',10,0,30,.1],
+  ['bobSmooth','Suavizado',9,.1,30,.1],
+  ['cameraBob','Balanceo vertical cámara (m)',0,0,.2,.005],
+  ['lampBobX','Balanceo horizontal linterna (m)',.025,0,.5,.005],
+  ['lampBobY','Balanceo vertical linterna (m)',.018,0,.5,.005],
+  ['aimBobX','Oscilación horizontal objetivo (m)',.12,0,2,.01],
+  ['aimBobY','Oscilación vertical objetivo (m)',.085,0,2,.005]
+ ]],
+ ['Posición de la linterna',[
+  ['lampX','X lateral (m)',.32,-2,2,.01],
+  ['lampY','Y vertical (m)',-.32,-2,2,.01],
+  ['lampZ','Z profundidad (m)',-.22,-2,2,.01],
+  ['aimX','Objetivo X (m)',.12,-4,4,.01],
+  ['aimY','Objetivo Y (m)',-.08,-4,4,.01],
+  ['aimZ','Objetivo Z (m)',-8,-30,-.1,.1]
+ ]],
  ['Pasos',[
   ['stride','Distancia por paso (m)',.72,.15,3,.01],
   ['stepVolume','Volumen (0–1)',.7,0,1,.05]
