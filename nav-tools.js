@@ -1,0 +1,80 @@
+import * as T from 'three';
+export function navMarker(d){
+ const g=new T.Group();
+ if(d.type==='NavPoint'){
+  const pin=new T.Mesh(new T.ConeGeometry(.18,.34,8),new T.MeshBasicMaterial({color:0x42eabf}));
+  pin.rotation.x=Math.PI;g.add(pin);
+ }else{
+  const body=new T.Mesh(new T.CapsuleGeometry(.22,.56,4,10),new T.MeshStandardMaterial({color:d.color}));
+  body.scale.set(d.w/.44,d.h,d.depth/.44);g.add(body);
+  const nose=new T.Mesh(new T.BoxGeometry(.14,.08,.08),new T.MeshBasicMaterial({color:0xffffff}));
+  nose.position.set(0,.27*d.h,d.depth/2);g.add(nose);
+ }
+ return g;
+}
+export function navInspector(el,d,change,src,clips){
+ const point=d.type==='NavPoint';
+ const card=document.createElement('section');card.className='matCard';
+ const header=document.createElement('b');header.textContent=point?'Punto de navegación':'IA y navegación';card.append(header);el.append(card);
+ function row(label,input,k){
+  const l=document.createElement('label');l.textContent=label;l.append(input);card.append(l);
+  input.dataset.nav=k;
+  input.onchange=()=>change(k,input.type==='number'?Math.min(+input.max,Math.max(+input.min,+input.value)):input.value);
+ }
+ function number(k,label,def,min,max,step=.1){
+  const input=document.createElement('input');Object.assign(input,{type:'number',min,max,step,value:d[k]??def});row(label,input,k);
+ }
+ function select(k,label,options,def){
+  const input=document.createElement('select');
+  for(const [key,name] of options)input.add(new Option(name,key));
+  input.value=d[k]??def;row(label,input,k);
+ }
+ if(point){
+  number('navGroup','Ruta',1,1,999,1);
+  number('navOrder','Orden',1,1,9999,1);
+  number('navWait','Pausa (s)',1,0,120);
+  return;
+ }
+ const mode=d.navMode??(d.type==='Personaje'?'wander':'off');
+ select('navMode','Conducta',[...(d.type==='GLB'?[['off','Objeto estático']]:[]),['idle','Quieto'],['wander','Deambular'],['patrol','Patrullar']],mode);
+ if(mode==='off')return;
+ if(mode==='patrol')number('navGroup','Ruta',1,1,999,1);
+ if(mode==='wander'){
+  number('navRange','Radio (m)',6,.5,80);
+  number('navWait','Pausa (s)',1,0,120);
+ }
+ number('navSpeed','Velocidad (m/s)',1.25,.1,8,.05);
+ number('navRadius','Radio corporal (m)',.24,.08,1,.01);
+ number('navOffset','Ajuste frontal (°)',0,-180,180,1);
+ if(src)clips(src).then(list=>{
+  if(!card.isConnected||!list.length)return;
+  const options=[['','Sin animación'],...list.map(c=>[c.name,c.name])];
+  select('idleClip','Reposo',options,'');select('walkClip','Caminar',options,'');
+  number('walkRate','Ritmo del clip',1,.1,4,.05);
+ }).catch(()=>{});
+}
+export function navDisplay(scene,nav){
+ const label=document.createElement('label'),check=document.createElement('input');
+ check.type='checkbox';check.id='navDebug';label.append(check,' NavMesh y rutas');
+ document.getElementById('graphics').prepend(label);
+ const g=new T.Group();scene.add(g);
+ const surface=new T.MeshBasicMaterial({color:0x26e9bc,transparent:true,opacity:.36,depthWrite:false,side:T.DoubleSide});
+ const line=new T.LineBasicMaterial({color:0xffc84c,depthTest:false,transparent:true});
+ let last=-Infinity;
+ function clear(){for(const o of g.children)o.geometry.dispose();g.clear()}
+ check.onchange=()=>{clear();last=-Infinity};
+ return now=>{
+  if(!check.checked||now-last<350)return;
+  last=now;clear();
+  const points=[];
+  for(const mesh of nav.meshes.values())for(const nodes of mesh.cache.values())for(const {x,y,z} of nodes){
+   const b=y+.04,r=.148;
+   points.push(x-r,b,z-r,x+r,b,z-r,x+r,b,z+r,x-r,b,z-r,x+r,b,z+r,x-r,b,z+r);
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));g.add(new T.Mesh(geo,surface));
+  for(const a of nav.agents)if(a.path.length){
+   const path=a.path.map(n=>new T.Vector3(n.x,n.y+.1,n.z));
+   const route=new T.Line(new T.BufferGeometry().setFromPoints(path),line);route.renderOrder=100;g.add(route);
+  }
+ };
+}

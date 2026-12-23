@@ -1,0 +1,191 @@
+// Lazy, multi-level square navigation cells. Heights are support surfaces, not body centres.
+const size=.32, step=.37;
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+const key=(i,j)=>i+','+j;
+function index(items){
+ const buckets=new Map(),large=[];
+ for(const d of items){
+  const angle=(d.rot||0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const item={d,c,s},r=Math.hypot(d.w,d.depth)/2+1;
+  if(r>24){large.push(item);continue}
+  for(let i=Math.floor((d.x-r)/4);i<=Math.floor((d.x+r)/4);i++)
+   for(let j=Math.floor((d.z-r)/4);j<=Math.floor((d.z+r)/4);j++){
+    const k=key(i,j);if(!buckets.has(k))buckets.set(k,[]);
+    buckets.get(k).push(item);
+   }
+ }
+ return (x,z)=>large.concat(buckets.get(key(Math.floor(x/4),Math.floor(z/4)))||[]);
+}
+export function navMesh(walk,solids,terrain,open,hidden,radius,height){
+ const floors=index(walk),obstacles=index(solids),cache=new Map();
+ function blocked(x,y,z){
+  for(const {d,c,s} of obstacles(x,z)){
+   if(open.has(d.id)||hidden(d.id)||d.y+d.h/2<=y+.2||d.y-d.h/2>=y+height)continue;
+   const dx=x-d.x,dz=z-d.z;
+   if(Math.abs(dx*c-dz*s)<d.w/2+radius&&Math.abs(dx*s+dz*c)<d.depth/2+radius)return true;
+  }
+  return false;
+ }
+ function heights(x,z){
+  const ys=[];
+  for(const {d,c,s} of floors(x,z)){
+   const dx=x-d.x,dz=z-d.z,u=dx*c-dz*s;
+   if(hidden(d.id)||Math.abs(u)>d.w/2+.001||Math.abs(dx*s+dz*c)>d.depth/2+.001)continue;
+   ys.push(d.type==='Rampa'||d.type==='Escalera'?d.base+d.rise*(u/d.w+.5):d.y+d.h/2);
+  }
+  const h=terrain(x,z);if(Number.isFinite(h))ys.push(h);
+  return ys;
+ }
+ function cells(i,j){
+  const k=key(i,j);
+  if(!cache.has(k)){
+   const x=i*size,z=j*size,list=[];
+   for(const y of heights(x,z)){
+    if(list.some(v=>Math.abs(v.y-y)<.02)||blocked(x,y,z))continue;
+    list.push({i,j,x,y,z});
+   }
+   cache.set(k,list);
+  }
+  return cache.get(k);
+ }
+ function nearest(p){
+  let best=null,score=Infinity;
+  const a=Math.round(p.x/size),b=Math.round(p.z/size);
+  for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)for(const n of cells(i,j)){
+   if(Math.hypot(p.x-n.x,p.z-n.z)>.38)continue;
+   const cost=Math.hypot(p.x-n.x,p.z-n.z)+Math.abs(p.y-n.y);
+   if(cost<score){best=n;score=cost}
+  }
+  return best;
+ }
+ function neighbors(n){
+  const out=[],sides=[];
+  for(const [di,dj] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]){
+   const next=cells(n.i+di,n.j+dj).filter(q=>Math.abs(q.y-n.y)<=step);
+   if(!di||!dj)sides.push(next);
+   for(const q of next){
+    if(di&&dj&&![sides[di>0?0:2],sides[dj>0?1:3]].every(side=>side.some(v=>Math.abs(v.y-q.y)<=step)))continue;
+    const x=(q.x+n.x)/2,z=(q.z+n.z)/2,y=(q.y+n.y)/2;
+    if(!blocked(x,y,z)&&heights(x,z).some(h=>Math.abs(h-y)<step))out.push(q);
+   }
+  }
+  return out;
+ }
+ // Yield between batches so disconnected islands cannot stall a render frame.
+ function* route(from,to,home=null,range=Infinity){
+  const start=nearest(from),goal=nearest(to);
+  if(!start||!goal)return [];
+  const heap=[],cost=new Map([[start,0]]),parent=new Map();
+  function push(n,g){
+   const entry={n,g,f:g+distance(n,goal)};
+   let k=heap.length;
+   while(k&&heap[(k-1)>>1].f>entry.f){heap[k]=heap[(k-1)>>1];k=(k-1)>>1}
+   heap[k]=entry;
+  }
+  function pop(){
+   const first=heap[0],last=heap.pop();
+   if(heap.length){
+    let k=0;
+    while(2*k+1<heap.length){
+     let j=2*k+1;if(heap[j+1]?.f<heap[j].f)j++;
+     if(heap[j].f>=last.f)break;
+     heap[k]=heap[j];k=j;
+    }
+    heap[k]=last;
+   }
+   return first;
+  }
+  push(start,0);
+  for(let count=0;heap.length&&count<10000;count++){
+   if(count&&count%32===0)yield;
+   const {n,g}=pop();if(g!==cost.get(n))continue;
+   if(n===goal){
+    const path=[];for(let v=n;v;v=parent.get(v))path.push(v);
+    return path.reverse();
+   }
+   for(const q of neighbors(n)){
+    if(home&&Math.hypot(q.x-home.x,q.z-home.z)>range)continue;
+    const value=g+distance(n,q);
+    if(value>=(cost.get(q)??Infinity))continue;
+    cost.set(q,value);parent.set(q,n);push(q,value);
+   }
+  }
+  return [];
+ }
+ return {nearest,route,cache,clear:()=>cache.clear()};
+}
+
+export const isAgent=d=>d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
+export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify}){
+ const meshes=new Map(),agents=[],points=objects.filter(d=>d.type==='NavPoint');
+ const hidden=id=>roots.get(id)?.visible===false;
+ for(const d of objects.filter(isAgent)){
+  const root=roots.get(d.id);if(!root)continue;
+  const radius=d.navRadius??.24,height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
+  if(!meshes.has(k))meshes.set(k,navMesh(walk,solids,terrain,opened,hidden,radius,height));
+  agents.push({d,root,mesh:meshes.get(k),home:{x:d.x,y:d.y-d.h/2,z:d.z},index:0,wait:0,path:[],
+   points:points.filter(p=>(p.navGroup??1)===(d.navGroup??1)).sort((a,b)=>(a.navOrder??0)-(b.navOrder??0))});
+ }
+ function reset(){
+  for(const mesh of meshes.values())mesh.clear();
+  for(const a of agents){a.path=[];a.search=null;a.wait=0;a.unplaced=false}
+ }
+ function state(a,moving){
+  if(a.moving===moving)return;
+  a.moving=moving;animate(a.root,moving?a.d.walkClip:a.d.idleClip,moving?a.d.walkRate??1:1);
+ }
+ let signature='',cursor=0;
+ function tick(dt){
+  if(!agents.length)return;
+  const doors=[...opened].join('|');if(doors!==signature){signature=doors;reset()}
+  const deadline=performance.now()+2;
+  for(let i=0;i<agents.length;i++){
+   const a=agents[(i+cursor)%agents.length],{root,d,mesh}=a,p=root.position;
+   if(!root.visible||a.unplaced)continue;
+   if(!a.ready){
+    const start=mesh.nearest(a.home);
+    if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name);a.warned=true;state(a,false);continue}
+    a.home=start;p.set(start.x,start.y+d.h/2,start.z);a.ready=true;
+   }
+   const patrol=d.navMode==='patrol';
+   if(d.navMode==='idle'||(patrol&&!a.points.length)){
+    if(patrol&&!a.warned){notify('Patrulla sin puntos · '+d.name);a.warned=true}
+    state(a,false);continue;
+   }
+   if(a.wait>0){a.wait-=dt;state(a,false);continue}
+   if(!a.path.length){
+    if(performance.now()>deadline){state(a,false);continue}
+    if(!a.search){
+     const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*(d.navRange??6);
+     const target=patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
+     a.search=mesh.route({x:p.x,y:p.y-d.h/2,z:p.z},target,patrol?null:a.home,d.navRange??6);
+    }
+    let result;
+    do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
+    if(!result.done){state(a,false);continue}
+    a.search=null;a.path=result.value;
+    if(!a.path.length){
+     if(patrol){if(!a.warned)notify('Punto inaccesible · '+a.points[a.index].name);a.warned=true;a.index=(a.index+1)%a.points.length}
+     a.wait=.6;state(a,false);continue;
+    }
+   }
+   let left=dt*(d.navSpeed??1.25),moved=false;
+   while(a.path.length&&left>0){
+    const n=a.path[0],dx=n.x-p.x,dz=n.z-p.z,dy=n.y+d.h/2-p.y,len=Math.hypot(dx,dy,dz);
+    if(len<.0001){a.path.shift();continue}
+    const fraction=Math.min(1,left/len);
+    p.x+=dx*fraction;p.y+=dy*fraction;p.z+=dz*fraction;
+    const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y;
+    root.rotation.y+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*Math.min(1,dt*10);
+    left-=len;moved=true;if(fraction===1)a.path.shift();
+   }
+   state(a,moved);
+   if(!a.path.length){
+    a.wait=(patrol?a.points[a.index].navWait:undefined)??d.navWait??1;
+    if(patrol)a.index=(a.index+1)%a.points.length;
+   }
+  }
+  cursor=(cursor+1)%agents.length;
+ }
+ return {tick,reset,agents,meshes};
+}
