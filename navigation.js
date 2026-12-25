@@ -26,7 +26,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return false;
  }
- function bodyBlocked(x,y,z,yaw,d){
+ function bodyOverlap(x,y,z,yaw,d){let overlap=0;
   const px=d.navPivotX??d.navCenterX??0,pz=d.navPivotZ??d.navCenterZ??0,ox=(d.navCenterX??0)-px,oz=(d.navCenterZ??0)-pz;
   const c=Math.cos(yaw),s=Math.sin(yaw),cx=x+c*ox+s*oz,cz=z-s*ox+c*oz;
   const hw=Math.max(.04,(d.navBodyWidth??(d.navRadius??radius)*2)/2),hd=Math.max(.04,(d.navBodyDepth??(d.navRadius??radius)*2)/2);
@@ -35,9 +35,10 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
    const dx=b.x-cx,dz=b.z-cz,bw=b.w/2,bd=b.depth/2;
    const dot=Math.abs(c*bc+s*bs),cross=Math.abs(s*bc-c*bs);
    if(Math.abs(dx*c-dz*s)>=hw+bw*dot+bd*cross||Math.abs(dx*s+dz*c)>=hd+bw*cross+bd*dot||Math.abs(dx*bc-dz*bs)>=bw+hw*dot+hd*cross||Math.abs(dx*bs+dz*bc)>=bd+hw*cross+hd*dot)continue;
-   return true;
-  }return false;
+   overlap+=Math.min(hw+bw*dot+bd*cross-Math.abs(dx*c-dz*s),hd+bw*cross+bd*dot-Math.abs(dx*s+dz*c),bw+hw*dot+hd*cross-Math.abs(dx*bc-dz*bs),bd+hw*cross+hd*dot-Math.abs(dx*bs+dz*bc));
+  }return overlap;
  }
+ function bodyBlocked(x,y,z,yaw,d){return bodyOverlap(x,y,z,yaw,d)>1e-5}
  function heights(x,z){
   const ys=[];
   for(const {d,c,s} of floors(x,z)){
@@ -126,7 +127,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return [];
  }
- return {nearest,route,cache,blocked,bodyBlocked,heights,clear:()=>cache.clear()};
+ return {nearest,route,cache,blocked,bodyBlocked,bodyOverlap,heights,clear:()=>cache.clear()};
 }
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
@@ -223,11 +224,11 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    if(a.path.length){
     const n=a.path[0],dx=n.x-p.x,dz=n.z-p.z,dy=n.y+(d.navFootOffset??d.h/2)-p.y,len=Math.hypot(dx,dy,dz);
     const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*frame;
-    if(Math.hypot(dx,dz)>.001){const next=root.rotation.y+Math.max(-limit,Math.min(limit,turn));if(!mesh.bodyBlocked(p.x,p.y-(d.navFootOffset??d.h/2),p.z,next,d))root.rotation.y=next;}
+    if(Math.hypot(dx,dz)>.001){const next=root.rotation.y+Math.max(-limit,Math.min(limit,turn));const foot=p.y-(d.navFootOffset??d.h/2);if(mesh.bodyOverlap(p.x,foot,p.z,next,d)<=mesh.bodyOverlap(p.x,foot,p.z,root.rotation.y,d)+1e-5)root.rotation.y=next;}
     const remaining=Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y),Math.cos(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y))),goal=remaining>Math.PI/6?0:Math.min(maxSpeed,Math.sqrt(2*brake*len));
     const speed=a.speed??0;a.speed=Math.max(0,speed+Math.max(-brake*frame,Math.min(accel*frame,goal-speed)));
     const fraction=Math.min(1,a.speed*frame/Math.max(.0001,len)),nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);
-    if((fraction>0||remaining>Math.PI/6)&&(mesh.bodyBlocked(nx,foot,nz,root.rotation.y,d)||mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step))){
+    if((fraction>0||remaining>Math.PI/6)&&(mesh.bodyOverlap(nx,foot,nz,root.rotation.y,d)>Math.max(1e-5,mesh.bodyOverlap(p.x,p.y-(d.navFootOffset??d.h/2),p.z,root.rotation.y,d)-1e-6)||mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step))){
      blocked=true;a.speed=0;a.hit={x:nx,y:foot,z:nz};a.blockedFor=(a.blockedFor??0)+frame;
      if(a.blockedFor>.35){a.path=[];a.search=null;a.wait=.35;a.blockedFor=0;mesh.clear()}
     }else{a.blockedFor=0;a.hit=null;if(fraction>0){p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
