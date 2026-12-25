@@ -452,7 +452,8 @@ class SSGINode extends TempNode {
 
 			} ).Else( () => {
 
-				stepRadius.assign( max( RADIUS.mul( this._halfProjScale ).div( viewPosition.z.negate() ), float( STEP_COUNT ) ) ); // Port note: viewZ is negative so a negate is required
+				// Project the world-space radius into pixels using the full focal scale.
+				stepRadius.assign( max( RADIUS.mul( this._halfProjScale ).mul( 2 ).div( viewPosition.z.negate().max( 0.001 ) ), float( STEP_COUNT ) ) ); // Port note: viewZ is negative so a negate is required
 
 			} );
 
@@ -478,7 +479,10 @@ class SSGINode extends TempNode {
 				} );
 
 				const sampleViewPosition = getViewPosition( sampleUV, sampleDepth( sampleUV ), this._cameraProjectionMatrixInverse ).toConst();
-				const pixelToSample = sampleViewPosition.sub( viewPosition ).normalize().toConst();
+				const sampleDelta = sampleViewPosition.sub( viewPosition ).toConst();
+				// World mode rejects samples beyond the 3D radius, avoiding distant depth discontinuities.
+				If( this.useScreenSpaceSampling.equal( true ).or( dot( sampleDelta, sampleDelta ).lessThanEqual( RADIUS.mul( RADIUS ) ) ), () => {
+				const pixelToSample = sampleDelta.normalize().toConst();
 				const linearThicknessMultiplier = this.useLinearThickness.equal( true ).select( sampleViewPosition.z.negate().div( this._cameraFar ).clamp().mul( 100 ), float( 1 ) );
 				const pixelToSampleBackface = normalize( sampleViewPosition.sub( linearThicknessMultiplier.mul( viewDir ).mul( THICKNESS ) ).sub( viewPosition ) );
 
@@ -530,6 +534,8 @@ class SSGINode extends TempNode {
 					} );
 
 				} );
+
+					} ); // end world-distance rejection
 
 				lastSampleViewPosition.assign( sampleViewPosition );
 
