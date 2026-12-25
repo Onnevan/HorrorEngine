@@ -123,7 +123,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   const root=roots.get(d.id);if(!root)continue;
   const radius=d.navClearance??Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
   if(!meshes.has(k))meshes.set(k,navMesh(walk,solids,terrain,opened,hidden,radius,height));
-  agents.push({d,root,mesh:meshes.get(k),home:{x:d.x,y:d.y-(d.navFootOffset??d.h/2),z:d.z},index:0,wait:0,path:[],
+  const cx=d.navPivotX??d.navCenterX??0,cz=d.navPivotZ??d.navCenterZ??0,angle=root.rotation.y;for(const child of root.children){child.position.x-=cx;child.position.z-=cz}root.position.x+=Math.cos(angle)*cx+Math.sin(angle)*cz;root.position.z+=-Math.sin(angle)*cx+Math.cos(angle)*cz;agents.push({d,root,mesh:meshes.get(k),home:{x:root.position.x,y:d.y-(d.navFootOffset??d.h/2),z:root.position.z},index:0,wait:0,path:[],
    points:points.filter(p=>(p.navGroup??1)===(d.navGroup??1)).sort((a,b)=>(a.navOrder??0)-(b.navOrder??0))});
  }
  function reset(){
@@ -211,7 +211,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     const fraction=Math.min(1,left/len);
     const nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);if(mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step)){a.path=[];a.search=null;a.wait=.2;break}p.set(nx,ny,nz);
     const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y;
-    if(Math.hypot(dx,dz)>.001){const old=root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*dt;const next=old+Math.max(-limit,Math.min(limit,turn));const cx=d.navCenterX??0,cz=d.navCenterZ??0;const ox=Math.cos(old)*cx+Math.sin(old)*cz,oz=-Math.sin(old)*cx+Math.cos(old)*cz;const tx=Math.cos(next)*cx+Math.sin(next)*cz,tz=-Math.sin(next)*cx+Math.cos(next)*cz;const px=p.x+ox-tx,pz=p.z+oz-tz;if(!mesh.blocked(px,foot,pz)&&mesh.heights(px,pz).some(h=>Math.abs(h-foot)<step)){p.x=px;p.z=pz;root.rotation.y=next}}
+    if(Math.hypot(dx,dz)>.001){const old=root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*dt;const next=old+Math.max(-limit,Math.min(limit,turn));root.rotation.y=next}
     left-=len*fraction;moved=true;if(fraction===1)a.path.shift();
    }
    state(a,moved);
