@@ -31,7 +31,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   const c=Math.cos(yaw),s=Math.sin(yaw),cx=x+c*ox+s*oz,cz=z-s*ox+c*oz;
   const hw=Math.max(.04,(d.navBodyWidth??(d.navRadius??radius)*2)/2),hd=Math.max(.04,(d.navBodyDepth??(d.navRadius??radius)*2)/2);
   for(const {d:b,c:bc,s:bs} of obstacles(cx,cz)){
-   if(open.has(b.id)||hidden(b.id)||b.y+b.h/2<=y+.04||b.y-b.h/2>=y+height)continue;
+   if(b.id===d.id||['Suelo','Rampa','Escalera'].includes(b.type)||open.has(b.id)||hidden(b.id)||b.y+b.h/2<=y+.2||b.y-b.h/2>=y+height)continue;
    const dx=b.x-cx,dz=b.z-cz,bw=b.w/2,bd=b.depth/2;
    const dot=Math.abs(c*bc+s*bs),cross=Math.abs(s*bc-c*bs);
    if(Math.abs(dx*c-dz*s)>=hw+bw*dot+bd*cross||Math.abs(dx*s+dz*c)>=hd+bw*cross+bd*dot||Math.abs(dx*bc-dz*bs)>=bw+hw*dot+hd*cross||Math.abs(dx*bs+dz*bc)>=bd+hw*cross+hd*dot)continue;
