@@ -3,7 +3,7 @@ const roles={Pared:'wall.interior',Suelo:'floor.standard',Techo:'ceiling.standar
 export function themeRole(d){return d.themeRole|| (d.type==='Objeto'?'item.'+(d.item||'generic').toLowerCase():roles[d.type]||'')}
 const mat=(material,materialTint=0xffffff)=>({material,materialTint});
 export const builtinThemes=[
-{id:'hospital',name:'Hospital',slots:{'wall.interior':mat('paint',0xc6d4c8),'floor.standard':mat('tiles'),'ceiling.standard':mat('plaster'),'door.single':mat('door_hospital',0xc4d0c8),'stairs.standard':mat('concrete'),'ramp.standard':mat('concrete')}},
+{id:'hospital',name:'Hospital',slots:{'wall.interior':mat('sanatorium'),'floor.standard':mat('tiles'),'ceiling.standard':mat('plaster'),'door.single':mat('door_hospital',0xc4d0c8),'stairs.standard':mat('concrete'),'ramp.standard':mat('concrete')}},
 {id:'mansion',name:'Mansión',slots:{'wall.interior':mat('wallpaper'),'floor.standard':mat('parquet'),'ceiling.standard':mat('plaster',0xe0d5be),'door.single':mat('door_wood',0x9b7856),'stairs.standard':mat('wood'),'ramp.standard':mat('wood')}},
 {id:'bunker',name:'Búnker',slots:{'wall.interior':mat('concrete',0x93978e),'floor.standard':mat('concrete'),'ceiling.standard':mat('concrete',0x858985),'door.single':{...mat('door_hospital',0x777e80),materialMetalness:.65},'stairs.standard':mat('concrete'),'ramp.standard':mat('concrete')}},
 {id:'hotel',name:'Hotel',slots:{'wall.interior':mat('wallpaper',0xc8b59c),'floor.standard':mat('carpet'),'ceiling.standard':mat('plaster'),'door.single':mat('door_wood'),'stairs.standard':mat('wood'),'ramp.standard':mat('wood')}}];
