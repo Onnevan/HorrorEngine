@@ -6,7 +6,7 @@ try{const r=await fetch('./assets/texture-pack-v2.json',{cache:'no-cache'});if(r
 catalog.materials.sanatorium={procedural:true,roughness:.82,normalStrength:.65,metalness:0};
 const loader=new T.TextureLoader(),cache=new Map();
 function tex(path,color,meters=1){if(!path)return null;const k=path+color+meters;if(!cache.has(k)){const t=loader.load(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(1/meters,1/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
-export function materialId(d){if(d.type==='Pared'&&d.material==='paint')return 'sanatorium';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
+export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
 export const materialKeys=['materialTint','textureMeters','materialRoughness','materialNormal','materialMetalness'];
 export function materialName(d){return d.materialName||materialId(d)}
