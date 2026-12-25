@@ -56,7 +56,7 @@ export function navInspector(el,d,change,src,clips){
   number('navWait','Pausa (s)',1,0,120);
  }
  number('navSpeed','Velocidad (m/s)',1.25,.1,8,.05);
- number('navRadius','Radio corporal (m)',Math.max(.15,Math.min(d.w,d.depth)*.45),.08,3,.01);number('navFootOffset','Origen sobre suelo (m)',d.h/2,-3,5,.01);number('navCenterX','Centro collider X (m)',0,-5,5,.01);number('navCenterZ','Centro collider Z (m)',0,-5,5,.01);number('navVisualOffset','Desplazamiento visual Y (m)',0,-3,3,.01);const auto=document.createElement('button');auto.textContent='Ajustar collider a dimensiones';auto.onclick=()=>change('navAuto',true);card.append(auto);
+ number('navClearance','Radio de navegación (m)',Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),.08,3,.01);number('navRadius','Radio collider (m)',Math.max(.15,Math.min(d.w,d.depth)*.45),.08,3,.01);number('navFootOffset','Origen sobre suelo (m)',d.h/2,-3,5,.01);number('navCenterX','Centro collider X (m)',0,-5,5,.01);number('navCenterZ','Centro collider Z (m)',0,-5,5,.01);number('navVisualOffset','Desplazamiento visual Y (m)',0,-3,3,.01);const auto=document.createElement('button');auto.textContent='Ajustar collider a dimensiones';auto.onclick=()=>change('navAuto',true);card.append(auto);
  number('navHeight','Altura de navegación (m)',Math.min(1.75,d.h),.2,4,.05);
  number('navOffset','Ajuste frontal (°)',0,-180,180,1);
  if(src)clips(src).then(list=>{
