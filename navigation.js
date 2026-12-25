@@ -211,7 +211,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     const fraction=Math.min(1,left/len);
     const nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);if(mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step)){a.path=[];a.search=null;a.wait=.2;break}p.set(nx,ny,nz);
     const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y;
-    root.rotation.y+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*Math.min(1,dt*10);
+    if(Math.hypot(dx,dz)>.001){const old=root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*dt;const next=old+Math.max(-limit,Math.min(limit,turn));const cx=d.navCenterX??0,cz=d.navCenterZ??0;const ox=Math.cos(old)*cx+Math.sin(old)*cz,oz=-Math.sin(old)*cx+Math.cos(old)*cz;const tx=Math.cos(next)*cx+Math.sin(next)*cz,tz=-Math.sin(next)*cx+Math.cos(next)*cz;const px=p.x+ox-tx,pz=p.z+oz-tz;if(!mesh.blocked(px,foot,pz)&&mesh.heights(px,pz).some(h=>Math.abs(h-foot)<step)){p.x=px;p.z=pz;root.rotation.y=next}}
     left-=len*fraction;moved=true;if(fraction===1)a.path.shift();
    }
    state(a,moved);
