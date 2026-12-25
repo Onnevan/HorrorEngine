@@ -58,6 +58,8 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return best;
  }
+ function segment(a,b){const count=Math.max(1,Math.ceil(distance(a,b)/.08));for(let i=1;i<=count;i++){const t=i/count,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,z=a.z+(b.z-a.z)*t;if(blocked(x,y,z)||!heights(x,z).some(h=>Math.abs(h-y)<.12))return false}return true}
+ function smooth(path){const out=[];for(let i=0;i<path.length;){out.push(path[i]);if(i===path.length-1)break;let j=Math.min(path.length-1,i+8);while(j>i+1&&!segment(path[i],path[j]))j--;i=j}return out}
  function neighbors(n){
   const out=[],sides=[];
   for(const [di,dj] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]){
@@ -101,7 +103,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
    const {n,g}=pop();if(g!==cost.get(n))continue;
    if(n===goal){
     const path=[];for(let v=n;v;v=parent.get(v))path.push(v);
-    return path.reverse();
+    return smooth(path.reverse());
    }
    for(const q of neighbors(n)){
     if(home&&Math.hypot(q.x-home.x,q.z-home.z)>range)continue;
@@ -128,7 +130,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  }
  function reset(){
   for(const mesh of meshes.values())mesh.clear();
-  for(const a of agents){a.path=[];a.search=null;a.wait=0;a.unplaced=false}
+  for(const a of agents){a.path=[];a.search=null;a.wait=0;a.speed=0;a.unplaced=false}
  }
  function state(a,moving){
   const clip=a.listen>0?(a.d.listenClip||a.d.idleClip):moving?a.d.walkClip:a.d.idleClip;
@@ -198,22 +200,27 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     let result;
     do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
     if(!result.done){state(a,false);continue}
-    a.search=null;a.path=result.value;
+    a.search=null;a.path=result.value;a.speed=0;a.blockedFor=0;
     if(!a.path.length){
      if(patrol){if(!a.warned)notify('Punto inaccesible · '+a.points[a.index].name);a.warned=true;a.index=(a.index+1)%a.points.length}
      a.wait=.6;state(a,false);continue;
     }
    }
-   dt=Math.min(dt,.05);let left=dt*(d.navSpeed??1.25),moved=false;
-   while(a.path.length&&left>0){
+   const frame=Math.min(dt,.05),maxSpeed=d.navSpeed??1.25,accel=d.navAcceleration??3,brake=d.navBraking??4;let moved=false,blocked=false;
+   while(a.path.length&&distance({x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z},a.path[0])<.015)a.path.shift();
+   if(a.path.length){
     const n=a.path[0],dx=n.x-p.x,dz=n.z-p.z,dy=n.y+(d.navFootOffset??d.h/2)-p.y,len=Math.hypot(dx,dy,dz);
-    if(len<.0001){a.path.shift();continue}
-    const fraction=Math.min(1,left/len);
-    const nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);if(mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step)){a.path=[];a.search=null;a.wait=.2;break}p.set(nx,ny,nz);
-    const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y;
-    if(Math.hypot(dx,dz)>.001){const old=root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*dt;const next=old+Math.max(-limit,Math.min(limit,turn));root.rotation.y=next}
-    left-=len*fraction;moved=true;if(fraction===1)a.path.shift();
+    const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*frame;
+    if(Math.hypot(dx,dz)>.001)root.rotation.y+=Math.max(-limit,Math.min(limit,turn));
+    const remaining=Math.abs(turn)-limit,goal=remaining>Math.PI/6?0:Math.min(maxSpeed,Math.sqrt(2*brake*len));
+    const speed=a.speed??0;a.speed=Math.max(0,speed+Math.max(-brake*frame,Math.min(accel*frame,goal-speed)));
+    const fraction=Math.min(1,a.speed*frame/Math.max(.0001,len)),nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);
+    if(fraction>0&&(mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step))){
+     blocked=true;a.speed=0;a.hit={x:nx,y:foot,z:nz};a.blockedFor=(a.blockedFor??0)+frame;
+     if(a.blockedFor>.35){a.path=[];a.search=null;a.wait=.35;a.blockedFor=0;mesh.clear()}
+    }else{a.blockedFor=0;a.hit=null;if(fraction>0){p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
    }
+   if(blocked){state(a,false);continue}
    state(a,moved);
    if(!a.path.length){
     a.wait=(patrol?a.points[a.index].navWait:undefined)??d.navWait??1;
