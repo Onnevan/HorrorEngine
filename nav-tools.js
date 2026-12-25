@@ -58,7 +58,7 @@ export function navInspector(el,d,change,src,clips){
  number('navSpeed','Velocidad (m/s)',1.25,.1,8,.05);
  number('navClearance','Radio de navegación (m)',Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),.08,3,.01);number('navRadius','Radio collider (m)',Math.max(.15,Math.min(d.w,d.depth)*.45),.08,3,.01);number('navFootOffset','Origen sobre suelo (m)',d.h/2,-3,5,.01);number('navCenterX','Centro collider X (m)',0,-5,5,.01);number('navCenterZ','Centro collider Z (m)',0,-5,5,.01);number('navVisualOffset','Desplazamiento visual Y (m)',0,-3,3,.01);const auto=document.createElement('button');auto.textContent='Ajustar collider a dimensiones';auto.onclick=()=>change('navAuto',true);card.append(auto);
  number('navHeight','Altura de navegación (m)',Math.min(1.75,d.h),.2,4,.05);
- number('navTurnSpeed','Velocidad giro (°/s)',180,15,720,5);number('navPivotX','Pivote X (m)',d.navCenterX??0,-10,10,.01);number('navPivotZ','Pivote Z (m)',d.navCenterZ??0,-10,10,.01);number('navOffset','Ajuste frontal (°)',0,-180,180,1);
+ number('navAcceleration','Aceleración (m/s²)',3,.1,20,.1);number('navBraking','Frenado (m/s²)',4,.1,20,.1);number('navTurnSpeed','Velocidad giro (°/s)',180,15,720,5);number('navPivotX','Pivote X (m)',d.navCenterX??0,-10,10,.01);number('navPivotZ','Pivote Z (m)',d.navCenterZ??0,-10,10,.01);number('navOffset','Ajuste frontal (°)',0,-180,180,1);
  if(src)clips(src).then(list=>{
   if(!card.isConnected||!list.length)return;
   const options=[['','Sin animación'],...list.map(c=>[c.name,c.name])];
@@ -72,6 +72,7 @@ export function navDisplay(scene,nav){
  document.getElementById('graphics').prepend(label);
  const g=new T.Group();scene.add(g);
  const surface=new T.MeshBasicMaterial({color:0x26e9bc,transparent:true,opacity:.36,depthWrite:false,side:T.DoubleSide});
+ const pivotMat=new T.LineBasicMaterial({color:0x55ccff,depthTest:false}),hitMat=new T.LineBasicMaterial({color:0xff3344,depthTest:false});
  const line=new T.LineBasicMaterial({color:0xffc84c,depthTest:false,transparent:true});
  let last=-Infinity;
  function clear(){for(const o of g.children)o.geometry.dispose();g.clear()}
@@ -85,7 +86,7 @@ export function navDisplay(scene,nav){
    points.push(x-r,b,z-r,x+r,b,z-r,x+r,b,z+r,x-r,b,z-r,x+r,b,z+r,x-r,b,z+r);
   }
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));g.add(new T.Mesh(geo,surface));
-  for(const a of nav.agents)if(a.path.length){
+  for(const a of nav.agents){const p=a.root.position,y=p.y-(a.d.navFootOffset??a.d.h/2)+.12,r=a.d.navClearance??Math.max(.15,Math.min(.45,Math.min(a.d.w,a.d.depth)*.45)),pts=[];for(let i=0;i<=32;i++){const t=i*Math.PI/16;pts.push(new T.Vector3(p.x+Math.cos(t)*r,y,p.z+Math.sin(t)*r))}g.add(new T.Line(new T.BufferGeometry().setFromPoints(pts),pivotMat));const yaw=a.root.rotation.y-(a.d.navOffset??0)*Math.PI/180;g.add(new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(p.x,y,p.z),new T.Vector3(p.x+Math.sin(yaw)*(r+.3),y,p.z+Math.cos(yaw)*(r+.3))]),pivotMat));if(a.hit){const h=a.hit;g.add(new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(h.x,h.y,h.z),new T.Vector3(h.x,h.y+.5,h.z)]),hitMat))}if(!a.path.length)continue;
    const path=a.path.map(n=>new T.Vector3(n.x,n.y+.1,n.z));
    const route=new T.Line(new T.BufferGeometry().setFromPoints(path),line);route.renderOrder=100;g.add(route);
   }
