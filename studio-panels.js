@@ -1,5 +1,5 @@
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId} from './visuals.js?v=431';
+import {catalog,materialId,materialName} from './visuals.js?v=433';
 import {procedural} from './pbr.js?v=2';
 
 const node=(tag,text,cls)=>{
@@ -53,7 +53,7 @@ export function outliner(container,search,items,selected,makeRow){
  search.oninput();container.scrollTop=scroll;
 }
 
-export function materialPanel(el,d,change){
+export function materialPanel(el,d,change,users=1){
  const id=materialId(d),m=catalog.materials[id]||{};
  const panel=node('section',null,'matCard'),head=node('div',null,'matHead');
  const preview=node('div',null,'matPreview');
@@ -67,7 +67,7 @@ export function materialPanel(el,d,change){
  select.setAttribute('aria-label','Material');
  for(const key of ['',...Object.keys(catalog.materials)])select.add(new Option(key.replaceAll('_',' ')||'Sin textura',key));
  select.value=id;select.onchange=()=>change('material',select.value);
- title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);
+ title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);const shared=node('div',`${materialName(d)||'Sin textura'} · ${users} usuarios`);panel.append(shared);if(id){const duplicate=node('button','Duplicar material');duplicate.onclick=()=>{const name=prompt('Nombre del nuevo material',materialName(d)+' copia');if(name?.trim())change('materialName',name.trim())};panel.append(duplicate)}
  const index=surfaceMenu(),auto=surfaceIndex({...d,footIndex:null},id);
  index.prepend(new Option('Auto · '+auto+' '+surfaces[auto],'-1'));
  index.value=String(d.footIndex??-1);
