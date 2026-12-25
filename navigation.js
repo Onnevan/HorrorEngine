@@ -26,7 +26,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return false;
  }
- function bodyOverlap(x,y,z,yaw,d){let overlap=0;
+ function bodyOverlap(x,y,z,yaw,d){if(d.navCollisionMode!=='box')return 0;let overlap=0;
   const px=d.navPivotX??d.navCenterX??0,pz=d.navPivotZ??d.navCenterZ??0,ox=(d.navCenterX??0)-px,oz=(d.navCenterZ??0)-pz;
   const c=Math.cos(yaw),s=Math.sin(yaw),cx=x+c*ox+s*oz,cz=z-s*ox+c*oz;
   const hw=Math.max(.04,(d.navBodyWidth??(d.navRadius??radius)*2)/2),hd=Math.max(.04,(d.navBodyDepth??(d.navRadius??radius)*2)/2);
@@ -229,9 +229,9 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     const speed=a.speed??0;a.speed=Math.max(0,speed+Math.max(-brake*frame,Math.min(accel*frame,goal-speed)));
     const fraction=Math.min(1,a.speed*frame/Math.max(.0001,len)),nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);
     if((fraction>0||remaining>Math.PI/6)&&(mesh.bodyOverlap(nx,foot,nz,root.rotation.y,d)>Math.max(1e-5,mesh.bodyOverlap(p.x,p.y-(d.navFootOffset??d.h/2),p.z,root.rotation.y,d)-1e-6)||mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step))){
-     blocked=true;a.speed=0;a.hit={x:nx,y:foot,z:nz};a.blockedFor=(a.blockedFor??0)+frame;
+     blocked=true;a.speed=0;a.hit={x:nx,y:foot,z:nz};a.blockReason=mesh.bodyBlocked(nx,foot,nz,root.rotation.y,d)?'Collider volumétrico':mesh.blocked(nx,foot,nz)?'Radio de navegación':'Sin apoyo';a.blockedFor=(a.blockedFor??0)+frame;
      if(a.blockedFor>.35){a.path=[];a.search=null;a.wait=.35;a.blockedFor=0;mesh.clear()}
-    }else{a.blockedFor=0;a.hit=null;if(fraction>0){p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
+    }else{a.blockedFor=0;a.hit=null;a.blockReason='';if(fraction>0){p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
    }
    if(blocked){state(a,false);continue}
    state(a,moved);
