@@ -81,14 +81,14 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
    for(const q of next){
     if(di&&dj&&![sides[di>0?0:2],sides[dj>0?1:3]].every(side=>side.some(v=>Math.abs(v.y-q.y)<=step)))continue;
     const x=(q.x+n.x)/2,z=(q.z+n.z)/2,y=(q.y+n.y)/2;
-    if(!blocked(x,y,z)&&heights(x,z).some(h=>Math.abs(h-y)<step))out.push(q);
+    if(!blocked(x,y,z)&&heights(x,z).some(h=>Math.abs(h-y)<step)&&segment(n,q))out.push(q);
    }
   }
   return out;
  }
  // Yield between batches so disconnected islands cannot stall a render frame.
- function* route(from,to,home=null,range=Infinity){
-  const start=nearest(from),goal=nearest(to);
+ function* route(from,to,home=null,range=Infinity,hunting=false){
+  const start=nearest(from,hunting?.65:.38),goal=nearest(to,hunting?1.6:.38);
   if(!start||!goal)return [];
   const heap=[],cost=new Map([[start,0]]),parent=new Map();
   function push(n,g){
@@ -116,7 +116,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
    const {n,g}=pop();if(g!==cost.get(n))continue;
    if(n===goal){
     const path=[];for(let v=n;v;v=parent.get(v))path.push(v);
-    return smooth(path.reverse());
+    return hunting?path.reverse():smooth(path.reverse());
    }
    for(const q of neighbors(n)){
     if(home&&Math.hypot(q.x-home.x,q.z-home.z)>range)continue;
@@ -127,7 +127,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return [];
  }
- return {nearest,route,cache,blocked,bodyBlocked,bodyOverlap,heights,clear:()=>cache.clear()};
+ return {nearest,route,cache,blocked,bodyBlocked,bodyOverlap,heights,segment,clear:()=>cache.clear()};
 }
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
@@ -182,7 +182,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     else if(a.hostileState==='chase'){a.lostTime=(a.lostTime??0)+dt;if(a.lostTime>1.5){a.hostileState='search';event('chaseEnd',d.id)}}
     if(a.hostileState==='search'){a.memory-=dt;if(a.memory<=0){a.hostileState=null;a.target=null;a.path=[];a.search=null;a.wait=0}}
     if(a.hostileState==='chase'&&sameFloor&&dist<=(d.attackRange??1.2)&&visible(a,player)){a.hostileState='attack';a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.root.rotation.y=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;animate(a.root,d.attackClip,1,false);event('attackStart',d.id);continue}
-    if(a.hostileState==='chase'||a.hostileState==='search'){a.repath=(a.repath??0)-dt;if(a.repath<=0&&(!a.search)&&(!a.path.length||!a.routeTarget||distance(a.target,a.routeTarget)>.45)){a.repath=.4;a.path=[];a.wait=0}}
+    if(a.hostileState==='chase'||a.hostileState==='search'){a.repath=(a.repath??0)-dt;if(a.repath<=0&&(!a.search)&&(!a.path.length||!a.routeTarget||distance(a.target,a.routeTarget)>.65)){a.repath=.65;a.path=[];a.wait=0}}
    }
    if(a.listen>0&&hears){
     const angle=Math.atan2(dx,dz)-a.root.rotation.y;
@@ -223,12 +223,12 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if(!a.search){
      const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*(d.navRange??6);
      const stimulus=a.lastStimulus;const target=hunting?a.target:a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-(d.navFootOffset??d.h/2)}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
-     a.routeTarget=target;a.search=mesh.route({x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z},target,hunting||patrol||a.override?null:a.home,d.navRange??6);
+     a.routeTarget=target;a.search=mesh.route({x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z},target,hunting||patrol||a.override?null:a.home,d.navRange??6,hunting);
     }
     let result;
     do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
     if(!result.done){state(a,false);continue}
-    a.search=null;a.path=result.value;if(hunting&&a.path.length>1&&Math.hypot(p.x-a.path[0].x,p.z-a.path[0].z)<.38)a.path.shift();if(!hunting)a.speed=0;a.blockedFor=0;
+    a.search=null;a.path=result.value;if(hunting){const from={x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z};while(a.path.length>1&&mesh.segment(from,a.path[1]))a.path.shift();if(a.path.length&&mesh.segment(from,a.routeTarget))a.path=[a.routeTarget];}if(!hunting)a.speed=0;a.blockedFor=0;
     if(!a.path.length){
      if(patrol){if(!a.warned)notify('Punto inaccesible · '+a.points[a.index].name);a.warned=true;a.index=(a.index+1)%a.points.length}
      a.wait=.6;state(a,false);continue;
