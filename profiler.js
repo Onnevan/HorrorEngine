@@ -1,9 +1,9 @@
 // Lightweight CPU/frame profiler. CPU render submission is not GPU execution time.
 export function createProfiler(renderer,label){
  const panel=document.createElement('div'),button=document.createElement('button'),out=document.createElement('pre');
- panel.style.cssText='position:fixed;right:8px;top:76px;z-index:9998;max-width:90vw;color:#eee;font:12px monospace;pointer-events:none';
+ panel.style.cssText='position:fixed;left:8px;top:76px;z-index:9998;max-width:min(340px,46vw);color:#eee;font:12px monospace;pointer-events:none';
  button.textContent='Profiler';button.style.cssText='position:static;pointer-events:auto;background:#222;color:white;border:1px solid #777;border-radius:5px;padding:7px;touch-action:manipulation';
- out.style.cssText='background:#111e;padding:10px;margin:4px 0;white-space:pre-wrap;pointer-events:none';out.hidden=true;panel.append(button,out);document.body.append(panel);
+ out.style.cssText='background:#111e;padding:10px;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto;pointer-events:auto';out.hidden=true;panel.append(button,out);document.body.append(panel);
  let active=false,previous=0,start=0,last=0,frames=[],totals={},marks={},count=0;
  function reset(){frames=[];totals={};marks={};count=0;previous=0;last=performance.now()}
  button.onclick=()=>{active=!active;out.hidden=!active;reset()};
