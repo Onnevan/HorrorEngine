@@ -147,7 +147,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  }
  function state(a,moving){
   const chase=a.hostileState==='chase';const clip=a.listen>0?(a.d.listenClip||a.d.idleClip):moving?(chase?(a.d.runClip||a.d.walkClip):a.d.walkClip):a.d.idleClip;
-  if(a.moving===moving&&a.clip===clip)return;
+  if(a.moving===moving&&a.clip===clip&&a.clipChase===chase)return;a.clipChase=chase;
   a.moving=moving;a.clip=clip;animate(a.root,clip,moving?(a.d.walkRate??1)*(chase?(a.d.runClip?1:(a.d.chaseMultiplier??2)):1):1);
  }
  const nurses=agents;
@@ -170,7 +170,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    if(!a.root.visible)continue;
    const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
    const hears=motion&&Math.hypot(dx,dz,player.y-p.y)<(a.d.hearing??5);
-   a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??(a.d.hostile==='yes'?12:0))&&Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360&&visible(a,player);if(sees||hears)a.lastStimulus={x:player.x,y:p.y-a.d.h/2,z:player.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
+   a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const tracking=a.hostileState==='chase'||a.hostileState==='search';const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??(a.d.hostile==='yes'?12:0))&&(tracking||Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360)&&visible(a,player);if(sees||hears)a.lastStimulus={x:player.x,y:p.y-a.d.h/2,z:player.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
    if(a.d.hostile==='yes'&&a.ready&&!a.dead){
     const d=a.d,foot=p.y-(d.navFootOffset??d.h/2),dist=Math.hypot(dx,dz),sameFloor=Math.abs(playerFoot-foot)<.65;
     if(a.hostileState==='attack'){
@@ -178,8 +178,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
      if(a.attackTime>=(d.attackDelay??.65)){if(sameFloor&&dist<=(d.attackRange??1.2)+.25&&visible(a,player)){a.dead=true;event('playerDead',d.id);onDeath(d)}else{a.hostileState='chase';a.clip=null;a.wait=0}}
      continue;
     }
-    if(a.sees){if(a.hostileState!=='chase'){a.hostileState='chase';a.path=[];a.search=null;a.wait=0;a.listen=0;event('chaseStart',d.id)}a.memory=d.searchSeconds??6;a.target={x:player.x,y:playerFoot,z:player.z}}
-    else if(a.hostileState==='chase'){a.hostileState='search';event('chaseEnd',d.id)}
+    if(a.sees){a.lostTime=0;if(a.hostileState!=='chase'){a.hostileState='chase';a.path=[];a.search=null;a.wait=0;a.listen=0;event('chaseStart',d.id)}a.memory=d.searchSeconds??6;a.target={x:player.x,y:playerFoot,z:player.z}}
+    else if(a.hostileState==='chase'){a.lostTime=(a.lostTime??0)+dt;if(a.lostTime>1.5){a.hostileState='search';event('chaseEnd',d.id)}}
     if(a.hostileState==='search'){a.memory-=dt;if(a.memory<=0){a.hostileState=null;a.target=null;a.path=[];a.search=null;a.wait=0}}
     if(a.hostileState==='chase'&&sameFloor&&dist<=(d.attackRange??1.2)&&visible(a,player)){a.hostileState='attack';a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.root.rotation.y=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;animate(a.root,d.attackClip,1,false);event('attackStart',d.id);continue}
     if(a.hostileState==='chase'||a.hostileState==='search'){a.repath=(a.repath??0)-dt;if(a.repath<=0&&(!a.search)&&(!a.path.length||!a.routeTarget||distance(a.target,a.routeTarget)>.45)){a.repath=.4;a.path=[];a.wait=0}}
@@ -228,7 +228,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     let result;
     do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
     if(!result.done){state(a,false);continue}
-    a.search=null;a.path=result.value;a.speed=0;a.blockedFor=0;
+    a.search=null;a.path=result.value;if(hunting&&a.path.length>1&&Math.hypot(p.x-a.path[0].x,p.z-a.path[0].z)<.38)a.path.shift();if(!hunting)a.speed=0;a.blockedFor=0;
     if(!a.path.length){
      if(patrol){if(!a.warned)notify('Punto inaccesible · '+a.points[a.index].name);a.warned=true;a.index=(a.index+1)%a.points.length}
      a.wait=.6;state(a,false);continue;
