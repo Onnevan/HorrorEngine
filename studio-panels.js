@@ -1,6 +1,6 @@
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName} from './visuals.js?v=434';
-import {procedural} from './pbr.js?v=3';
+import {catalog,materialId,materialName} from './visuals.js?v=435';
+import {procedural} from './pbr.js?v=4';
 
 const node=(tag,text,cls)=>{
  const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;
