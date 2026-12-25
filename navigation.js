@@ -48,11 +48,11 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return cache.get(k);
  }
- function nearest(p){
+ function nearest(p,range=.38){
   let best=null,score=Infinity;
   const a=Math.round(p.x/size),b=Math.round(p.z/size);
-  for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)for(const n of cells(i,j)){
-   if(Math.hypot(p.x-n.x,p.z-n.z)>.38)continue;
+  const span=Math.ceil(range/size);for(let i=a-span;i<=a+span;i++)for(let j=b-span;j<=b+span;j++)for(const n of cells(i,j)){
+   if(Math.hypot(p.x-n.x,p.z-n.z)>range||Math.abs(p.y-n.y)>step)continue;
    const cost=Math.hypot(p.x-n.x,p.z-n.z)+Math.abs(p.y-n.y);
    if(cost<score){best=n;score=cost}
   }
@@ -121,7 +121,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  const hidden=id=>roots.get(id)?.visible===false;
  for(const d of objects.filter(isAgent)){
   const root=roots.get(d.id);if(!root)continue;
-  const radius=(d.navRadius??Math.max(.15,Math.min(d.w,d.depth)*.45))+Math.hypot(d.navCenterX??0,d.navCenterZ??0),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
+  const radius=d.navClearance??Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
   if(!meshes.has(k))meshes.set(k,navMesh(walk,solids,terrain,opened,hidden,radius,height));
   agents.push({d,root,mesh:meshes.get(k),home:{x:d.x,y:d.y-(d.navFootOffset??d.h/2),z:d.z},index:0,wait:0,path:[],
    points:points.filter(p=>(p.navGroup??1)===(d.navGroup??1)).sort((a,b)=>(a.navOrder??0)-(b.navOrder??0))});
@@ -172,8 +172,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    const a=agents[(i+cursor)%agents.length],{root,d,mesh}=a,p=root.position;
    if(!root.visible||a.unplaced)continue;
    if(!a.ready){
-    const start=mesh.nearest(a.home);
-    if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name);a.warned=true;state(a,false);continue}
+    const start=mesh.nearest(a.home,.65);
+    if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name+' · revisa altura de apoyo y radio de navegación ('+(d.navClearance??Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45))).toFixed(2)+' m)');a.warned=true;state(a,false);continue}
     a.home=start;p.set(start.x,start.y+(d.navFootOffset??d.h/2),start.z);a.ready=true;
    }
    if(a.listen>0||Number.isFinite(a.next)){
