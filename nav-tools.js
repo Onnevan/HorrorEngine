@@ -56,7 +56,7 @@ export function navInspector(el,d,change,src,clips){
   number('navWait','Pausa (s)',1,0,120);
  }
  number('navSpeed','Velocidad (m/s)',1.25,.1,8,.05);
- number('navClearance','Radio de navegación (m)',Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),.08,3,.01);number('navRadius','Radio collider (m)',Math.max(.15,Math.min(d.w,d.depth)*.45),.08,3,.01);number('navFootOffset','Origen sobre suelo (m)',d.h/2,-3,5,.01);number('navBodyWidth','Anchura física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navBodyDepth','Longitud física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navCenterX','Centro collider X (m)',0,-5,5,.01);number('navCenterZ','Centro collider Z (m)',0,-5,5,.01);number('navVisualOffset','Desplazamiento visual Y (m)',0,-3,3,.01);const auto=document.createElement('button');auto.textContent='Ajustar collider a dimensiones';auto.onclick=()=>change('navAuto',true);card.append(auto);
+ number('navClearance','Radio de navegación (m)',Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),.08,3,.01);number('navRadius','Radio collider (m)',Math.max(.15,Math.min(d.w,d.depth)*.45),.08,3,.01);number('navFootOffset','Origen sobre suelo (m)',d.h/2,-3,5,.01);select('navCollisionMode','Colisión física',[['circle','Circular (estable)'],['box','Volumétrica (experimental)']],'circle');number('navBodyWidth','Anchura física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navBodyDepth','Longitud física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navCenterX','Centro collider X (m)',0,-5,5,.01);number('navCenterZ','Centro collider Z (m)',0,-5,5,.01);number('navVisualOffset','Desplazamiento visual Y (m)',0,-3,3,.01);const auto=document.createElement('button');auto.textContent='Ajustar collider a dimensiones';auto.onclick=()=>change('navAuto',true);card.append(auto);
  number('navHeight','Altura de navegación (m)',Math.min(1.75,d.h),.2,4,.05);
  number('navAcceleration','Aceleración (m/s²)',3,.1,20,.1);number('navBraking','Frenado (m/s²)',4,.1,20,.1);number('navTurnSpeed','Velocidad giro (°/s)',180,15,720,5);number('navPivotX','Pivote X (m)',d.navCenterX??0,-10,10,.01);number('navPivotZ','Pivote Z (m)',d.navCenterZ??0,-10,10,.01);number('navOffset','Ajuste frontal (°)',0,-180,180,1);
  if(src)clips(src).then(list=>{
@@ -76,10 +76,10 @@ export function navDisplay(scene,nav){
  const line=new T.LineBasicMaterial({color:0xffc84c,depthTest:false,transparent:true});
  let last=-Infinity;
  function clear(){for(const o of g.children)o.geometry.dispose();g.clear()}
- check.onchange=()=>{clear();last=-Infinity};
+ const info=document.createElement('div');info.style.fontSize='12px';label.after(info);check.onchange=()=>{clear();last=-Infinity;info.textContent=''};
  return now=>{
   if(!check.checked||now-last<350)return;
-  last=now;clear();
+  last=now;clear();info.textContent=nav.agents.map(a=>a.d.name+': '+(a.unplaced?'Sin suelo':a.blockReason|| (a.search?'Buscando ruta':a.path.length?'Siguiendo ruta':'En espera'))).join(' · ');
   const points=[];
   for(const mesh of nav.meshes.values())for(const nodes of mesh.cache.values())for(const {x,y,z} of nodes){
    const b=y+.04,r=.148;
