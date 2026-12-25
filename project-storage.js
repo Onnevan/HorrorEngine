@@ -2,7 +2,7 @@
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
 const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','horror-themes-v1'];
 export function snapshot(){const storage={};for(const k of keys){const v=localStorage.getItem(k);if(v!==null)storage[k]=k==='horror-active-scene'?v:JSON.parse(v)}return {version:1,savedAt:new Date().toISOString(),storage}}
-function validate(p){if(p?.version!==1||!p.storage||typeof p.storage!=='object')throw Error('Formato de proyecto inválido');const w=p.storage['horror-world'];if(!w?.scenes||typeof w.scenes!=='object')throw Error('Proyecto sin mundo válido');for(const m of Object.values(w.scenes))if(!Array.isArray(m.objects)||!Array.isArray(m.levels)||!m.levels.length)throw Error('Escena inválida');return p}
+function validate(p){if(p?.version!==1||!p.storage||typeof p.storage!=='object')throw Error('Formato de proyecto inválido');const w=p.storage['horror-world'];if(!w?.scenes||typeof w.scenes!=='object'||Array.isArray(w.scenes))throw Error('Proyecto sin mundo válido');for(const m of Object.values(w.scenes))if(!m||!Array.isArray(m.objects)||!Array.isArray(m.levels)||!m.levels.length)throw Error('Escena inválida');return p}
 export function restore(p){validate(p);const old=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));try{for(const k of keys){if(!(k in p.storage))localStorage.removeItem(k);else localStorage.setItem(k,k==='horror-active-scene'?p.storage[k]:JSON.stringify(p.storage[k]))}}catch(e){for(const k of keys)localStorage.removeItem(k);for(const k of keys)if(old[k]!==null)localStorage.setItem(k,old[k]);throw Error('No hay espacio local suficiente; se ha intentado restaurar la copia anterior')} }
 export function download(p){const u=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='HorrorEngine-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
@@ -49,15 +49,38 @@ export async function embed(p,linked=false){
 }
 export function normalize(p){
  validate(p);
- const s=p.storage,w=s['horror-world'],id=s['horror-active-scene']||w.initial||Object.keys(w.scenes)[0];
- if(!Object.hasOwn(w.scenes,id))throw Error('Escena activa inexistente');
+ const s=p.storage,w=s['horror-world'],ids=Object.keys(w.scenes);
+ if(!ids.length)throw Error('El archivo no contiene ninguna escena. Si es una copia local vacía, abre el proyecto desde la nube.');
+ const requested=s['horror-active-scene'];
+ const active=typeof requested==='string'&&Object.hasOwn(w.scenes,requested);
+ const id=active?requested:Object.hasOwn(w.scenes,w.initial)?w.initial:ids[0];
  const m=w.scenes[id];
  s['horror-active-scene']=id;
  for(const [key,field] of [['horror-level','objects'],['horror-levels','levels'],['horror-draft-post','post']]){
-  if(s[key]!=null)m[field]=s[key];
+  if(active&&s[key]!=null)m[field]=s[key];
   else if(m[field]!=null)s[key]=m[field];
+  else delete s[key];
  }
  return validate(p);
+}
+// Accept canonical project JSON, legacy recovery exports and plain world files.
+export function parseProjectFile(text){
+ let p;
+ try{p=JSON.parse(text.replace(/^\uFEFF/,''))}catch{throw Error('El archivo no contiene un JSON válido')}
+ if(p?.version===1&&p.storage)return normalize(p);
+ if(p?.scenes&&typeof p.scenes==='object')return normalize({version:1,storage:{'horror-world':p}});
+ if(p&&typeof p==='object'&&Object.hasOwn(p,'horror-world')){
+  const storage={};
+  try{for(const k of keys)if(Object.hasOwn(p,k))storage[k]=k==='horror-active-scene'||typeof p[k]!=='string'?p[k]:JSON.parse(p[k])}
+  catch{throw Error('La copia local contiene datos inválidos')}
+  return normalize({version:1,storage});
+ }
+ if(Array.isArray(p?.objects))throw Error('Es un JSON de una sola escena. Ábrelo con «Abrir JSON» en lugar de «Importar proyecto JSON».');
+ throw Error('El archivo no es un proyecto completo de HorrorEngine');
+}
+export function hasLocalProject(s){
+ return !!(Object.keys(s['horror-world']?.scenes||{}).length||s['horror-level']?.length||
+ ['horror-custom-models','horror-prefabs-v1','horror-themes-v1'].some(k=>s[k]&&Object.keys(s[k]).length));
 }
 export async function inspect(token){
  const req=client(token);
