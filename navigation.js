@@ -121,7 +121,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  const hidden=id=>roots.get(id)?.visible===false;
  for(const d of objects.filter(isAgent)){
   const root=roots.get(d.id);if(!root)continue;
-  const radius=d.navRadius??Math.max(.15,Math.min(d.w,d.depth)*.45),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
+  const radius=(d.navRadius??Math.max(.15,Math.min(d.w,d.depth)*.45))+Math.hypot(d.navCenterX??0,d.navCenterZ??0),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
   if(!meshes.has(k))meshes.set(k,navMesh(walk,solids,terrain,opened,hidden,radius,height));
   agents.push({d,root,mesh:meshes.get(k),home:{x:d.x,y:d.y-(d.navFootOffset??d.h/2),z:d.z},index:0,wait:0,path:[],
    points:points.filter(p=>(p.navGroup??1)===(d.navGroup??1)).sort((a,b)=>(a.navOrder??0)-(b.navOrder??0))});
