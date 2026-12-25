@@ -1,6 +1,6 @@
 import {configureShadow,spotAngle} from './shadow-quality.js?v=1';
 import * as T from 'three';
-import {procedural} from './pbr.js?v=3';
+import {procedural} from './pbr.js?v=4';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
 try{const r=await fetch('./assets/texture-pack-v2.json',{cache:'no-cache'});if(r.ok){const pack=await r.json();for(const [id,m] of Object.entries(pack.materials||{}))catalog.materials[id]={...catalog.materials[id],...m}}}catch(e){console.warn('Texture pack unavailable',e)}
 catalog.materials.sanatorium={procedural:true,roughness:.82,normalStrength:.65,metalness:0};
