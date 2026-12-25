@@ -217,9 +217,9 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if(patrol&&!a.warned){notify('Patrulla sin puntos · '+d.name);a.warned=true}
     state(a,false);continue;
    }
-   if(a.wait>0){a.wait-=dt;state(a,false);continue}
+   if(a.wait>0){a.wait-=dt;state(a,hunting&&!!a.moving);continue}
    if(!a.path.length){
-    if(performance.now()>deadline){state(a,false);continue}
+    if(performance.now()>deadline){state(a,hunting&&!!a.moving);continue}
     if(!a.search){
      const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*(d.navRange??6);
      const stimulus=a.lastStimulus;const target=hunting?a.target:a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-(d.navFootOffset??d.h/2)}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
@@ -227,19 +227,19 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     }
     let result;
     do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
-    if(!result.done){state(a,false);continue}
+    if(!result.done){state(a,hunting&&!!a.moving);continue}
     a.search=null;a.path=result.value;if(hunting){const from={x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z};while(a.path.length>1&&mesh.segment(from,a.path[1]))a.path.shift();if(a.path.length&&mesh.segment(from,a.routeTarget))a.path=[a.routeTarget];}if(!hunting)a.speed=0;a.blockedFor=0;
     if(!a.path.length){
      if(patrol){if(!a.warned)notify('Punto inaccesible · '+a.points[a.index].name);a.warned=true;a.index=(a.index+1)%a.points.length}
      a.wait=.6;state(a,false);continue;
     }
    }
-   const frame=Math.min(dt,.05),maxSpeed=(d.navSpeed??1.25)*(a.hostileState==='chase'?(d.chaseMultiplier??2):1),accel=d.navAcceleration??3,brake=d.navBraking??4;let moved=false,blocked=false;
+   const frame=Math.min(dt,.05),maxSpeed=(d.navSpeed??1.25)*(a.hostileState==='chase'?(d.chaseMultiplier??2):1),accel=d.navAcceleration??3,brake=d.navBraking??4;let moved=false,blocked=false,turning=false;
    while(a.path.length&&distance({x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z},a.path[0])<.015)a.path.shift();
    if(a.path.length){
     const n=a.path[0],dx=n.x-p.x,dz=n.z-p.z,dy=n.y+(d.navFootOffset??d.h/2)-p.y,len=Math.hypot(dx,dy,dz);
     const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*frame;
-    if(Math.hypot(dx,dz)>.001){const next=root.rotation.y+Math.max(-limit,Math.min(limit,turn));const foot=p.y-(d.navFootOffset??d.h/2);if(mesh.bodyOverlap(p.x,foot,p.z,next,d)<=mesh.bodyOverlap(p.x,foot,p.z,root.rotation.y,d)+1e-5)root.rotation.y=next;}
+    if(Math.hypot(dx,dz)>.001){turning=Math.abs(turn)>.01;const next=root.rotation.y+Math.max(-limit,Math.min(limit,turn));const foot=p.y-(d.navFootOffset??d.h/2);if(mesh.bodyOverlap(p.x,foot,p.z,next,d)<=mesh.bodyOverlap(p.x,foot,p.z,root.rotation.y,d)+1e-5)root.rotation.y=next;}
     const remaining=Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y),Math.cos(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y))),goal=remaining>Math.PI/6?0:Math.min(maxSpeed,Math.sqrt(2*brake*len));
     const speed=a.speed??0;a.speed=Math.max(0,speed+Math.max(-brake*frame,Math.min(accel*frame,goal-speed)));
     const fraction=Math.min(1,a.speed*frame/Math.max(.0001,len)),nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);
@@ -249,7 +249,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     }else{a.blockedFor=0;a.hit=null;a.blockReason='';if(fraction>0){p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
    }
    if(blocked){state(a,false);continue}
-   state(a,moved);
+   state(a,moved||turning||a.path.length>0);
    if(!a.path.length){
     a.wait=hunting?.1:(patrol?a.points[a.index].navWait:undefined)??d.navWait??1;
     if(patrol)a.index=(a.index+1)%a.points.length;if(a.override==='aiInvestigate')a.override='aiIdle';event('arrive',d.id);
