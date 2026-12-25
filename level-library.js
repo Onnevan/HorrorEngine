@@ -1,4 +1,4 @@
-import {effective} from './post-settings.js?v=598';
+import {effective} from './post-settings.js?v=599';
 const url='./levels/library.json';
 export async function library(){const r=await fetch(url+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('Biblioteca no disponible: '+r.status);return r.json()}
 export function localWorld(){return JSON.parse(localStorage.getItem('horror-world')||'{"scenes":{}}')}
