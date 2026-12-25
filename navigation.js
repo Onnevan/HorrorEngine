@@ -112,7 +112,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return [];
  }
- return {nearest,route,cache,clear:()=>cache.clear()};
+ return {nearest,route,cache,blocked,heights,clear:()=>cache.clear()};
 }
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
@@ -121,9 +121,9 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  const hidden=id=>roots.get(id)?.visible===false;
  for(const d of objects.filter(isAgent)){
   const root=roots.get(d.id);if(!root)continue;
-  const radius=d.navRadius??.24,height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
+  const radius=d.navRadius??Math.max(.15,Math.min(d.w,d.depth)*.45),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
   if(!meshes.has(k))meshes.set(k,navMesh(walk,solids,terrain,opened,hidden,radius,height));
-  agents.push({d,root,mesh:meshes.get(k),home:{x:d.x,y:d.y-d.h/2,z:d.z},index:0,wait:0,path:[],
+  agents.push({d,root,mesh:meshes.get(k),home:{x:d.x,y:d.y-(d.navFootOffset??d.h/2),z:d.z},index:0,wait:0,path:[],
    points:points.filter(p=>(p.navGroup??1)===(d.navGroup??1)).sort((a,b)=>(a.navOrder??0)-(b.navOrder??0))});
  }
  function reset(){
@@ -174,7 +174,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    if(!a.ready){
     const start=mesh.nearest(a.home);
     if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name);a.warned=true;state(a,false);continue}
-    a.home=start;p.set(start.x,start.y+d.h/2,start.z);a.ready=true;
+    a.home=start;p.set(start.x,start.y+(d.navFootOffset??d.h/2),start.z);a.ready=true;
    }
    if(a.listen>0||Number.isFinite(a.next)){
     if(a.listen>0){
@@ -192,8 +192,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if(performance.now()>deadline){state(a,false);continue}
     if(!a.search){
      const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*(d.navRange??6);
-     const stimulus=a.lastStimulus;const target=a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-d.h/2}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
-     a.search=mesh.route({x:p.x,y:p.y-d.h/2,z:p.z},target,patrol||a.override?null:a.home,d.navRange??6);
+     const stimulus=a.lastStimulus;const target=a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-(d.navFootOffset??d.h/2)}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
+     a.search=mesh.route({x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z},target,patrol||a.override?null:a.home,d.navRange??6);
     }
     let result;
     do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
@@ -204,15 +204,15 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
      a.wait=.6;state(a,false);continue;
     }
    }
-   let left=dt*(d.navSpeed??1.25),moved=false;
+   dt=Math.min(dt,.05);let left=dt*(d.navSpeed??1.25),moved=false;
    while(a.path.length&&left>0){
-    const n=a.path[0],dx=n.x-p.x,dz=n.z-p.z,dy=n.y+d.h/2-p.y,len=Math.hypot(dx,dy,dz);
+    const n=a.path[0],dx=n.x-p.x,dz=n.z-p.z,dy=n.y+(d.navFootOffset??d.h/2)-p.y,len=Math.hypot(dx,dy,dz);
     if(len<.0001){a.path.shift();continue}
     const fraction=Math.min(1,left/len);
-    p.x+=dx*fraction;p.y+=dy*fraction;p.z+=dz*fraction;
+    const nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);if(mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step)){a.path=[];a.search=null;a.wait=.2;break}p.set(nx,ny,nz);
     const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*Math.min(1,dt*10);
-    left-=len;moved=true;if(fraction===1)a.path.shift();
+    left-=len*fraction;moved=true;if(fraction===1)a.path.shift();
    }
    state(a,moved);
    if(!a.path.length){
