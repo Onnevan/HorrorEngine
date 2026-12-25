@@ -45,7 +45,8 @@ export function navInspector(el,d,change,src,clips){
   number('hearing','Oído (m)',5,0,30);
  }
  if(mode==='off')return;
- number('visionRange','Visión (m) · 0 desactiva',0,0,80);
+ select('hostile','Hostilidad',[['no','Pasivo'],['yes','Enemigo letal']],'no');number('chaseMultiplier','Velocidad persecución ×',2,1,5,.1);number('searchSeconds','Buscar tras perder jugador (s)',6,0,60,.5);number('attackRange','Alcance ataque (m)',1.2,.2,5,.05);number('attackDelay','Impacto del ataque (s)',.65,0,10,.05);
+ number('visionRange','Visión (m) · 0 desactiva',d.hostile==='yes'?12:0,0,80);
  number('visionFov','Campo visual (°)',110,10,360,5);
  number('fear','Miedo (%)',50,0,100,1);
  number('aggression','Agresividad (%)',50,0,100,1);
@@ -62,7 +63,7 @@ export function navInspector(el,d,change,src,clips){
  if(src)clips(src).then(list=>{
   if(!card.isConnected||!list.length)return;
   const options=[['','Sin animación'],...list.map(c=>[c.name,c.name])];
-  select('idleClip','Reposo',options,'');select('walkClip','Caminar',options,'');select('listenClip','Escuchar',options,'');
+  select('idleClip','Reposo',options,'');select('walkClip','Caminar',options,'');select('listenClip','Escuchar',options,'');select('runClip','Perseguir (opcional)',options,'');select('attackClip','Atacar',options,'');
   number('walkRate','Ritmo del clip',1,.1,4,.05);
  }).catch(()=>{});
 }
@@ -79,7 +80,7 @@ export function navDisplay(scene,nav){
  const info=document.createElement('div');info.style.fontSize='12px';label.after(info);check.onchange=()=>{clear();last=-Infinity;info.textContent=''};
  return now=>{
   if(!check.checked||now-last<350)return;
-  last=now;clear();info.textContent=nav.agents.map(a=>a.d.name+': '+(a.unplaced?'Sin suelo':a.blockReason|| (a.search?'Buscando ruta':a.path.length?'Siguiendo ruta':'En espera'))).join(' · ');
+  last=now;clear();info.textContent=nav.agents.map(a=>a.d.name+': '+(a.unplaced?'Sin suelo':a.hostileState||a.blockReason|| (a.search?'Buscando ruta':a.path.length?'Siguiendo ruta':'En espera'))).join(' · ');
   const points=[];
   for(const mesh of nav.meshes.values())for(const nodes of mesh.cache.values())for(const {x,y,z} of nodes){
    const b=y+.04,r=.148;
