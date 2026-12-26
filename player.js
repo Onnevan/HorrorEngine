@@ -1,3 +1,4 @@
+import {weaponSettings,weaponInspector} from './weapons.js?v=1';
 import {stepEditor} from './footsteps.js?v=601';
 // The player belongs to the scene. Inicio objects supply its possible spawn transforms.
 export const playerRow={id:'__player__',type:'Player',name:'Player · Jugador'};
@@ -60,7 +61,7 @@ const sections=[
  ]]
 ];
 export function playerSettings(raw={}){
- const values={steps:raw?.steps||{},start:raw?.start||''};
+ const values={weapon:weaponSettings(raw?.weapon),steps:raw?.steps||{},start:raw?.start||''};
  for(const [,fields] of sections)for(const [key,,def,min,max] of fields){
   const value=raw?.[key]??def;
   values[key]=typeof def==='boolean'?!!value:Number.isFinite(+value)?Math.max(min,Math.min(max,+value)):def;
@@ -71,7 +72,7 @@ export function playerStart(objects,settings,arrival){
  const starts=objects.filter(d=>d.type==='Inicio');
  return (arrival&&starts.find(d=>d.arrival===arrival))||starts.find(d=>d.id===settings?.start)||starts[0];
 }
-export function inspectPlayer(el,data,raw,save,locate,chooseClip,sound,status){
+export function inspectPlayer(el,data,raw,save,locate,chooseClip,sound,status,models=[]){
  const values=playerSettings(raw),starts=data.filter(d=>d.type==='Inicio');
  function card(title){
   const group=document.createElement('section'),heading=document.createElement('b');
@@ -80,6 +81,7 @@ export function inspectPlayer(el,data,raw,save,locate,chooseClip,sound,status){
  function row(group,title,input){
   const label=document.createElement('label');label.textContent=title;label.append(input);group.append(label);
  }
+ weaponInspector(el,values.weapon,v=>{values.weapon=v;save({...values})},models);
  const spawn=card('Posición inicial'),select=document.createElement('select');
  select.add(new Option('Automático',''));
  for(const d of starts)select.add(new Option(d.name,d.id));

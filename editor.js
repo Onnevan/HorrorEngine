@@ -9,7 +9,7 @@ let particlePreview=null;
 import {physicsInspector} from './physics.js?v=2';
 import {testDraft} from './test-storage.js?v=1';
 import {navInspector,navMarker} from './nav-tools.js?v=621';
-import {playerRow,inspectPlayer,playerStart} from './player.js?v=607';
+import {playerRow,inspectPlayer,playerStart} from './player.js?v=608';
 import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=605';
 import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=599';
 import {outliner,materialPanel} from './studio-panels.js?v=616';
@@ -92,7 +92,7 @@ function inspector(){const current=data.find(v=>v.id===selected);$('selectionNam
   },target=>{
    if(!target){view('plan');choose('Inicio');status('Toca la planta para colocar el inicio');return}
    activeLevel=target.level||'base';refreshLevels();selected=target.id;choose('Seleccionar');build();frameSelected();
-  },chooseClip,audition,status);
+  },chooseClip,audition,status,libraryModels);
   return;
  }
  const d=data.find(v=>v.id===selected);if(!d){el.textContent='Selecciona un objeto en el visor o en Escena.';return}healthInspector(el,d,(key,value)=>{checkpoint();d[key]=value;save()});hierarchyInspector(el,data,d,id=>{checkpoint();if(id)d.parentId=id;else delete d.parentId;build();save()});componentInspector(el,d,{change:(id,enabled)=>{checkpoint();if(changeComponent(d,id,enabled)){build();save()}}});prefabInspector(el,d,{status,data,sync:(id,reset)=>{checkpoint();const n=syncPrefabProperties(data,id,reset);build();save();status(n+' entidades actualizadas')},unlink:()=>{checkpoint();delete d.prefabLink;build();save()},add:copies=>{checkpoint();data.push(...copies);selected=copies[0].id;build();save()}});particleInspector(el,d,(patch,rebuild)=>{checkpoint();Object.assign(d,patch);if(rebuild)build();save()});audioInspector(el,d);physicsInspector(el,d,(key,value)=>{checkpoint();d[key]=value;save()});if(['Personaje','NavPoint','Enfermera'].includes(d.type)||d.type==='GLB'&&!d.terrain){
