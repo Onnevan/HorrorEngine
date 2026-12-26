@@ -202,7 +202,7 @@ class SSGINode extends TempNode {
 		 * @private
 		 * @type {UniformNode<vec2>}
 		 */
-		this._resolution = uniform( new Vector2() );
+		this._resolution = uniform( new Vector2() );this.resolutionScale=1;
 
 		/**
 		 * Used to compute the effective step radius when viewSpaceSampling is `false`.
@@ -342,7 +342,7 @@ class SSGINode extends TempNode {
 
 		//
 
-		const size = renderer.getDrawingBufferSize( _size );
+		const size = renderer.getDrawingBufferSize( _size );size.set(Math.max(1,Math.round(size.width*this.resolutionScale)),Math.max(1,Math.round(size.height*this.resolutionScale)));
 		this.setSize( size.width, size.height );
 
 		// update temporal uniforms
