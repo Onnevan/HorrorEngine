@@ -148,6 +148,6 @@ export async function upload(project,token,progress,expected){
  progress('Actualizando main sin forzar');
  await req('/git/refs/heads/main',{sha:c.sha,force:false},'PATCH');
  const saved=await inspect(token);
- if(saved.head!==c.sha)throw Error('La rama cambió tras publicar. Verifica la nube.');
+ if(saved.files.get(manifest)!==t.tree.find(x=>x.path===manifest)?.sha&&saved.head!==c.sha){const committed=await req('/git/trees/'+t.sha+'?recursive=1');const expectedFiles=new Map(committed.tree.map(x=>[x.path,x.sha]));if([manifest,'levels/library.json'].some(k=>saved.files.get(k)!==expectedFiles.get(k)))throw Error('El proyecto remoto cambió tras publicar. Verifica la nube.');}
  return saved;
 }
