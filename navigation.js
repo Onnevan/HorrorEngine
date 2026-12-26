@@ -167,14 +167,14 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  function command(id,mode){const a=agents.find(a=>a.d.id===id);if(!a)return;a.override=mode==='aiResume'?null:mode;a.path=[];a.search=null;a.wait=0;}
  function pose(dt,player,noise,playerFoot=player.y-1.65){
   for(const a of nurses){
-   if(!a.root.visible||a.shove)continue;
+   if(!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
    const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
    const hears=!!noise&&Math.abs(noise.y-(p.y-(a.d.navFootOffset??a.d.h/2)))<1.6&&Math.hypot(noise.x-p.x,noise.z-p.z)<(a.d.hearing??5);
    a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const tracking=a.hostileState==='chase'||a.hostileState==='search';const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??(a.d.hostile==='yes'?12:0))&&(tracking||Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360)&&visible(a,player);if(sees)a.lastStimulus={x:player.x,y:playerFoot,z:player.z};else if(hears)a.lastStimulus={x:noise.x,y:noise.y,z:noise.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
    if(a.d.hostile==='yes'&&a.ready&&!a.dead){
     const d=a.d,foot=p.y-(d.navFootOffset??d.h/2),dist=Math.hypot(dx,dz),sameFloor=Math.abs(playerFoot-foot)<.65;
     if(a.hostileState==='attack'){
-     a.attackTime+=dt;
+     const delta=a.attackYaw-a.root.rotation.y,turn=Math.atan2(Math.sin(delta),Math.cos(delta)),limit=(d.navTurnSpeed??180)*Math.PI/180*Math.min(.05,dt);if(Number.isFinite(turn)){const next=a.root.rotation.y+Math.max(-limit,Math.min(limit,turn));if(a.mesh.bodyOverlap(p.x,foot,p.z,next,d)<=a.mesh.bodyOverlap(p.x,foot,p.z,a.root.rotation.y,d)+1e-5)a.root.rotation.y=next}a.attackTime+=dt;
      if(a.attackTime>=(d.attackDelay??.65)){if(sameFloor&&dist<=(d.attackRange??1.2)+.25&&visible(a,player)){a.dead=true;event('playerDead',d.id);onDeath(d)}else{a.hostileState='chase';a.clip=null;a.wait=0}}
      continue;
     }
@@ -182,7 +182,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     else if(a.hostileState==='chase'){a.lostTime=(a.lostTime??0)+dt;if(a.lostTime>1.5){a.hostileState='search';event('chaseEnd',d.id)}}
     if(!a.sees&&a.hears&&noise&&a.hostileState!=='chase'&&a.heardNoise!==noise){a.heardNoise=noise;const fresh=a.hostileState!=='search';a.hostileState='search';a.memory=d.searchSeconds??6;a.target={...a.lastStimulus};a.listen=0;if(fresh){a.path=[];a.search=null;a.wait=0;a.repath=0;event('investigateStart',d.id)}}
     if(a.hostileState==='search'){a.memory-=dt;if(a.memory<=0){a.hostileState=null;a.target=null;a.path=[];a.search=null;a.wait=0}}
-    if(a.hostileState==='chase'&&sameFloor&&dist<=(d.attackRange??1.2)&&visible(a,player)){a.hostileState='attack';a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.root.rotation.y=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;animate(a.root,d.attackClip,1,false);event('attackStart',d.id);continue}
+    if(a.hostileState==='chase'&&sameFloor&&dist<=(d.attackRange??1.2)&&visible(a,player)){a.hostileState='attack';a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.attackYaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;animate(a.root,d.attackClip,1,false);event('attackStart',d.id);continue}
     if(a.hostileState==='chase'||a.hostileState==='search'){a.repath=(a.repath??0)-dt;if(a.repath<=0&&(!a.search)&&(!a.path.length||!a.routeTarget||distance(a.target,a.routeTarget)>.65)){a.repath=.65;a.path=[];a.wait=0}}
    }
    if(a.listen>0&&hears){
@@ -208,7 +208,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     // Initial placement only: never snap horizontally to a navigation cell.
     const f=p.y-(d.navFootOffset??d.h/2);const support=mesh.heights(p.x,p.z).filter(y=>Math.abs(y-f)<step).sort((a,b)=>Math.abs(a-f)-Math.abs(b-f))[0];if(support===undefined||mesh.blocked(p.x,support,p.z)||mesh.bodyBlocked(p.x,support,p.z,root.rotation.y,d)){a.unplaced=true;notify('Posición inicial del enemigo no válida · '+d.name);state(a,false);continue}p.y=support+(d.navFootOffset??d.h/2);a.home={x:p.x,y:support,z:p.z};a.ready=true;
    }
-   if(a.shove){const s=a.shove,foot=p.y-(d.navFootOffset??d.h/2),frame=Math.min(dt,.05),dx=s.x*frame,dz=s.z*frame,count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.04));const oldActors=actorOverlap(p.x,foot,p.z,a.physicalRadius,a.height,a);const overlap=(x,z)=>playerBody&&foot+a.height>playerBody.y&&foot<playerBody.y+playerBody.height?Math.max(0,a.physicalRadius+playerBody.radius-Math.hypot(x-playerBody.x,z-playerBody.z)):0;const oldPlayer=overlap(p.x,p.z);let clear=true;for(let j=1;j<=count;j++){const x=p.x+dx*j/count,z=p.z+dz*j/count;if(mesh.blocked(x,foot,z)||mesh.bodyBlocked(x,foot,z,root.rotation.y,d)||!mesh.heights(x,z).some(h=>Math.abs(h-foot)<.12)||actorOverlap(x,foot,z,a.physicalRadius,a.height,a)>oldActors+1e-6||overlap(x,z)>oldPlayer+1e-6){clear=false;break}}if(clear){p.x+=dx;p.z+=dz}else{s.x=s.z=0}const decay=Math.exp(-4*frame);s.x*=decay;s.z*=decay;s.time-=frame;if(s.time<=0){a.shove=null;a.wait=.12;a.repath=0}state(a,false);continue}
+   if(a.shove){const s=a.shove,foot=p.y-(d.navFootOffset??d.h/2),frame=Math.min(dt,.05),dx=s.x*frame,dz=s.z*frame,count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.04));const oldActors=actorOverlap(p.x,foot,p.z,a.physicalRadius,a.height,a);const overlap=(x,z)=>playerBody&&foot+a.height>playerBody.y&&foot<playerBody.y+playerBody.height?Math.max(0,a.physicalRadius+playerBody.radius-Math.hypot(x-playerBody.x,z-playerBody.z)):0;const oldPlayer=overlap(p.x,p.z);let clear=true;for(let j=1;j<=count;j++){const x=p.x+dx*j/count,z=p.z+dz*j/count;if(mesh.blocked(x,foot,z)||mesh.bodyBlocked(x,foot,z,root.rotation.y,d)||!mesh.heights(x,z).some(h=>Math.abs(h-foot)<.12)||actorOverlap(x,foot,z,a.physicalRadius,a.height,a)>oldActors+1e-6||overlap(x,z)>oldPlayer+1e-6){clear=false;break}}if(clear){p.x+=dx;p.z+=dz}else{s.x=s.z=0}const decay=Math.exp(-4*frame);s.x*=decay;s.z*=decay;s.time-=frame;if(s.time<=0){a.shove=null;a.wait=.18;a.repath=.18;a.path=[];a.search=null}state(a,false);continue}
    if(a.dead||a.hostileState==='attack')continue;
    const hunting=a.hostileState==='chase'||a.hostileState==='search';
    if(!hunting&&(a.listen>0||Number.isFinite(a.next))){
