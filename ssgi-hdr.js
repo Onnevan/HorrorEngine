@@ -1,6 +1,6 @@
 // Adapted from Three.js r183 SSGINode.js (MIT), Copyright Three.js Authors.
 // https://github.com/mrdoob/three.js/blob/r183/LICENSE
-import { HalfFloatType, NearestFilter, RenderTarget, Vector2, TempNode, QuadMesh, NodeMaterial, RendererUtils, MathUtils } from 'three/webgpu';
+import { HalfFloatType, RenderTarget, Vector2, TempNode, QuadMesh, NodeMaterial, RendererUtils, MathUtils } from 'three/webgpu';
 import { clamp, normalize, reference, Fn, NodeUpdateType, uniform, vec4, passTexture, uv, logarithmicDepthToViewZ, viewZToPerspectiveDepth, getViewPosition, screenCoordinate, float, sub, fract, dot, vec2, rand, vec3, Loop, mul, PI, cos, sin, uint, cross, acos, sign, pow, luminance, If, max, abs, Break, sqrt, HALF_PI, div, ceil, shiftRight, convertToTexture, bool, getNormalFromDepth, countOneBits, interleavedGradientNoise } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
@@ -274,8 +274,7 @@ class SSGINode extends TempNode {
 		 * @private
 		 * @type {RenderTarget}
 		 */
-		this.resolutionScale = 1;
-		this._ssgiRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter } );
+		this._ssgiRenderTarget = new RenderTarget( 1, 1, { depthBuffer: false, type: HalfFloatType } );
 		this._ssgiRenderTarget.texture.name = 'SSGI';
 
 		/**
@@ -314,8 +313,6 @@ class SSGINode extends TempNode {
 	 * @param {number} width - The width of the effect.
 	 * @param {number} height - The height of the effect.
 	 */
-	getResolutionNode() { return this._resolution; }
-
 	setSize( width, height ) {
 
 		this._resolution.value.set( width, height );
@@ -339,8 +336,7 @@ class SSGINode extends TempNode {
 		//
 
 		const size = renderer.getDrawingBufferSize( _size );
-		const scale = Math.max( 0.25, Math.min( 1, this.resolutionScale ) );
-		this.setSize( Math.max( 1, Math.round( size.width * scale ) ), Math.max( 1, Math.round( size.height * scale ) ) );
+		this.setSize( size.width, size.height );
 
 		// update temporal uniforms
 
