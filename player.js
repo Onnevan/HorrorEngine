@@ -42,7 +42,10 @@ const sections=[
   ['power','Intensidad',35,0,500,1],
   ['range','Alcance (m)',18,1,100,1],
   ['cone','Apertura total (°)',55,5,150,1],
-  ['flicker','Parpadeos',true]
+  ['flicker','Parpadeos (global)',true],
+  ['flickerMin','Intervalo mínimo fallo (s)',2,.5,60,.5],
+  ['flickerMax','Intervalo máximo fallo (s)',7,.5,120,.5],
+  ['flickerDuration','Duración máxima fallo (s)',1.2,.1,5,.1]
  ]]
 ];
 export function playerSettings(raw={}){
