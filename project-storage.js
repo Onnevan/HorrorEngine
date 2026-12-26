@@ -1,3 +1,4 @@
+import {isModelRef,modelBlob} from './model-storage.js?v=1';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
 const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','horror-themes-v1'];
@@ -29,6 +30,7 @@ async function digest(bytes){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 }
 async function bytesOf(url){
+ if(isModelRef(url)){const blob=await modelBlob(url);if(blob.size>=100*1024*1024)throw Error('Recurso de 100 MiB o más');return [new Uint8Array(await blob.arrayBuffer()),blob.type]}
  const r=await fetch(url);
  if(!r.ok)throw Error('Recurso inaccesible '+r.status+' '+url.slice(-75));
  const bytes=new Uint8Array(await r.arrayBuffer());
@@ -38,7 +40,7 @@ async function bytesOf(url){
 export async function embed(p,linked=false){
  const cache=new Map();
  return mapStrings(structuredClone(p),async url=>{
-  if(!url.startsWith(prefix)&&!url.startsWith('blob:'))return url;
+  if(!url.startsWith(prefix)&&!url.startsWith('blob:')&&!isModelRef(url))return url;
   if(!cache.has(url)){
    const [bytes,type]=await bytesOf(url);
    if(url.startsWith(prefix)&&url.slice(prefix.length, prefix.length+64)!==await digest(bytes))throw Error('Hash incorrecto '+url);
@@ -118,7 +120,7 @@ export async function upload(project,token,progress,expected){
    if(project.media?.[url])p.media[url]=project.media[url];
    return url;
   }
-  if(!/^(blob|data):/.test(url))return url;
+  if(!/^(blob|data):/.test(url)&&!isModelRef(url))return url;
   if(seen.has(url))return seen.get(url);
   const [bytes,type]=await bytesOf(url),hash=await digest(bytes);
   const ext=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','model/gltf+json':'gltf','audio/wav':'wav','audio/ogg':'ogg','audio/mpeg':'mp3','audio/mp4':'m4a','audio/flac':'flac','audio/aac':'aac'})[type.split(';')[0]]||'glb';

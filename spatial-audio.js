@@ -1,3 +1,4 @@
+import {portableModels} from './model-storage.js?v=1';
 // Store imported audio separately so scene history only contains lightweight references.
 let db;
 function store(key,file){
@@ -26,7 +27,7 @@ async function readClip(d){
  if(!file)throw Error('Falta el archivo de '+d.name);
  return file;
 }
-export async function portable(value,importing=false){
+export async function portable(value,importing=false,keepModelRefs=false){
  const copy=structuredClone(value),seen=new Map();
  async function visit(d){
   if(!d||typeof d!=='object')return;
@@ -47,7 +48,7 @@ export async function portable(value,importing=false){
   }
   for(const child of Object.values(d))if(child&&typeof child==='object')await visit(child);
  }
- await visit(copy);return copy;
+ await visit(copy);return portableModels(copy,importing,{keepRefs:keepModelRefs});
 }
 export function chooseClip(done,status){
  const input=document.createElement('input');input.type='file';input.accept='audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac';
