@@ -5,12 +5,22 @@ export const components=[
  ['physics','Cuerpo rígido',d=>!!d.physicsDynamic],
  ['navigation','Navegación',d=>['Personaje','Enfermera'].includes(d.type)||['idle','wander','patrol'].includes(d.navMode)],
  ['animation','Animación',d=>!!(d.idleClip||d.walkClip||d.attackClip)],
- ['audio','Audio',d=>d.type==='Sonido'||!!d.sounds?.length],
+ ['audio','Audio',d=>d.type==='Sonido'||d.sounds?.length>0||d.componentFlags?.audio===true],
  ['particles','Partículas GPU',d=>d.type==='Partículas'],
- ['logic','Lógica visual',d=>!!d.logic?.length],
+ ['logic','Lógica visual',d=>!!d.logic?.length||d.componentFlags?.logic===true],
  ['light','Iluminación',d=>d.type==='Luz']
 ];
 export function entityComponents(d){return components.filter(c=>c[2](d)).map(([id,label])=>({id,label}))}
+// Adapters write the legacy fields consumed by the existing runtime.
+const agent=d=>['Personaje','Enfermera'].includes(d.type)||['idle','wander','patrol'].includes(d.navMode);
+export const editableComponents=[
+ {id:'physics',label:'Cuerpo rígido',allowed:d=>['Caja','Mesa','GLB'].includes(d.type)&&!d.terrain&&!agent(d),active:d=>!!d.physicsDynamic,enable:d=>{d.physicsDynamic=true;d.physicsMass??=5;d.physicsFriction??=.6;d.physicsBounce??=.1;d.physicsPush??=true},disable:d=>{d.physicsDynamic=false}},
+ {id:'navigation',label:'Navegación IA',allowed:d=>d.type==='GLB'&&!d.terrain&&!d.physicsDynamic,active:agent,enable:d=>{d.navMode='wander';d.navSpeed??=1.25;d.navRange??=6},disable:d=>{d.navMode='off'}},
+ {id:'audio',label:'Audio por eventos',allowed:d=>d.type!=='Sonido',active:d=>!!d.sounds?.length||d.componentFlags?.audio===true,enable:d=>{(d.componentFlags??={}).audio=true;d.sounds??=[]},disable:d=>{d.sounds=[];(d.componentFlags??={}).audio=false}},
+ {id:'logic',label:'Lógica visual',allowed:()=>true,active:d=>!!d.logic?.length||d.componentFlags?.logic===true,enable:d=>{(d.componentFlags??={}).logic=true;d.logic??=[]},disable:d=>{d.logic=[];(d.componentFlags??={}).logic=false}}
+];
+export function changeComponent(d,id,enabled){const a=editableComponents.find(c=>c.id===id);if(!a||!a.allowed(d))return false;if(enabled)a.enable(d);else a.disable(d);return true}
+export function componentInspector(el,d,api){const panel=document.createElement('section');panel.className='matCard';const title=document.createElement('b');title.textContent='Gestionar componentes';panel.append(title);const select=document.createElement('select');for(const a of editableComponents.filter(a=>a.allowed(d)&&!a.active(d)))select.add(new Option(a.label,a.id));const add=document.createElement('button');add.type='button';add.textContent='+ Añadir componente';add.disabled=!select.options.length;add.onclick=()=>api.change(select.value,true);panel.append(select,add);for(const a of editableComponents.filter(a=>a.allowed(d)&&a.active(d))){const row=document.createElement('label');row.textContent=a.label;const remove=document.createElement('button');remove.type='button';remove.textContent='Quitar';remove.onclick=()=>{if(confirm('¿Quitar '+a.label+'? Audio y lógica eliminan sus reglas o sonidos.'))api.change(a.id,false)};row.append(remove);panel.append(row)}const note=document.createElement('small');note.textContent='Los componentes estructurales y los propios del tipo de entidad se conservan. Física y navegación son excluyentes.';panel.append(note);el.append(panel)}
 const key='he-prefabs-v1';
 export function readPrefabs(){try{const p=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(p)?p:[]}catch{return []}}
 function write(p){localStorage.setItem(key,JSON.stringify(p))}
