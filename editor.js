@@ -1,5 +1,5 @@
 import {hierarchyInspector,moveChildren} from './hierarchy.js?v=2';
-import {prefabInspector,componentInspector,changeComponent} from './components.js?v=3';
+import {prefabInspector,componentInspector,changeComponent} from './components.js?v=4';
 import {structureUI} from './structure-groups.js?v=1';
 import {structuralPanel} from './structural-edit.js?v=2';
 import {storeModel,modelURL,migrateLegacyModels} from './model-storage.js?v=1';

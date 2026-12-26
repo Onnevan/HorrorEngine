@@ -1,10 +1,10 @@
 import {isModelRef,modelBlob} from './model-storage.js?v=1';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
-const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','horror-themes-v1'];
-export function snapshot(){const storage={};for(const k of keys){const v=localStorage.getItem(k);if(v!==null)storage[k]=k==='horror-active-scene'?v:JSON.parse(v)}return {version:1,savedAt:new Date().toISOString(),storage}}
-function validate(p){if(p?.version!==1||!p.storage||typeof p.storage!=='object')throw Error('Formato de proyecto inválido');const w=p.storage['horror-world'];if(!w?.scenes||typeof w.scenes!=='object'||Array.isArray(w.scenes))throw Error('Proyecto sin mundo válido');for(const m of Object.values(w.scenes))if(!m||!Array.isArray(m.objects)||!Array.isArray(m.levels)||!m.levels.length)throw Error('Escena inválida');return p}
-export function restore(p){validate(p);const old=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));try{for(const k of keys){if(!(k in p.storage))localStorage.removeItem(k);else localStorage.setItem(k,k==='horror-active-scene'?p.storage[k]:JSON.stringify(p.storage[k]))}}catch(e){for(const k of keys)localStorage.removeItem(k);for(const k of keys)if(old[k]!==null)localStorage.setItem(k,old[k]);throw Error('No hay espacio local suficiente; se ha intentado restaurar la copia anterior')} }
+const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','he-prefabs-v1','horror-themes-v1'];
+export function snapshot(){const storage={};for(const k of keys){const v=localStorage.getItem(k);if(v!==null)storage[k]=k==='horror-active-scene'?v:JSON.parse(v)}storage['he-prefabs-v1']??=[];return {version:1,savedAt:new Date().toISOString(),storage}}
+function validate(p){if(p?.version!==1||!p.storage||typeof p.storage!=='object')throw Error('Formato de proyecto inválido');const prefabs=p.storage['he-prefabs-v1'];if(prefabs!==undefined&&(!Array.isArray(prefabs)||prefabs.some(x=>!x||typeof x.id!=='string'||typeof x.name!=='string'||!x.entity||typeof x.entity.id!=='string'||(x.entities!==undefined&&(!Array.isArray(x.entities)||!x.entities.length||x.entities.some(d=>!d||typeof d.id!=='string'))))))throw Error('Biblioteca de prefabs inválida');const w=p.storage['horror-world'];if(!w?.scenes||typeof w.scenes!=='object'||Array.isArray(w.scenes))throw Error('Proyecto sin mundo válido');for(const m of Object.values(w.scenes))if(!m||!Array.isArray(m.objects)||!Array.isArray(m.levels)||!m.levels.length)throw Error('Escena inválida');return p}
+export function restore(p){validate(p);const old=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));try{for(const k of keys){if(!(k in p.storage)){if(k!=='he-prefabs-v1')localStorage.removeItem(k);}else localStorage.setItem(k,k==='horror-active-scene'?p.storage[k]:JSON.stringify(p.storage[k]))}}catch(e){for(const k of keys)localStorage.removeItem(k);for(const k of keys)if(old[k]!==null)localStorage.setItem(k,old[k]);throw Error('No hay espacio local suficiente; se ha intentado restaurar la copia anterior')} }
 export function download(p){const u=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='HorrorEngine-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
 const prefix='https://raw.githubusercontent.com/'+repo+'/main/projects/assets/';
@@ -82,7 +82,7 @@ export function parseProjectFile(text){
 }
 export function hasLocalProject(s){
  return !!(Object.keys(s['horror-world']?.scenes||{}).length||s['horror-level']?.length||
- ['horror-custom-models','horror-prefabs-v1','horror-themes-v1'].some(k=>s[k]&&Object.keys(s[k]).length));
+ ['horror-custom-models','horror-prefabs-v1','he-prefabs-v1','horror-themes-v1'].some(k=>s[k]&&Object.keys(s[k]).length));
 }
 export async function inspect(token){
  const req=client(token);
