@@ -1,3 +1,4 @@
+import {descendants} from './hierarchy.js?v=2';
 // HorrorEngine: compatibility component descriptors and reusable single-entity prefabs.
 export const components=[
  ['transform','Transformación',()=>true],
@@ -24,7 +25,18 @@ export function componentInspector(el,d,api){const panel=document.createElement(
 const key='he-prefabs-v1';
 export function readPrefabs(){try{const p=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(p)?p:[]}catch{return []}}
 function write(p){localStorage.setItem(key,JSON.stringify(p))}
-export function storePrefab(d,name){if(d.wallId)throw Error('Los vanos necesitan su pared');const entity=JSON.parse(JSON.stringify(d));const p={id:crypto.randomUUID(),name,entity};write([...readPrefabs(),p]);return p}
+export function storePrefab(d,name,data=[d],compound=true){
+ const members=[d,...(compound?descendants(data,d.id):[])];
+ if(members.some(o=>o.wallId))throw Error('Los vanos necesitan su pared');
+ const entities=JSON.parse(JSON.stringify(members));delete entities[0].parentId;
+ const p={id:crypto.randomUUID(),name,entity:entities[0],entities};write([...readPrefabs(),p]);return p
+}
 export function removePrefab(id){write(readPrefabs().filter(p=>p.id!==id))}
-export function instantiatePrefab(p,position){const d=JSON.parse(JSON.stringify(p.entity)),old=d.id;d.id=crypto.randomUUID();d.name=p.name;Object.assign(d,position);for(const rule of d.logic||[])for(const a of [...(rule.yes||[]),...(rule.no||[])])if(a.target===old)a.target=d.id;return d}
-export function prefabInspector(el,d,api){const panel=document.createElement('section');panel.className='matCard';const title=document.createElement('b');title.textContent='Componentes de entidad';panel.append(title);const summary=document.createElement('small');summary.textContent=entityComponents(d).map(c=>c.label).join(' · ');panel.append(summary);const name=document.createElement('input');name.placeholder='Nombre del prefab';name.value=d.name||d.type;panel.append(name);const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{try{fn()}catch(e){api.status(e.message)}};panel.append(b);return b};const select=document.createElement('select');function refresh(){select.replaceChildren();for(const p of readPrefabs())select.add(new Option(p.name+' · '+p.entity.type,p.id))}button('Guardar como prefab',()=>{storePrefab(d,name.value.trim()||d.type);refresh();api.status('Prefab guardado en este navegador')});panel.append(select);button('Instanciar prefab',()=>{const p=readPrefabs().find(p=>p.id===select.value);if(p)api.add(instantiatePrefab(p,{x:d.x+.5,y:d.y,z:d.z+.5,level:d.level}))});button('Eliminar prefab de biblioteca',()=>{if(select.value&&confirm('¿Eliminar este prefab de la biblioteca local?')){removePrefab(select.value);refresh()}});refresh();el.append(panel)}
+export function instantiatePrefab(p,position){
+ const entities=JSON.parse(JSON.stringify(p.entities?.length?p.entities:[p.entity])),root=entities[0],ids=new Map(entities.map(d=>[d.id,crypto.randomUUID()]));
+ const dx=position.x-root.x,dy=position.y-root.y,dz=position.z-root.z;
+ for(const d of entities){d.id=ids.get(d.id);if(ids.has(d.parentId))d.parentId=ids.get(d.parentId);else delete d.parentId;d.x+=dx;d.y+=dy;d.z+=dz;d.level=position.level;
+ for(const rule of d.logic||[])for(const a of [...(rule.yes||[]),...(rule.no||[])])if(ids.has(a.target))a.target=ids.get(a.target);
+ }root.name=p.name;return entities
+}
+export function prefabInspector(el,d,api){const panel=document.createElement('section');panel.className='matCard';const title=document.createElement('b');title.textContent='Componentes de entidad';panel.append(title);const summary=document.createElement('small');summary.textContent=entityComponents(d).map(c=>c.label).join(' · ');panel.append(summary);const name=document.createElement('input');name.placeholder='Nombre del prefab';name.value=d.name||d.type;panel.append(name);const label=document.createElement('label'),compound=document.createElement('input');compound.type='checkbox';compound.checked=true;label.append('Incluir descendientes',compound);panel.append(label);const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{try{fn()}catch(e){api.status(e.message)}};panel.append(b);return b};const select=document.createElement('select');function refresh(){select.replaceChildren();for(const p of readPrefabs())select.add(new Option(p.name+' · '+(p.entities?.length||1)+' entidades',p.id))}button('Guardar como prefab',()=>{storePrefab(d,name.value.trim()||d.type,api.data,compound.checked);refresh();api.status('Prefab guardado en este navegador')});panel.append(select);button('Instanciar prefab',()=>{const p=readPrefabs().find(p=>p.id===select.value);if(p)api.add(instantiatePrefab(p,{x:d.x+.5,y:d.y,z:d.z+.5,level:d.level}))});button('Eliminar prefab de biblioteca',()=>{if(select.value&&confirm('¿Eliminar este prefab de la biblioteca local?')){removePrefab(select.value);refresh()}});refresh();el.append(panel)}
