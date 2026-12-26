@@ -17,12 +17,12 @@ function index(items,padding=1){
  return (x,z)=>large.concat(buckets.get(key(Math.floor(x/4),Math.floor(z/4)))||[]);
 }
 export function navMesh(walk,solids,terrain,open,hidden,radius,height){
- const floors=index(walk),obstacles=index(solids,Math.max(1,radius+8)),cache=new Map();
+ const floors=index(walk),cache=new Map();let obstacles=index(solids,Math.max(1,radius+8));
  function blocked(x,y,z){
   for(const {d,c,s} of obstacles(x,z)){
    if(open.has(d.id)||hidden(d.id)||d.y+d.h/2<=y+.2||d.y-d.h/2>=y+height)continue;
    const dx=x-d.x,dz=z-d.z;
-   if(Math.abs(dx*c-dz*s)<d.w/2+radius&&Math.abs(dx*s+dz*c)<d.depth/2+radius)return true;
+   if(Math.hypot(Math.max(0,Math.abs(dx*c-dz*s)-d.w/2),Math.max(0,Math.abs(dx*s+dz*c)-d.depth/2))<radius)return true;
   }
   return false;
  }
@@ -127,7 +127,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return [];
  }
- return {nearest,route,cache,blocked,bodyBlocked,bodyOverlap,heights,segment,clear:()=>cache.clear()};
+ return {nearest,route,cache,blocked,bodyBlocked,bodyOverlap,heights,segment,clear:()=>{cache.clear();obstacles=index(solids,Math.max(1,radius+8))}};
 }
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
@@ -136,9 +136,9 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  const hidden=id=>roots.get(id)?.visible===false;
  for(const d of objects.filter(isAgent)){
   const root=roots.get(d.id);if(!root)continue;
-  const radius=d.navClearance??Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
+  const physicalRadius=Math.max(.08,Number(d.navRadius)||Math.min(d.w,d.depth)*.45),radius=Math.max(physicalRadius,d.navClearance??.15),height=d.navHeight??Math.min(1.75,d.h),k=radius+':'+height;
   if(!meshes.has(k))meshes.set(k,navMesh(walk,solids,terrain,opened,hidden,radius,height));
-  const cx=d.navPivotX??d.navCenterX??0,cz=d.navPivotZ??d.navCenterZ??0,angle=root.rotation.y;for(const child of root.children){child.position.x-=cx;child.position.z-=cz}root.position.x+=Math.cos(angle)*cx+Math.sin(angle)*cz;root.position.z+=-Math.sin(angle)*cx+Math.cos(angle)*cz;agents.push({d,root,mesh:meshes.get(k),home:{x:root.position.x,y:d.y-(d.navFootOffset??d.h/2),z:root.position.z},index:0,wait:0,path:[],
+  const cx=d.navPivotX??d.navCenterX??0,cz=d.navPivotZ??d.navCenterZ??0,angle=root.rotation.y;for(const child of root.children){child.position.x-=cx;child.position.z-=cz}root.position.x+=Math.cos(angle)*cx+Math.sin(angle)*cz;root.position.z+=-Math.sin(angle)*cx+Math.cos(angle)*cz;agents.push({d,root,physicalRadius,height,mesh:meshes.get(k),home:{x:root.position.x,y:d.y-(d.navFootOffset??d.h/2),z:root.position.z},index:0,wait:0,path:[],
    points:points.filter(p=>(p.navGroup??1)===(d.navGroup??1)).sort((a,b)=>(a.navOrder??0)-(b.navOrder??0))});
  }
  function reset(){
@@ -193,7 +193,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   }
  }
  let signature='',cursor=0;
- function tick(dt){
+ function actorOverlap(x,y,z,r,h,ignore=null){let overlap=0;for(const a of agents){if(a===ignore||!a.root.visible)continue;const p=a.root.position,foot=p.y-(a.d.navFootOffset??a.d.h/2);if(y+h<=foot||y>=foot+a.height)continue;overlap+=Math.max(0,r+a.physicalRadius-Math.hypot(x-p.x,z-p.z));}return overlap}
+ function tick(dt,playerBody=null){
   if(!agents.length)return;
   const doors=[...opened].join('|');if(doors!==signature){signature=doors;reset()}
   const deadline=performance.now()+2;
@@ -203,7 +204,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    if(!a.ready){
     const start=mesh.nearest(a.home,.65);
     if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name+' · revisa altura de apoyo y radio de navegación ('+(d.navClearance??Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45))).toFixed(2)+' m)');a.warned=true;state(a,false);continue}
-    a.home=start;p.set(start.x,start.y+(d.navFootOffset??d.h/2),start.z);a.ready=true;
+    // Initial placement only: never snap horizontally to a navigation cell.
+    const f=p.y-(d.navFootOffset??d.h/2);const support=mesh.heights(p.x,p.z).filter(y=>Math.abs(y-f)<step).sort((a,b)=>Math.abs(a-f)-Math.abs(b-f))[0];if(support===undefined||mesh.blocked(p.x,support,p.z)||mesh.bodyBlocked(p.x,support,p.z,root.rotation.y,d)){a.unplaced=true;notify('Posición inicial del enemigo no válida · '+d.name);state(a,false);continue}p.y=support+(d.navFootOffset??d.h/2);a.home={x:p.x,y:support,z:p.z};a.ready=true;
    }
    if(a.dead||a.hostileState==='attack')continue;
    const hunting=a.hostileState==='chase'||a.hostileState==='search';
@@ -218,9 +220,9 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if(patrol&&!a.warned){notify('Patrulla sin puntos · '+d.name);a.warned=true}
     state(a,false);continue;
    }
-   if(a.wait>0){a.wait-=dt;state(a,hunting&&!!a.moving);continue}
+   if(a.wait>0){a.wait-=dt;state(a,false);continue}
    if(!a.path.length){
-    if(performance.now()>deadline){state(a,hunting&&!!a.moving);continue}
+    if(performance.now()>deadline){state(a,false);continue}
     if(!a.search){
      const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*(d.navRange??6);
      const stimulus=a.lastStimulus;const target=hunting?a.target:a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-(d.navFootOffset??d.h/2)}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
@@ -228,7 +230,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     }
     let result;
     do{result=a.search.next()}while(!result.done&&performance.now()<deadline);
-    if(!result.done){state(a,hunting&&!!a.moving);continue}
+    if(!result.done){state(a,false);continue}
     a.search=null;a.path=result.value;if(hunting){const from={x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z};while(a.path.length>1&&mesh.segment(from,a.path[1]))a.path.shift();if(a.path.length&&mesh.segment(from,a.routeTarget))a.path=[a.routeTarget];}if(!hunting)a.speed=0;a.blockedFor=0;
     if(!a.path.length){
      if(patrol){if(!a.warned)notify('Punto inaccesible · '+a.points[a.index].name);a.warned=true;a.index=(a.index+1)%a.points.length}
@@ -244,7 +246,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     const remaining=Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y),Math.cos(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y))),goal=remaining>Math.PI/6?0:Math.min(maxSpeed,Math.sqrt(2*brake*len));
     const speed=a.speed??0;a.speed=Math.max(0,speed+Math.max(-brake*frame,Math.min(accel*frame,goal-speed)));
     const fraction=Math.min(1,a.speed*frame/Math.max(.0001,len)),nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);
-    if((fraction>0||remaining>Math.PI/6)&&(mesh.bodyOverlap(nx,foot,nz,root.rotation.y,d)>Math.max(1e-5,mesh.bodyOverlap(p.x,p.y-(d.navFootOffset??d.h/2),p.z,root.rotation.y,d)-1e-6)||mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step))){
+    const oldFoot=p.y-(d.navFootOffset??d.h/2);let sweptBlocked=false;const count=Math.max(1,Math.ceil(Math.hypot(nx-p.x,ny-p.y,nz-p.z)/.04));const playerOverlap=(x,y,z)=>playerBody&&y+a.height>playerBody.y&&y<playerBody.y+playerBody.height?Math.max(0,a.physicalRadius+playerBody.radius-Math.hypot(x-playerBody.x,z-playerBody.z)):0;const oldActors=actorOverlap(p.x,oldFoot,p.z,a.physicalRadius,a.height,a),oldPlayer=playerOverlap(p.x,oldFoot,p.z);for(let j=1;j<=count;j++){const t=j/count,x=p.x+(nx-p.x)*t,y=oldFoot+(foot-oldFoot)*t,z=p.z+(nz-p.z)*t;if(mesh.blocked(x,y,z)||mesh.bodyBlocked(x,y,z,root.rotation.y,d)||!mesh.heights(x,z).some(h=>Math.abs(h-y)<step)||actorOverlap(x,y,z,a.physicalRadius,a.height,a)>oldActors+1e-6||playerOverlap(x,y,z)>oldPlayer+1e-6){sweptBlocked=true;break}}
+    if((fraction>0||remaining>Math.PI/6)&&(sweptBlocked||mesh.bodyOverlap(nx,foot,nz,root.rotation.y,d)>Math.max(1e-5,mesh.bodyOverlap(p.x,p.y-(d.navFootOffset??d.h/2),p.z,root.rotation.y,d)-1e-6)||mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step))){
      blocked=true;a.speed=0;a.hit={x:nx,y:foot,z:nz};a.blockReason=mesh.bodyBlocked(nx,foot,nz,root.rotation.y,d)?'Collider volumétrico':mesh.blocked(nx,foot,nz)?'Radio de navegación':'Sin apoyo';a.blockedFor=(a.blockedFor??0)+frame;
      if(a.blockedFor>.35){a.path=[];a.search=null;a.wait=.35;a.blockedFor=0;mesh.clear()}
     }else{a.blockedFor=0;a.hit=null;a.blockReason='';if(fraction>0){p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
@@ -258,5 +261,5 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   }
   cursor=(cursor+1)%agents.length;
  }
- return {tick,reset,agents,meshes,listen,pose,condition,command};
+ return {tick,reset,agents,meshes,listen,pose,condition,command,actorOverlap};
 }
