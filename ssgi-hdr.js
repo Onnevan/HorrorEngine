@@ -291,7 +291,7 @@ class SSGINode extends TempNode {
 		this._filterTargets = [0,1].map(()=>new RenderTarget(1,1,{depthBuffer:false,type:HalfFloatType}));
 		this._filterMaterials = [0,1].map(()=>new NodeMaterial());
 		this.filterCPU = 0;
-		this.temporalEnabled=false;this._historyValid=uniform(0);this._historyReady=false;this._previousViewProjection=new Matrix4();this._previousView=new Matrix4();this._reproject=uniform(new Matrix4());this._previousFromCurrent=uniform(new Matrix4());this._history=new RenderTarget(1,1,{depthBuffer:false,type:HalfFloatType});this._temporalMaterials=[0,1,2].map(()=>new NodeMaterial());this._historySignature='';
+		this.temporalEnabled=false;this._historyValid=uniform(0);this._historyReady=false;this._previousViewProjection=new Matrix4();this._previousView=new Matrix4();this._reproject=uniform(new Matrix4());this._previousFromCurrent=uniform(new Matrix4());this._history=new RenderTarget(1,1,{depthBuffer:false,type:HalfFloatType});this._temporalMaterials=[0,1,2,3,4].map(()=>new NodeMaterial());this._spatialTarget=new RenderTarget(1,1,{depthBuffer:false,type:HalfFloatType});this._historyIndex=0;this._historySignature='';
 
 		/**
 		 * The result of the effect is represented as a separate texture node.
@@ -377,14 +377,14 @@ class SSGINode extends TempNode {
 		const signature=[size.width,size.height,this.radius.value,this.giIntensity.value,this.sliceCount.value,this.stepCount.value,this.useScreenSpaceSampling.value].join(':');
 		if(signature!==this._historySignature||!temporal)this._historyReady=false;
 		this._historySignature=signature;
-		if(temporal){this._history.setSize(size.width,size.height);this._historyValid.value=this._historyReady?1:0;this._reproject.value.multiplyMatrices(this._previousViewProjection,this._camera.matrixWorld);this._previousFromCurrent.value.multiplyMatrices(this._previousView,this._camera.matrixWorld);}
+		if(temporal){this._history.setSize(size.width,size.height);this._spatialTarget.setSize(size.width,size.height);this._historyValid.value=this._historyReady?1:0;this._reproject.value.multiplyMatrices(this._previousViewProjection,this._camera.matrixWorld);this._previousFromCurrent.value.multiplyMatrices(this._previousView,this._camera.matrixWorld);}
 		renderer.setRenderTarget( (filtering||temporal) ? this._filterTargets[0] : this._ssgiRenderTarget );
 		if(filtering||temporal){for(const target of this._filterTargets)target.setSize(size.width,size.height);}
 		_quadMesh.render( renderer );
 		this.filterCPU=0;
 		if(filtering){const start=performance.now();for(let i=0;i<2;i++){_quadMesh.material=this._filterMaterials[i];_quadMesh.name=i?'GI bilateral Y':'GI bilateral X';renderer.setRenderTarget(i?this._ssgiRenderTarget:this._filterTargets[1]);_quadMesh.render(renderer);}this.filterCPU=performance.now()-start;}
 
-		if(temporal){const start=performance.now();for(let i=0;i<3;i++){_quadMesh.material=this._temporalMaterials[i];_quadMesh.name=['GI temporal resolve','GI history copy','GI temporal output'][i];renderer.setRenderTarget([this._filterTargets[1],this._history,this._ssgiRenderTarget][i]);_quadMesh.render(renderer);}this._previousView.copy(this._camera.matrixWorldInverse);this._previousViewProjection.multiplyMatrices(this._camera.projectionMatrix,this._camera.matrixWorldInverse);this._historyReady=true;this.filterCPU=performance.now()-start;}
+		if(temporal){const start=performance.now();const index=this._historyIndex;const write=index?this._history:this._filterTargets[1];const materials=[this._temporalMaterials[index],this._temporalMaterials[2+index],this._temporalMaterials[4]];for(let i=0;i<3;i++){_quadMesh.material=materials[i];_quadMesh.name=['GI temporal resolve','GI atrous 1','GI atrous 2'][i];renderer.setRenderTarget([write,this._spatialTarget,this._ssgiRenderTarget][i]);_quadMesh.render(renderer);}this._historyIndex=1-index;this._previousView.copy(this._camera.matrixWorldInverse);this._previousViewProjection.multiplyMatrices(this._camera.projectionMatrix,this._camera.matrixWorldInverse);this._historyReady=true;this.filterCPU=performance.now()-start;}
 		// restore
 
 		RendererUtils.restoreRendererState( renderer, _rendererState );
@@ -660,7 +660,9 @@ class SSGINode extends TempNode {
 		//
 
         // History alpha stores linear view depth, never AO. Output restores current AO.
-        const current=texture(this._filterTargets[0].texture), history=texture(this._history.texture), resolved=texture(this._filterTargets[1].texture);
+        const current=texture(this._filterTargets[0].texture);
+        for(let index=0;index<2;index++){
+        const history=texture(index?this._filterTargets[1].texture:this._history.texture);
         const temporalResolve=Fn(()=>{
           const p=uv(),z=sampleDepth(p).toVar(),raw=current.sample(p).toVar(),result=raw.rgb.toVar();
           const pos=getViewPosition(p,z,this._cameraProjectionMatrixInverse).toVar();
@@ -692,9 +694,44 @@ class SSGINode extends TempNode {
           });
           return vec4(result,z.lessThan(1).select(pos.z.negate(),float(0)));
         });
-        this._temporalMaterials[0].fragmentNode=temporalResolve().context(builder.getSharedContext());
-        this._temporalMaterials[1].fragmentNode=resolved.sample(uv()).context(builder.getSharedContext());
-        this._temporalMaterials[2].fragmentNode=vec4(mix(current.sample(uv()).rgb,resolved.sample(uv()).rgb,this.denoiseStrength),current.sample(uv()).a).context(builder.getSharedContext());
+        this._temporalMaterials[index].fragmentNode=temporalResolve().context(builder.getSharedContext());
+        }
+        // Local luminance variance guides two dilated 3x3 filters. History stays unfiltered.
+        const spatialFilter=(input,step,final)=>Fn(()=>{
+          const p=uv(),center=input.sample(p).toVar(),z=sampleDepth(p).toVar(),n=sampleNormal(p).toVar();
+          const pos=getViewPosition(p,z,this._cameraProjectionMatrixInverse).toVar();
+          const sum=center.rgb.mul(4).toVar(),weights=float(4).toVar();
+          const l=luminance(center.rgb).toVar(),m1=l.mul(4).toVar(),m2=l.mul(l).mul(4).toVar();
+          const samples=[];
+          If(z.lessThan(1),()=>{
+            for(const [x,y] of [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]]){
+              const q=p.add(vec2(x,y).mul(this.denoiseRadius.mul(step*.5)).div(this._resolution)).clamp(0,1).toVar();
+              const d=sampleDepth(q).toVar(),rgb=input.sample(q).rgb.toVar();
+              const delta=getViewPosition(q,d,this._cameraProjectionMatrixInverse).sub(pos);
+              const dw=float(1).sub(abs(dot(delta,n)).div(max(.025,abs(pos.z).mul(.006)))).clamp(0,1);
+              const nw=dot(n,sampleNormal(q)).clamp(0,1);
+              const w=d.lessThan(1).select(dw.mul(dw).mul(nw.pow(8)).mul(x&&y?1:2),float(0)).toVar();
+              const lum=luminance(rgb).toVar();
+              m1.addAssign(lum.mul(w));m2.addAssign(lum.mul(lum).mul(w));weights.addAssign(w);
+              samples.push({rgb,w,lum});
+            }
+            const avg=m1.div(weights).toVar();
+            const sigma=sqrt(m2.div(weights).sub(avg.mul(avg)).max(0)).toVar();
+            const total=float(4).toVar();
+            for(const {rgb,w,lum} of samples){
+              const lw=float(1).div(float(1).add(abs(lum.sub(l)).div(sigma.mul(2).add(.035))));
+              const weight=w.mul(lw).toVar();sum.addAssign(rgb.mul(weight));total.addAssign(weight);
+            }
+            weights.assign(total);
+          });
+          const filtered=sum.div(weights);
+          return vec4(final?mix(current.sample(p).rgb,filtered,this.denoiseStrength):filtered,final?current.sample(p).a:center.a);
+        })();
+        for(let index=0;index<2;index++){
+          const input=texture(index?this._history.texture:this._filterTargets[1].texture);
+          this._temporalMaterials[2+index].fragmentNode=spatialFilter(input,1,false).context(builder.getSharedContext());
+        }
+        this._temporalMaterials[4].fragmentNode=spatialFilter(texture(this._spatialTarget.texture),2,true).context(builder.getSharedContext());
         for(const m of this._temporalMaterials)m.needsUpdate=true;
 		return this._textureNode;
 
@@ -709,7 +746,7 @@ class SSGINode extends TempNode {
 		this._ssgiRenderTarget.dispose();
 
 		this._material.dispose();
-		this._history.dispose();for(const m of this._temporalMaterials)m.dispose();for(const t of this._filterTargets)t.dispose();for(const m of this._filterMaterials)m.dispose();
+		this._history.dispose();this._spatialTarget.dispose();for(const m of this._temporalMaterials)m.dispose();for(const t of this._filterTargets)t.dispose();for(const m of this._filterMaterials)m.dispose();
 
 	}
 
