@@ -175,7 +175,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     const d=a.d,foot=p.y-(d.navFootOffset??d.h/2),dist=Math.hypot(dx,dz),sameFloor=Math.abs(playerFoot-foot)<.65;
     if(a.hostileState==='attack'){
      const delta=a.attackYaw-a.root.rotation.y,turn=Math.atan2(Math.sin(delta),Math.cos(delta)),limit=(d.navTurnSpeed??180)*Math.PI/180*Math.min(.05,dt);if(Number.isFinite(turn)){const next=a.root.rotation.y+Math.max(-limit,Math.min(limit,turn));if(a.mesh.bodyOverlap(p.x,foot,p.z,next,d)<=a.mesh.bodyOverlap(p.x,foot,p.z,a.root.rotation.y,d)+1e-5)a.root.rotation.y=next}a.attackTime+=dt;
-     if(a.attackTime>=(d.attackDelay??.65)){if(sameFloor&&dist<=(d.attackRange??1.2)+.25&&visible(a,player)){a.dead=true;event('playerDead',d.id);onDeath(d)}else{a.hostileState='chase';a.clip=null;a.wait=0}}
+     if(a.attackTime>=(d.attackDelay??.65)){if(sameFloor&&dist<=(d.attackRange??1.2)+.25&&visible(a,player)){if(onDeath(d)!==false){a.dead=true;event('playerDead',d.id)}else{a.hostileState='chase';a.clip=null;a.attackTime=0;a.wait=0}}else{a.hostileState='chase';a.clip=null;a.wait=0}}
      continue;
     }
     if(a.sees){a.lostTime=0;if(a.hostileState!=='chase'){a.hostileState='chase';a.path=[];a.search=null;a.wait=0;a.listen=0;event('chaseStart',d.id)}a.memory=d.searchSeconds??6;a.target={x:player.x,y:playerFoot,z:player.z}}

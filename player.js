@@ -19,6 +19,11 @@ const sections=[
   ['pushImpulse','Impulso (N·s)',35,1,120,1],
   ['pushCooldown','Intervalo (s)',.65,.2,3,.05]
  ]],
+ ['Combate',[
+  ['healthMax','Salud máxima',100,1,10000,1],
+  ['attackEnabled','Activar daño cuerpo a cuerpo',false],
+  ['attackDamage','Daño por golpe',25,1,10000,1]
+ ]],
  ['Balanceo al caminar',[
   ['bobEnabled','Activar balanceo',true],
   ['bobFrequency','Frecuencia (rad/s)',10,0,30,.1],
