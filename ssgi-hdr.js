@@ -576,8 +576,8 @@ class SSGINode extends TempNode {
 
 			const noiseOffset = spatialOffsets( screenCoordinate );
 			const noiseDirection = interleavedGradientNoise( screenCoordinate );
-			const noiseJitterIdx = this._temporalDirection.mul( 0.02 ); // Port: Add noiseJitterIdx here for slightly better noise convergence with TRAA (see #31890 for more details)
-			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ) ).add( rand( uvNode.add( noiseJitterIdx ).mul( 2 ).sub( 1 ) ) );
+			// Stable spatial scramble; the low-discrepancy temporal offset advances the sequence.
+			const initialRayStep = fract( noiseOffset.add( this._temporalOffset ).add( rand( uvNode.mul( 2 ).sub( 1 ) ) ) );
 
 			const ao = float( 0 );
 			const color = vec3( 0 );
@@ -671,21 +671,21 @@ class SSGINode extends TempNode {
             If(q.x.greaterThan(0).and(q.x.lessThan(1)).and(q.y.greaterThan(0)).and(q.y.lessThan(1)),()=>{
               const h=history.sample(q).toVar();
               If(abs(h.a.sub(oldDepth)).lessThan(max(.04,oldDepth.mul(.012))),()=>{
-                const lo=raw.rgb.toVar(),hi=raw.rgb.toVar(),n=sampleNormal(p).toVar();
+                const lo=raw.rgb.toVar(),hi=raw.rgb.toVar(),n=sampleNormal(p).toVar(),mean=raw.rgb.toVar(),count=float(1).toVar();
                 for(const offset of [[-1,0],[1,0],[0,-1],[0,1]]){
                   const s=p.add(vec2(...offset).div(this._resolution)).clamp(0,1).toVar();
                   const sd=sampleDepth(s).toVar();
                   If(sd.lessThan(1).and(dot(n,sampleNormal(s)).greaterThan(.8)),()=>{
                     const delta=getViewPosition(s,sd,this._cameraProjectionMatrixInverse).sub(pos);
                     If(abs(dot(delta,n)).lessThan(max(.025,abs(pos.z).mul(.006))),()=>{
-                      const rgb=current.sample(s).rgb;lo.assign(lo.min(rgb));hi.assign(hi.max(rgb));
+                      const rgb=current.sample(s).rgb;lo.assign(lo.min(rgb));hi.assign(hi.max(rgb));mean.addAssign(rgb);count.addAssign(1);
                     });
                   });
                 }
                 const margin=hi.sub(lo).mul(.15).add(.005);
                 const bounded=h.rgb.clamp(lo.sub(margin).max(0),hi.add(margin));
                 const change=abs(luminance(h.rgb).sub(luminance(bounded)));
-                const weight=float(.88).mul(float(1).sub(change.div(luminance(hi).add(.05))).clamp(0,1));
+                const average=mean.div(count);const span=luminance(hi.sub(lo)).max(.005);const disagreement=abs(luminance(h.rgb).sub(luminance(average)));const confidence=float(1).sub(disagreement.div(span.mul(1.5).add(.025))).clamp(0,1);const weight=mix(float(.55),float(.96),confidence).mul(float(1).sub(change.div(luminance(hi).add(.05))).clamp(0,1));
                 result.assign(mix(raw.rgb,bounded,weight));
               });
             });
