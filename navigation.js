@@ -167,7 +167,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  function command(id,mode){const a=agents.find(a=>a.d.id===id);if(!a)return;a.override=mode==='aiResume'?null:mode;a.path=[];a.search=null;a.wait=0;}
  function pose(dt,player,noise,playerFoot=player.y-1.65){
   for(const a of nurses){
-   if(!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
+   if(a.killed||!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
    const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
    const hears=!!noise&&Math.abs(noise.y-(p.y-(a.d.navFootOffset??a.d.h/2)))<1.6&&Math.hypot(noise.x-p.x,noise.z-p.z)<(a.d.hearing??5);
    a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const tracking=a.hostileState==='chase'||a.hostileState==='search';const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??(a.d.hostile==='yes'?12:0))&&(tracking||Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360)&&visible(a,player);if(sees)a.lastStimulus={x:player.x,y:playerFoot,z:player.z};else if(hears)a.lastStimulus={x:noise.x,y:noise.y,z:noise.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
@@ -193,15 +193,15 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   }
  }
  let signature='',cursor=0;
- function actorOverlap(x,y,z,r,h,ignore=null){let overlap=0;for(const a of agents){if(a===ignore||!a.root.visible)continue;const p=a.root.position,foot=p.y-(a.d.navFootOffset??a.d.h/2);if(y+h<=foot||y>=foot+a.height)continue;overlap+=Math.max(0,r+a.physicalRadius-Math.hypot(x-p.x,z-p.z));}return overlap}
- function shove(id,dx,dz,strength){const a=agents.find(a=>a.d.id===id),len=Math.hypot(dx,dz);if(!a?.ready||a.dead||!a.root.visible||a.d.pushable===false||len<.001)return false;const speed=Math.min(3,Math.max(.15,strength/Math.max(20,Number(a.d.physicsMass)||70)));a.shove={x:dx/len*speed,z:dz/len*speed,time:.42};a.path=[];a.search=null;a.speed=0;a.wait=0;a.clip=null;if(a.hostileState==='attack'){a.hostileState='chase';a.attackTime=0}state(a,false);return true}
+ function actorOverlap(x,y,z,r,h,ignore=null){let overlap=0;for(const a of agents){if(a===ignore||a.killed||!a.root.visible)continue;const p=a.root.position,foot=p.y-(a.d.navFootOffset??a.d.h/2);if(y+h<=foot||y>=foot+a.height)continue;overlap+=Math.max(0,r+a.physicalRadius-Math.hypot(x-p.x,z-p.z));}return overlap}
+ function shove(id,dx,dz,strength){const a=agents.find(a=>a.d.id===id),len=Math.hypot(dx,dz);if(!a?.ready||a.killed||a.dead||!a.root.visible||a.d.pushable===false||len<.001)return false;const speed=Math.min(3,Math.max(.15,strength/Math.max(20,Number(a.d.physicsMass)||70)));a.shove={x:dx/len*speed,z:dz/len*speed,time:.42};a.path=[];a.search=null;a.speed=0;a.wait=0;a.clip=null;if(a.hostileState==='attack'){a.hostileState='chase';a.attackTime=0}state(a,false);return true}
  function tick(dt,playerBody=null){
   if(!agents.length)return;
   const doors=[...opened].join('|');if(doors!==signature){signature=doors;reset()}
   const deadline=performance.now()+2;
   for(let i=0;i<agents.length;i++){
    const a=agents[(i+cursor)%agents.length],{root,d,mesh}=a,p=root.position;
-   if(!root.visible||a.unplaced)continue;
+   if(a.killed||!root.visible||a.unplaced)continue;
    if(!a.ready){
     const start=mesh.nearest(a.home,.65);
     if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name+' · revisa altura de apoyo y radio de navegación ('+(d.navClearance??Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45))).toFixed(2)+' m)');a.warned=true;state(a,false);continue}

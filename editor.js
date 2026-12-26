@@ -1,4 +1,4 @@
-import {healthInspector} from './combat.js?v=1';
+import {healthInspector} from './combat.js?v=2';
 import {hierarchyInspector,moveChildren} from './hierarchy.js?v=2';
 import {prefabInspector,componentInspector,changeComponent,syncPrefabProperties} from './components.js?v=5';
 import {structureUI} from './structure-groups.js?v=1';
