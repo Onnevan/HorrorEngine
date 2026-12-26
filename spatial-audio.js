@@ -118,7 +118,7 @@ export function spatialAudio(report){
   const m=camera.matrixWorldInverse.elements;
   const ranked=[];
   for(const v of voices.values()){
-   const d=v.d,root=roots.get(d.id);
+   const d=v.d,root=roots.get(d.audioOwner||d.id);
    if(!root){stop(d.id);continue}
    const {x,y,z}=root.position;
    const px=solo?0:m[0]*x+m[4]*y+m[8]*z+m[12];
@@ -127,12 +127,12 @@ export function spatialAudio(report){
    const distance=solo||!spatial(v)?0:Math.hypot(px,py,pz);
    const inner=Math.max(0,d.audioNear??1),outer=Math.max(inner+.01,d.audioFar??15);
    const t=clamp((distance-inner)/(outer-inner),0,1);
-   const volume=root.visible?clamp(d.audioVolume??.8,0,1)*(1-t*t*(3-2*t)):0;
+   const volume=(root.visible||d.audioOwner)?clamp(d.audioVolume??.8,0,1)*(1-t*t*(3-2*t)):0;
    ranked.push({v,root,px,py,pz,distance,outer,volume});
   }
   ranked.sort((a,b)=>b.volume-a.volume);let slots=0;
   for(const item of ranked){const {v,root,px,py,pz,distance,outer}=item,d=v.d;let volume=item.volume;
-   if(spatial(v)&&volume>0&&slots++>=maxSpatial){volume=0;if(v.source)release(v);if(v.loading){voices.delete(d.id);if(d.audioLoop!==false)voices.set(d.id,{d,key:v.key});}continue;}
+   if(spatial(v)&&volume>0&&slots++>=maxSpatial){if(d.audioLoop===false){stop(d.id,true);continue}volume=0;if(v.source)release(v);if(v.loading){voices.delete(d.id);if(d.audioLoop!==false)voices.set(d.id,{d,key:v.key});}continue;}
    if(!v.source){
     if(!v.loading){
      if(volume>0)void start(v);
@@ -190,3 +190,6 @@ export function spatialAudio(report){
  window.addEventListener('pagehide',e=>{if(!e.persisted){clear();context?.close()}});
  return {play,oneShot,stop,clear,unlock,update,mute(value){muted=value;if(master)master.gain.setTargetAtTime(value?0:1,context.currentTime,.02)}};
 }
+
+// Object audio bindings are indexed once, not scanned every frame.
+export function objectAudio(objects,sound){const index=new Map();for(const d of objects)for(const a of d.sounds||[]){if(!a.audioKey&&!a.audioData)continue;const key=d.id+':'+a.event;if(!index.has(key))index.set(key,[]);index.get(key).push({...a,id:d.id+':audio:'+a.id,audioOwner:d.id,name:a.audioName||d.name});}return {active:index.size>0,emit(event,id){for(const a of index.get(id+':'+event)||[])sound.play(a);for(const a of index.get(id+':'+event+':stop')||[])sound.stop(a.id)},start(){for(const d of objects)this.emit('start',d.id)}}}
