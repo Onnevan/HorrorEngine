@@ -1,7 +1,7 @@
 // Adapted from Three.js r183 SSGINode.js (MIT), Copyright Three.js Authors.
 // https://github.com/mrdoob/three.js/blob/r183/LICENSE
 import { HalfFloatType, RenderTarget, Vector2, TempNode, QuadMesh, NodeMaterial, RendererUtils, MathUtils } from 'three/webgpu';
-import { clamp, normalize, reference, Fn, NodeUpdateType, uniform, vec4, passTexture, uv, logarithmicDepthToViewZ, viewZToPerspectiveDepth, getViewPosition, screenCoordinate, float, sub, fract, dot, vec2, rand, vec3, Loop, mul, PI, cos, sin, uint, cross, acos, sign, pow, luminance, If, max, abs, Break, sqrt, HALF_PI, div, ceil, shiftRight, convertToTexture, bool, getNormalFromDepth, countOneBits, interleavedGradientNoise } from 'three/tsl';
+import { texture, mix, clamp, normalize, reference, Fn, NodeUpdateType, uniform, vec4, passTexture, uv, logarithmicDepthToViewZ, viewZToPerspectiveDepth, getViewPosition, screenCoordinate, float, sub, fract, dot, vec2, rand, vec3, Loop, mul, PI, cos, sin, uint, cross, acos, sign, pow, luminance, If, max, abs, Break, sqrt, HALF_PI, div, ceil, shiftRight, convertToTexture, bool, getNormalFromDepth, countOneBits, interleavedGradientNoise } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 const _size = /*@__PURE__*/ new Vector2();
@@ -285,6 +285,12 @@ class SSGINode extends TempNode {
 		 */
 		this._material = new NodeMaterial();
 		this._material.name = 'SSGI';
+		this.denoiseEnabled = false;
+		this.denoiseRadius = uniform( 2 );
+		this.denoiseStrength = uniform( 1 );
+		this._filterTargets = [0,1].map(()=>new RenderTarget(1,1,{depthBuffer:false,type:HalfFloatType}));
+		this._filterMaterials = [0,1].map(()=>new NodeMaterial());
+		this.filterCPU = 0;
 
 		/**
 		 * The result of the effect is represented as a separate texture node.
@@ -365,8 +371,12 @@ class SSGINode extends TempNode {
 
 		// gi
 
-		renderer.setRenderTarget( this._ssgiRenderTarget );
+		const filtering = this.denoiseEnabled && this.denoiseStrength.value > 0;
+		renderer.setRenderTarget( filtering ? this._filterTargets[0] : this._ssgiRenderTarget );
+		if(filtering){for(const target of this._filterTargets)target.setSize(size.width,size.height);}
 		_quadMesh.render( renderer );
+		this.filterCPU=0;
+		if(filtering){const start=performance.now();for(let i=0;i<2;i++){_quadMesh.material=this._filterMaterials[i];_quadMesh.name=i?'GI bilateral Y':'GI bilateral X';renderer.setRenderTarget(i?this._ssgiRenderTarget:this._filterTargets[1]);_quadMesh.render(renderer);}this.filterCPU=performance.now()-start;}
 
 		// restore
 
@@ -613,6 +623,32 @@ class SSGINode extends TempNode {
 
 		this._material.fragmentNode = gi().context( builder.getSharedContext() );
 		this._material.needsUpdate = true;
+		// Two independent HDR passes; alpha (AO) is copied from the original center.
+		for(let axis=0;axis<2;axis++){
+		 const input=texture(this._filterTargets[axis].texture), raw=texture(this._filterTargets[0].texture);
+		 const filter=Fn(()=>{
+		  const p=uv(), center=input.sample(p).toVar(), z=sampleDepth(p).toVar(), n=sampleNormal(p).toVar();
+		  const position=getViewPosition(p,z,this._cameraProjectionMatrixInverse).toVar();
+		  const sum=center.rgb.mul(6).toVar(), weights=float(6).toVar();
+		  If(z.lessThan(1),()=>{
+		   for(const k of [-2,-1,1,2]){
+		    const q=p.add(vec2(axis?0:k,axis?k:0).mul(this.denoiseRadius.mul(.5)).div(this._resolution)).clamp(0,1).toVar();
+		    const d=sampleDepth(q).toVar();
+		    If(d.lessThan(1),()=>{
+		     const delta=getViewPosition(q,d,this._cameraProjectionMatrixInverse).sub(position);
+		     const dw=float(1).sub(abs(dot(delta,n)).div(max(.025,abs(position.z).mul(.006)))).clamp(0,1);
+		     const nw=dot(n,sampleNormal(q)).clamp(0,1);
+		     const w=dw.mul(dw).mul(nw.mul(nw).mul(nw).mul(nw)).mul(Math.abs(k)===1?4:1).toVar();
+		     sum.addAssign(input.sample(q).rgb.mul(w));weights.addAssign(w);
+		    });
+		   }
+		  });
+		  const filtered=sum.div(weights);
+		  return vec4(axis?mix(raw.sample(p).rgb,filtered,this.denoiseStrength):filtered,center.a);
+		 });
+		 this._filterMaterials[axis].fragmentNode=filter().context(builder.getSharedContext());
+		 this._filterMaterials[axis].needsUpdate=true;
+		}
 
 		//
 
@@ -629,6 +665,7 @@ class SSGINode extends TempNode {
 		this._ssgiRenderTarget.dispose();
 
 		this._material.dispose();
+		for(const t of this._filterTargets)t.dispose();for(const m of this._filterMaterials)m.dispose();
 
 	}
 
