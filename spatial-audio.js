@@ -63,7 +63,11 @@ export function chooseClip(done,status){
 }
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 export function spatialAudio(report){
- let context,master,muted=false;
+ let context,master,muted=false,lastUpdate=-Infinity;
+ const spatial=v=>!v.d.audioMode||v.d.audioMode==='3D';
+ const fade=v=>Math.max(0,Math.min(15,Number(v.d.audioFade)||0));
+ function release(v){if(!v.source)return;v.source.onended=null;try{v.source.stop()}catch{}v.source.disconnect();v.pan?.disconnect();v.gain.disconnect();v.source=v.pan=v.gain=null;v.loading=false;v.volume=undefined;}
+ const maxSpatial=8;
  const voices=new Map(),buffers=new Map();
  function unlock(){
   if(!context){
@@ -72,17 +76,18 @@ export function spatialAudio(report){
   }
   if(context.state!=='running')context.resume().catch(()=>report('Toca para activar el sonido'));
  }
- function stop(id){
+ function stop(id,immediate=false){
   const voice=voices.get(id);if(!voice)return;
   voices.delete(id);
   if(voice.source){
-   voice.source.onended=null;voice.source.stop();voice.source.disconnect();
-   voice.pan.disconnect();voice.gain.disconnect();
+   const seconds=immediate?0:fade(voice);
+   if(seconds&&context.state==='running'){const now=context.currentTime;voice.gain.gain.cancelScheduledValues(now);voice.gain.gain.setTargetAtTime(0,now,seconds/5);setTimeout(()=>release(voice),seconds*1000+50)}
+   else release(voice);
   }
   if(![...voices.values()].some(v=>v.key===voice.key))buffers.delete(voice.key);
  }
  function play(d){
-  stop(d.id);
+  stop(d.id,true);
   voices.set(d.id,{d,key:d.audioKey||d.audioData});
  }
  async function start(v){
@@ -92,13 +97,14 @@ export function spatialAudio(report){
    if(!buffers.has(key))buffers.set(key,readClip(d).then(blob=>blob.arrayBuffer()).then(bytes=>context.decodeAudioData(bytes)));
    const buffer=await buffers.get(key);
    if(voices.get(d.id)!==v)return;
-   const source=context.createBufferSource(),pan=context.createPanner(),gain=context.createGain();
+   const source=context.createBufferSource(),pan=spatial(v)?context.createPanner():null,gain=context.createGain();
    source.buffer=buffer;source.loop=d.audioLoop!==false;
-   pan.panningModel='HRTF';pan.rolloffFactor=0;
+   source.playbackRate.value=clamp(Number(d.audioPitch)||1,.5,2);
+   if(pan){pan.panningModel='HRTF';pan.rolloffFactor=0;}
    gain.gain.value=0;
-   source.connect(pan).connect(gain).connect(master);
+   if(pan)source.connect(pan).connect(gain);else source.connect(gain);gain.connect(master);
    Object.assign(v,{source,pan,gain});
-   source.onended=()=>{if(voices.get(d.id)===v)stop(d.id)};
+   source.onended=()=>{if(voices.get(d.id)===v)stop(d.id,true)};
    source.start();
   }catch(e){
    if(voices.get(d.id)===v){stop(d.id);report('No se pudo reproducir '+d.name+' · '+e.message)}
@@ -106,9 +112,11 @@ export function spatialAudio(report){
  }
  function update(camera,roots,solo=false){
   if(!context||context.state!=='running'||!voices.size)return;
+  const now=context.currentTime;if(!solo&&now-lastUpdate<.05)return;lastUpdate=now;
   // Transform to camera space. Web Audio's default listener looks down -Z.
   camera.updateMatrixWorld(true);
   const m=camera.matrixWorldInverse.elements;
+  const ranked=[];
   for(const v of voices.values()){
    const d=v.d,root=roots.get(d.id);
    if(!root){stop(d.id);continue}
@@ -116,10 +124,15 @@ export function spatialAudio(report){
    const px=solo?0:m[0]*x+m[4]*y+m[8]*z+m[12];
    const py=solo?0:m[1]*x+m[5]*y+m[9]*z+m[13];
    const pz=solo?-1:m[2]*x+m[6]*y+m[10]*z+m[14];
-   const distance=solo?0:Math.hypot(px,py,pz);
+   const distance=solo||!spatial(v)?0:Math.hypot(px,py,pz);
    const inner=Math.max(0,d.audioNear??1),outer=Math.max(inner+.01,d.audioFar??15);
    const t=clamp((distance-inner)/(outer-inner),0,1);
    const volume=root.visible?clamp(d.audioVolume??.8,0,1)*(1-t*t*(3-2*t)):0;
+   ranked.push({v,root,px,py,pz,distance,outer,volume});
+  }
+  ranked.sort((a,b)=>b.volume-a.volume);let slots=0;
+  for(const item of ranked){const {v,root,px,py,pz,distance,outer}=item,d=v.d;let volume=item.volume;
+   if(spatial(v)&&volume>0&&slots++>=maxSpatial){volume=0;if(v.source)release(v);if(v.loading){voices.delete(d.id);if(d.audioLoop!==false)voices.set(d.id,{d,key:v.key});}continue;}
    if(!v.source){
     if(!v.loading){
      if(volume>0)void start(v);
@@ -132,17 +145,16 @@ export function spatialAudio(report){
    if(!volume&&v.source.loop&&(distance>outer+1||!root.visible)){
     v.outSince??=context.currentTime;
     if(context.currentTime-v.outSince>.4){
-     v.source.onended=null;v.source.stop();v.source.disconnect();v.gain.disconnect();v.pan.disconnect();
-     v.source=v.pan=v.gain=null;v.loading=false;v.volume=undefined;
+     release(v);
      if(![...voices.values()].some(other=>other.key===v.key&&(other.source||other.loading)))buffers.delete(v.key);
      continue;
     }
    }else v.outSince=null;
    if(volume!==v.volume){
-    v.gain.gain.setTargetAtTime(volume,context.currentTime,.025);
+    v.gain.gain.setTargetAtTime(volume,context.currentTime,v.volume===undefined?Math.max(.025,fade(v)/5):.035);
     v.volume=volume;
    }
-   if(volume>0){
+   if(volume>0&&v.pan){
     const p=v.pan;
     if(p.positionX){p.positionX.value=px;p.positionY.value=py;p.positionZ.value=pz}
     else p.setPosition(px,py,pz);
@@ -169,7 +181,7 @@ export function spatialAudio(report){
    source.start();
   }catch(e){steps.delete(key);report('Error de pisada · '+e.message)}
  }
- function clear(){for(const source of playing)source.stop();playing.clear();steps.clear();for(const id of voices.keys())stop(id)}
+ function clear(){for(const source of playing)source.stop();playing.clear();steps.clear();for(const id of voices.keys())stop(id,true);buffers.clear()}
  document.addEventListener('visibilitychange',()=>{
   if(!context)return;
   if(document.hidden)context.suspend().catch(()=>{});
