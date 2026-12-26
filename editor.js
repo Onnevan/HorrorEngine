@@ -3,7 +3,7 @@ import {structuralPanel} from './structural-edit.js?v=2';
 import {testDraft} from './test-storage.js?v=1';
 import {navInspector,navMarker} from './nav-tools.js?v=621';
 import {playerRow,inspectPlayer,playerStart} from './player.js?v=604';
-import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=602';
+import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=603';
 import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=599';
 import {outliner,materialPanel} from './studio-panels.js?v=615';
 import {groups,defaults as extraPost,effective,capture,playerMotionKeys} from './post-settings.js?v=599';
@@ -56,7 +56,7 @@ if(d.type==='Enfermera'||d.type==='NavPoint'||(d.type==='Personaje'&&!visualSour
 else if(d.type==='Sonido'){
  const marker=new T.Mesh(new T.OctahedronGeometry(.24),new T.MeshBasicMaterial({color:d.color}));
  root.add(marker);
- if(d.id===selected)for(const radius of [d.audioNear??1,d.audioFar??15]){
+ if(d.id===selected&&(!d.audioMode||d.audioMode==='3D'))for(const radius of [d.audioNear??1,d.audioFar??15]){
   if(radius<=0)continue;
   const ring=new T.Mesh(new T.RingGeometry(Math.max(0,radius-.035),radius,80),new T.MeshBasicMaterial({color:d.color,side:T.DoubleSide,transparent:true,opacity:.65,depthWrite:false,depthTest:false}));
   ring.rotation.x=-Math.PI/2;ring.raycast=()=>{};root.add(ring);
@@ -93,6 +93,7 @@ if(d.type==='Imagen'&&d.imageRatio&&d.imageLock!==false){
  if(k==='h')d.w=v*d.imageRatio;
 }
 build()};l.append(i);el.append(l)}if(themeRole(d)){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=!!d.themeLocked;l.textContent='Proteger de cambios de tema';i.onchange=()=>{checkpoint();d.themeLocked=i.checked};l.append(i);el.append(l)}if(d.prefabId){const p=document.createElement('p');p.textContent='Prefab: '+(d.prefabName||d.prefabId);el.append(p)}if(visualSlot(d)){const info=document.createElement('p');info.textContent='Visual: '+(visualSource(d)?'Modelo personalizado':'Geometría original');el.append(info);const b=document.createElement('button');b.textContent='Restaurar visual original';b.onclick=()=>{checkpoint();resetVisual(d);build()};el.append(b)}function field(k,n,options,defaultValue){const l=document.createElement('label'),i=document.createElement(options?'select':'input');l.textContent=n;if(options){for(const v of options){const a=document.createElement('option');a.value=v;a.textContent=k==='lightEffect'?(effects[v]||v):v||'Sin textura';i.append(a)}}else{i.type=typeof defaultValue==='boolean'?'checkbox':'number';i.step='any'}if(i.type==='checkbox')i.checked=d[k]??defaultValue;else i.value=d[k]??defaultValue;i.onchange=()=>{checkpoint();d[k]=i.type==='checkbox'?i.checked:options?i.value:Number(i.value);if(k==='audioVolume')d[k]=Math.max(0,Math.min(1,d[k]));
+if(k==='audioPitch')d[k]=Math.max(.5,Math.min(2,d[k]));if(k==='audioFade')d[k]=Math.max(0,Math.min(15,d[k]));
 if(k==='audioNear'||k==='audioFar'){
  d.audioNear=Math.max(0,d.audioNear??1);d.audioFar=Math.max(d.audioNear+.1,d.audioFar??15);
 }
@@ -106,6 +107,9 @@ if(k==='imageOpacity')d[k]=Math.max(0,Math.min(1,d[k]));if(k==='imageLock'&&d[k]
  control('Escuchar',()=>{audition.unlock();audition.clear();previewId=d.id;audition.play(d);status(mode==='plan'?'Escucha directa':'Escucha 3D desde la cámara')});
  control('Detener',()=>{audition.clear();previewId=null});
  el.append(card);
+ field('audioMode','Modalidad',['3D','Ambiental','Extradiegético'],'3D');
+ field('audioPitch','Tono (0.5–2)',null,1);
+ field('audioFade','Fundido (s)',null,0);
  field('audioVolume','Volumen (0–1)',null,.8);
  field('audioNear','Volumen pleno (m)',null,1);
  field('audioFar','Alcance (m)',null,15);
