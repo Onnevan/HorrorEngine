@@ -13,6 +13,12 @@ const sections=[
   ['reach','Interacción (m)',2.6,.3,12,.1],
   ['pickup','Recogida (m)',.48,.1,4,.01]
  ]],
+ ['Acción de empujar',[
+  ['pushEnabled','Activar acción',true],
+  ['pushReach','Alcance (m)',1.8,.4,4,.1],
+  ['pushImpulse','Impulso (N·s)',35,1,120,1],
+  ['pushCooldown','Intervalo (s)',.65,.2,3,.05]
+ ]],
  ['Balanceo al caminar',[
   ['bobEnabled','Activar balanceo',true],
   ['bobFrequency','Frecuencia (rad/s)',10,0,30,.1],
