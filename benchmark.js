@@ -7,12 +7,12 @@ function stats(values){
  return {samples:values.length,mean:round(avg),median:round(q(.5)),p95:round(q(.95)),p99:round(q(.99))};
 }
 export function createBenchmark({renderer,profiler,read,apply,freeze,sceneInfo,failed}){
- const panel=document.createElement('div'),button=document.createElement('button'),download=document.createElement('button'),status=document.createElement('pre');
+ const panel=document.createElement('div'),button=document.createElement('button'),download=document.createElement('button'),status=document.createElement('pre'),suite=document.createElement('select');
  panel.style.cssText='pointer-events:auto;background:#111e;padding:5px;margin-top:4px';
  for(const b of [button,download])b.style.cssText='position:static;background:#262a30;color:white;padding:7px;border:1px solid #777;border-radius:4px';
  button.textContent='Benchmark A/B';download.textContent='Exportar JSON';download.disabled=true;
  status.style.cssText='margin:5px 0;white-space:pre-wrap;font:12px monospace';status.textContent='Congela la escena. Cambios sólo de prueba.';
- panel.append(button,download,status);profiler.mount(panel);
+ suite.style.cssText='position:static;background:#262a30;color:white;padding:5px;width:100%;margin-bottom:4px';suite.add(new Option('Auditoría completa (22)','all'));suite.add(new Option('SSR y recursos (8)','ssr'));panel.append(suite,button,download,status);profiler.mount(panel);
  let original=null,report=null,cases=[],index=0,since=0,previous=0,frame=[],cpu=[],gpu=[],calls=[],tris=[],textures=[],lastQuery=0,lastPaint=0,mode='idle',width=0,height=0,submitted=0;
  const warm=3000,duration=5000;
  const makeCases=s=>{
@@ -26,7 +26,7 @@ export function createBenchmark({renderer,profiler,read,apply,freeze,sceneInfo,f
  function restore(){if(original)apply(original)}
  function stop(reason,complete=false){
   try{restore()}catch(e){reason+=' | Error al restaurar: '+e.message;complete=false}
-  report.completed=complete;report.stopReason=reason;mode=complete?'done':'idle';if(!complete)freeze(false);button.textContent=complete?'Reanudar partida':'Benchmark A/B';download.disabled=!report.rows.length;status.textContent=reason+' · '+report.rows.length+'/'+cases.length+' pruebas. '+(complete?'Configuración restaurada; escena congelada.':'');
+  report.completed=complete;report.stopReason=reason;suite.disabled=false;mode=complete?'done':'idle';if(!complete)freeze(false);button.textContent=complete?'Reanudar partida':'Benchmark A/B';download.disabled=!report.rows.length;status.textContent=reason+' · '+report.rows.length+'/'+cases.length+' pruebas. '+(complete?'Configuración restaurada; escena congelada.':'');
  }
  button.onclick=()=>{
   if(mode==='running'){stop('Cancelado');return}
@@ -34,8 +34,8 @@ export function createBenchmark({renderer,profiler,read,apply,freeze,sceneInfo,f
   if(failed()||!renderer){status.textContent='Render no disponible.';return}
   if(!new URLSearchParams(location.search).has('gpuProfile')){status.textContent='Activa primero Medir GPU (reinicia) en el profiler.';return}
   try{
-   original=read();cases=makeCases(original);index=0;mode='running';width=innerWidth;height=innerHeight;freeze(true);
-   report={version:'0.61.65',timestamp:new Date().toISOString(),scene:sceneInfo(),warmupMs:warm,sampleMs:duration,viewport:{width,height},notes:['Medición con simulación congelada; configuración original conserva su modo de sombras; las variantes comparativas usan sombras completas salvo prueba sin sombras.','GPU: consultas asíncronas del renderer; una consulta puede incluir varios frames. No es tiempo GPU por efecto ni se suma al CPU.','La resolución SSR cambia sólo la escala, no la calidad ni distancia de los rayos.','Render seguro omite compositor; no elimina toda la geometría. Bloom y Lens Dirt comparten nodo.'],rows:[]};
+   original=read();cases=makeCases(original);if(suite.value==='ssr')cases=[cases[0],cases[1],cases[2],cases[6],cases[7],cases[8],cases[21],cases[0]];suite.disabled=true;index=0;mode='running';width=innerWidth;height=innerHeight;freeze(true);
+   report={version:'0.61.66',timestamp:new Date().toISOString(),scene:sceneInfo(),warmupMs:warm,sampleMs:duration,viewport:{width,height},notes:['Medición con simulación congelada; configuración original conserva su modo de sombras; las variantes comparativas usan sombras completas salvo prueba sin sombras.','GPU: consultas asíncronas del renderer; una consulta puede incluir varios frames. No es tiempo GPU por efecto ni se suma al CPU.','La resolución SSR cambia sólo la escala, no la calidad ni distancia de los rayos.','Render seguro omite compositor; no elimina toda la geometría. Bloom y Lens Dirt comparten nodo.'],rows:[]};
    download.disabled=true;button.textContent='Cancelar benchmark';next();
   }catch(e){if(report)stop('Error: '+e.message);else{freeze(false);mode='idle';status.textContent='Error: '+e.message}}
  };
@@ -43,7 +43,7 @@ export function createBenchmark({renderer,profiler,read,apply,freeze,sceneInfo,f
  return {tick(now,submitMs){
   if(mode!=='running')return;
   try{
-   if(failed()){stop('Interrumpido por fallo de render');return}
+   const issue=failed();if(issue){stop('Interrumpido por fallo de render: '+issue);return}
    if(innerWidth!==width||innerHeight!==height||document.hidden){stop('Interrumpido: cambió el viewport o la pestaña');return}
    if(!since)since=now;
    const elapsed=now-since;
