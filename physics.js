@@ -7,7 +7,7 @@ export function physicsInspector(el,d,change){
  const row=document.createElement('label'),input=document.createElement('input');row.textContent=label;if(typeof def==='boolean'){input.type='checkbox';input.checked=d[key]??def}else{Object.assign(input,{type:'number',min,max,step,value:d[key]??def})}input.onchange=()=>change(key,input.type==='checkbox'?input.checked:Math.max(min,Math.min(max,Number(input.value)||0)));row.append(input);panel.append(row)}
  const note=document.createElement('small');note.textContent='Experimental: cajas de colisión, suelos planos, máximo 32 cuerpos por escena. Se simula al jugar.';panel.append(note);el.append(panel);
 }
-const noop={ids:new Set(),tick:()=>false,push:()=>{},snapshot:()=>({}),stats:()=> 'Desactivadas'};
+const noop={ids:new Set(),tick:()=>false,push:()=>{},impulse:()=>false,snapshot:()=>({}),stats:()=> 'Desactivadas'};
 export async function createPhysics(T,{objects,roots,solids,walk,opened,saved={},outside}){
  const candidates=objects.filter(d=>physicsEligible(d)&&d.physicsDynamic&&roots.has(d.id));
  if(!candidates.length)return noop;
@@ -36,4 +36,5 @@ export async function createPhysics(T,{objects,roots,solids,walk,opened,saved={}
  for(const a of entries)sync(a);
  return {ids,tick(dt){acc=Math.min(.05,acc+dt);for(const {d,col} of fixed)col.setEnabled(!opened.has(d.id)&&roots.get(d.id)?.visible!==false);for(const a of entries)a.body.setEnabled(a.root.visible);while(acc>=1/60){world.step();acc-=1/60}changed=false;for(const a of entries)if(a.root.visible)changed=sync(a)||changed;return changed},
  push(x,y,z,dx,dz,radius,height,dt){const len=Math.hypot(dx,dz);if(len<1e-6)return;for(const a of entries){const b=a.proxy;if(!a.root.visible||a.d.physicsPush===false||b.y+b.h/2<=y+.25||b.y-b.h/2>=y+height||Math.abs(x-b.x)>b.w/2+radius||Math.abs(z-b.z)>b.depth/2+radius)continue;const force=20*Math.min(dt,.05);a.body.applyImpulse({x:dx/len*force,y:0,z:dz/len*force},true)}},
+ impulse(id,direction,point,strength){const a=entries.find(a=>a.d.id===id);if(!a||!a.root.visible||a.d.physicsPush===false)return false;const impulse={x:direction.x*strength,y:direction.y*strength,z:direction.z*strength};a.body.applyImpulseAtPoint(impulse,{x:point.x,y:point.y,z:point.z},true);return true},
  snapshot(){return Object.fromEntries(entries.map(a=>[a.d.id,{p:(({x,y,z})=>({x,y,z}))(a.body.translation()),q:(({x,y,z,w})=>({x,y,z,w}))(a.body.rotation())}]))},stats(){return entries.length+' cuerpos · '+entries.filter(a=>!a.body.isSleeping()).length+' activos'}}}
