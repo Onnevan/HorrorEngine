@@ -29,7 +29,7 @@ export function staticBatch(T,scene,objects,roots){
 // Instancing is limited to loaded, rigid interior props. Keep logical roots
 // and their meshes for collision and raycasting; only suppress their draw.
 export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualSource=()=>false,outdoor=false}={}){
- const groups=new Map(),batches=[],byId=new Map();
+ const groups=new Map(),batches=[],byId=new Map(),dirtyBatches=new Set();
  scene.updateMatrixWorld(true);
  const inverse=new T.Matrix4().copy(scene.matrixWorld).invert();
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
@@ -66,12 +66,12 @@ export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualS
    mesh=new T.InstancedMesh(first.geometry,first.material,entries.length);
    mesh.name='Modelos instanciados';mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;
    mesh.layers.mask=first.layers.mask;
-   entries.forEach((e,i)=>mesh.setMatrixAt(i,e.matrix));
+   entries.forEach((e,i)=>{mesh.setMatrixAt(i,e.matrix);e.slot=i});
    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();
    hidden=first.material.clone();hidden.visible=false;
   }catch(e){mesh?.dispose();hidden?.dispose();console.warn('Instancing omitido',e);continue}
   scene.add(mesh);
-  const batch={mesh,hidden,entries,active:true};batches.push(batch);
+  const batch={mesh,hidden,entries,active:true};batches.push(batch);if(outdoor)dirtyBatches.add(batch);
   for(const e of entries){
    e.material=e.m.material;e.cast=e.m.castShadow;
    e.m.material=hidden;e.m.castShadow=false;
@@ -81,16 +81,20 @@ export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualS
  }
  function release(batch){
   if(!batch.active)return;
-  batch.active=false;
+  batch.active=false;dirtyBatches.delete(batch);
   for(const e of batch.entries){e.m.material=e.material;e.m.castShadow=e.cast}
   scene.remove(batch.mesh);
   // Geometry/material belong to the cached GLB and must not be disposed.
   batch.mesh.dispose();batch.hidden.dispose();
  }
  return {
-  tick(){
+  markDirty(id){for(const b of byId.get(id)||[])if(b.active)dirtyBatches.add(b)},
+  tick({all=true,budgetMs=Infinity}={}){
    if(!outdoor)return;
-   for(const b of batches){
+   if(all)for(const b of batches)if(b.active)dirtyBatches.add(b);
+   const deadline=performance.now()+budgetMs;
+   for(const b of dirtyBatches){
+    if(performance.now()>=deadline)break;dirtyBatches.delete(b);
     if(!b.active)continue;
     let count=0,changed=false;
     for(const e of b.entries){

@@ -4,7 +4,7 @@ export function shadowBudget(T,scene,camera,flashlight){
  const lights=[],casters=[],state=new WeakMap(),previous=new WeakMap();
  const q=new T.Vector3(),target=new T.Vector3();let mode='balanced',scan=-Infinity,stats='',dirty=true;
  function visible(o){for(let a=o;a;a=a.parent){if(!a.visible)return false;if(a===scene)return true}return false}
- function refresh(now){lights.length=0;casters.length=0;scene.traverse(o=>{if(o.isMesh&&o.castShadow)casters.push(o);if(!o.isLight||!o.shadow)return;if(!state.has(o))state.set(o,{original:o.castShadow,auto:o.shadow.autoUpdate,last:-Infinity,pos:new T.Vector3(),target:new T.Vector3(),poseReady:false});if(state.get(o).original)lights.push(o)});scan=now;dirty=true}
+ function refresh(now){const oldCasters=new Set(casters);lights.length=0;casters.length=0;let changedTopology=false;scene.traverse(o=>{if(o.isMesh&&o.castShadow){casters.push(o);if(!oldCasters.delete(o))changedTopology=true}if(!o.isLight||!o.shadow)return;if(!state.has(o))state.set(o,{original:o.castShadow,auto:o.shadow.autoUpdate,last:-Infinity,auditAt:null,pos:new T.Vector3(),target:new T.Vector3(),poseReady:false});if(state.get(o).original)lights.push(o)});scan=now;dirty=dirty||changedTopology||oldCasters.size>0}
  function bounds(o,matrix){
   if(o.isInstancedMesh&&!o.boundingSphere)o.computeBoundingSphere();
   if(!o.geometry?.boundingSphere)o.geometry?.computeBoundingSphere();
@@ -27,7 +27,7 @@ export function shadowBudget(T,scene,camera,flashlight){
    if(!dirty&&v&&(changed||deform)){const a=bounds(o,matrix);if(a)moving.push(a);else dirty=true}
    if(changed){if(old){old.matrix.copy(matrix);old.visible=v;old.count=count}else previous.set(o,{visible:v,matrix:matrix.clone(),count})}
   }
-  let active=0,updates=0,dynamicCount=0;for(const l of lights){
+  let active=0,updates=0,dynamicCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];
    const s=state.get(l);if(!l.castShadow){l.castShadow=true;s.last=-Infinity}
    if(!visible(l))continue;if(l===flashlight&&l.userData.lampActive===false){l.shadow.autoUpdate=false;continue}
    active++;q.setFromMatrixPosition(l.matrixWorld);if(l.target)l.target.getWorldPosition(target);else target.set(0,0,0);
@@ -35,7 +35,7 @@ export function shadowBudget(T,scene,camera,flashlight){
    if(changed){s.pos.copy(q);s.target.copy(target);s.angle=l.angle;s.distance=l.distance;s.poseReady=true}
    if(mode==='full'){l.shadow.autoUpdate=s.auto;l.shadow.needsUpdate=true;updates++;continue}
    l.shadow.autoUpdate=false;const dynamic=moving.some(a=>affects(l,a));if(dynamic||changed)dynamicCount++;
-   if(dynamic||dirty||changed||now-s.last>=1000){l.shadow.needsUpdate=true;s.last=now;updates++}
+   if(s.auditAt===null)s.auditAt=now+500+(i%8)*62.5;const auditDue=now>=s.auditAt;if(auditDue)s.auditAt=now+1000;if(dynamic||dirty||changed||auditDue&&now-s.last>=100||s.last===-Infinity){l.shadow.needsUpdate=true;s.last=now;updates++}
   }
   dirty=false;stats=active+'/'+lights.length+' luces | '+updates+' solicitadas/frame | '+dynamicCount+' fluidas';
  }};
