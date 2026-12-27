@@ -31,16 +31,17 @@ export function storePrefab(d,name,data=[d],compound=true){
  const entities=JSON.parse(JSON.stringify(members));for(const entity of entities)delete entity.prefabLink;delete entities[0].parentId;
  const p={id:crypto.randomUUID(),name,entity:entities[0],entities};write([...readPrefabs(),p]);return p
 }
+export function storeModule(members,name){if(!members.length)throw Error('Selecciona entidades');const ids=new Set(members.map(d=>d.id));if(members.some(d=>d.wallId&&!ids.has(d.wallId)))throw Error('Incluye las paredes de todos los vanos');const entities=clone(members);for(const d of entities){delete d.prefabLink;if(!ids.has(d.parentId))delete d.parentId}const p={id:crypto.randomUUID(),name,entity:entities[0],entities,module:true};write([...readPrefabs(),p]);return p}
 export function removePrefab(id){write(readPrefabs().filter(p=>p.id!==id))}
 export function instantiatePrefab(p,position){
  const entities=JSON.parse(JSON.stringify(p.entities?.length?p.entities:[p.entity])),root=entities[0],ids=new Map(entities.map(d=>[d.id,crypto.randomUUID()]));
  const instance=crypto.randomUUID();const dx=position.x-root.x,dy=position.y-root.y,dz=position.z-root.z;
- for(const d of entities){const source=d.id;d.prefabLink={prefabId:p.id,instance,source,baseline:sharedProperties(d)};d.id=ids.get(d.id);if(ids.has(d.parentId))d.parentId=ids.get(d.parentId);else delete d.parentId;d.x+=dx;d.y+=dy;d.z+=dz;d.level=position.level;
+ for(const d of entities){const source=d.id;d.prefabLink={prefabId:p.id,instance,source,baseline:sharedProperties(d)};d.id=ids.get(d.id);if(ids.has(d.parentId))d.parentId=ids.get(d.parentId);else delete d.parentId;if(ids.has(d.wallId))d.wallId=ids.get(d.wallId);d.x+=dx;d.y+=dy;d.z+=dz;d.level=position.level;
  for(const rule of d.logic||[])for(const a of [...(rule.yes||[]),...(rule.no||[])])if(ids.has(a.target))a.target=ids.get(a.target);
  }root.name=p.name;return entities
 }
 // Explicit property-only synchronization; topology, transforms and scene references stay local.
-const sharedKeys=['color','visual','src','visualScale','material','materialName','materialRoughness','materialMetalness','materialNormal','textureMeters','physicsMass','physicsFriction','physicsBounce','physicsPush','navSpeed','navRange','navWait','navTurnSpeed','idleClip','walkClip','attackClip','intensity','lightType'];
+const sharedKeys=['blockShape','colliderShape','colliderScale','colliderRadius','colliderHeight','colliderOffsetY','colliderProfile','color','visual','src','visualScale','material','materialName','materialRoughness','materialMetalness','materialNormal','textureMeters','physicsMass','physicsFriction','physicsBounce','physicsPush','navSpeed','navRange','navWait','navTurnSpeed','idleClip','walkClip','attackClip','intensity','lightType'];
 function clone(v){return JSON.parse(JSON.stringify(v))}
 function sharedProperties(d){return Object.fromEntries(sharedKeys.filter(k=>d[k]!==undefined).map(k=>[k,clone(d[k])]))}
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b)}
