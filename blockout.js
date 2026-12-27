@@ -1,0 +1,3 @@
+// HorrorEngine blockout: visual geometry only; entity identity is unchanged.
+export function blockGeometry(T,d){const w=d.w,h=d.h,z=d.depth;let g;switch(d.blockShape){case 'cylinder':g=new T.CylinderGeometry(.5,.5,1,24);break;case 'cone':g=new T.ConeGeometry(.5,1,24);break;case 'sphere':g=new T.SphereGeometry(.5,24,16);break;case 'capsule':g=new T.CapsuleGeometry(.25,.5,8,16);g.computeBoundingBox();{const s=g.boundingBox.getSize(new T.Vector3());g.scale(1/s.x,1/s.y,1/s.z)}break;default:return new T.BoxGeometry(w,h,z)}g.scale(w,h,z);return g}
+export function blockEligible(d){return ['Caja','GLB','Mesa','Objeto'].includes(d.type)&&!d.terrain&&!d.outdoorKind}
