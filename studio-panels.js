@@ -1,5 +1,5 @@
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName} from './visuals.js?v=436';
+import {catalog,materialId,materialName} from './visuals.js?v=437';
 import {procedural} from './pbr.js?v=4';
 
 const node=(tag,text,cls)=>{
@@ -68,7 +68,7 @@ export function materialPanel(el,d,change,users=1){
  for(const key of ['',...Object.keys(catalog.materials)])select.add(new Option(key.replaceAll('_',' ')||'Sin textura',key));
  select.value=id;select.onchange=()=>change('material',select.value);
  title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);const shared=node('div',`${materialName(d)||'Sin textura'} · ${users} usuarios`);panel.append(shared);if(id){const duplicate=node('button','Duplicar material');duplicate.onclick=()=>{const name=prompt('Nombre del nuevo material',materialName(d)+' copia');if(name?.trim())change('materialName',name.trim())};panel.append(duplicate)}
- const index=surfaceMenu(),auto=surfaceIndex({...d,footIndex:null},id);
+ const stochastic=node('label','Antirrepetición (atlas aleatorio)');const toggle=node('input');toggle.type='checkbox';toggle.checked=d.textureStochastic===true;toggle.onchange=()=>change('textureStochastic',toggle.checked);stochastic.append(toggle);panel.append(stochastic);const index=surfaceMenu(),auto=surfaceIndex({...d,footIndex:null},id);
  index.prepend(new Option('Auto · '+auto+' '+surfaces[auto],'-1'));
  index.value=String(d.footIndex??-1);
  index.onchange=()=>change('footIndex',index.value==='-1'?null:Number(index.value));
