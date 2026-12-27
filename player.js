@@ -20,6 +20,7 @@ const sections=[
   ['jumpHeight','Altura de salto (m)',.65,.05,3,.05],
   ['gravity','Gravedad (m/s²)',9.81,1,30,.1],
   ['radius','Radio de colisión (m)',.24,.05,1,.01],
+  ['stepHeight','Altura máxima de escalón (m)',.30,0,.7,.01],
   ['reach','Interacción (m)',2.6,.3,12,.1],
   ['pickup','Recogida (m)',.48,.1,4,.01]
  ]],
