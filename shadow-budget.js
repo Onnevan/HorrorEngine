@@ -15,8 +15,14 @@ export function shadowBudget(T,scene,camera,flashlight){
  }
  // A spherical range is deliberately more conservative than a spotlight cone.
  function affects(l,a){return l.isDirectionalLight||!l.distance||!Number.isFinite(a.radius)||a.center.distanceToSquared(q)<=(l.distance+a.radius)**2}
- return {invalidate(){dirty=true},setMode(v){mode=v;dirty=true;for(const l of lights)state.get(l).last=-Infinity},get stats(){return stats},tick(now){
-  if(now-scan>1000)refresh(now);
+ return {invalidate(){dirty=true},setMode(v){mode=v;dirty=true;for(const l of lights)state.get(l).last=-Infinity},get stats(){return stats},tick(now,cap=Infinity,pressure=0){
+  if(now-scan>1000){
+   refresh(now);
+   if(Number.isFinite(cap)){
+    const score=l=>l===flashlight?-2:l.isDirectionalLight?-1:q.setFromMatrixPosition(l.matrixWorld).distanceToSquared(camera.position);
+    lights.sort((a,b)=>score(a)*(a.castShadow?.75:1)-score(b)*(b.castShadow?.75:1));
+   }
+  }
   if(mode==='off'){for(const l of lights)if(l.castShadow)l.castShadow=false;stats='0/'+lights.length+' luces | sombras desactivadas';return}
   scene.updateMatrixWorld(true);
   const moving=[];
@@ -28,14 +34,19 @@ export function shadowBudget(T,scene,camera,flashlight){
    if(changed){if(old){old.matrix.copy(matrix);old.visible=v;old.count=count}else previous.set(o,{visible:v,matrix:matrix.clone(),count})}
   }
   let active=0,updates=0,dynamicCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];
-   const s=state.get(l);if(!l.castShadow){l.castShadow=true;s.last=-Infinity}
+   const s=state.get(l);
+   if(i>=cap&&mode!=='full'){if(l.castShadow)l.castShadow=false;continue}
+   if(!l.castShadow){l.castShadow=true;s.last=-Infinity}
    if(!visible(l))continue;if(l===flashlight&&l.userData.lampActive===false){l.shadow.autoUpdate=false;continue}
    active++;q.setFromMatrixPosition(l.matrixWorld);if(l.target)l.target.getWorldPosition(target);else target.set(0,0,0);
    const changed=!s.poseReady||!s.pos.equals(q)||!s.target.equals(target)||s.angle!==l.angle||s.distance!==l.distance;
    if(changed){s.pos.copy(q);s.target.copy(target);s.angle=l.angle;s.distance=l.distance;s.poseReady=true}
    if(mode==='full'){l.shadow.autoUpdate=s.auto;l.shadow.needsUpdate=true;updates++;continue}
    l.shadow.autoUpdate=false;const dynamic=moving.some(a=>affects(l,a));if(dynamic||changed)dynamicCount++;
-   if(s.auditAt===null)s.auditAt=now+500+(i%8)*62.5;const auditDue=now>=s.auditAt;if(auditDue)s.auditAt=now+1000;if(dynamic||dirty||changed||auditDue&&now-s.last>=100||s.last===-Infinity){l.shadow.needsUpdate=true;s.last=now;updates++}
+   if(s.auditAt===null)s.auditAt=now+500+(i%8)*62.5;const auditDue=now>=s.auditAt;if(auditDue)s.auditAt=now+1000;if(dynamic||changed||auditDue)s.pending=true;
+   if(dirty||s.last===-Infinity||s.pending&&(l===flashlight||now-s.last>=pressure*40)){
+    s.pending=false;l.shadow.needsUpdate=true;s.last=now;updates++
+   }
   }
   dirty=false;stats=active+'/'+lights.length+' luces | '+updates+' solicitadas/frame | '+dynamicCount+' fluidas';
  }};

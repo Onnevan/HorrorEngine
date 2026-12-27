@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {governor,inspectModels} from '../performance-budget.js';
+import {scenery} from '../scenery-stream.js';
+let gov=governor(),t=0;
+function frames(n,ms,p){while(n--)gov.sample(t+=ms,'mobile',p)}
+frames(210,30,.4);assert.equal(gov.stage,3);
+frames(270,16,.4);assert.equal(gov.stage,3);
+frames(2500,16,.4);assert.equal(gov.stage,0);
+frames(100,16,1.3);assert.equal(gov.stage,1);
+gov.sample(t+=4000,'mobile',0);assert.equal(gov.stage,1);
+const geom={attributes:{position:{count:12,array:new Float32Array(36)}}};
+const material={map:{isTexture:true,image:{width:1024,height:1024}}};
+const a={geometry:geom,material,children:[]};a.children.push(a);
+assert.equal(inspectModels(new Map([[1,a],[2,{geometry:geom,material}]]),[]).mb,4);
+const d={type:'GLB',id:'a',outdoorKind:'tree',x:200,z:0,w:2,depth:2,src:'tree'};
+const all=[d,{...d,id:'b',src:'shared'},{...d,id:'c',src:'shared'},{...d,id:'d',src:'logic',logic:[{}]}];
+let release=0,active=0;
+const st=scenery(all,{x:0,z:0},o=>o.src,async()=>({userData:{}}),()=>{},()=>release++,()=>false);
+assert.deepEqual(all.map(st.has),[true,false,false,false]);
+st.bind(d,{userData:{},add(){active++},remove(){active--}},null);
+const tick=async(t,x)=>{st.tick(t,{x,z:0},100,()=>{});await new Promise(r=>setImmediate(r))};
+await tick(1,0);assert.equal(active,0);await tick(300,150);assert.equal(active,1);
+await tick(600,85);assert.equal(active,1);await tick(900,0);assert.equal(release,1);
+await tick(1300,150);assert.equal(active,1);
+console.log('OK: overload, slow recovery, pressure, pause, shared buffers, cycle, protected models, unloading and return');

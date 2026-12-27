@@ -9,17 +9,17 @@ export function outdoorPerformance(T){
   let changed=rootVisibility.get(root)!==root.visible;rootVisibility.set(root,root.visible);
   if(root.userData.importedTree&&!job.editor){const hide=distance>=(root.userData.heFar?job.limit*.9:job.limit);job.total++;if(hide)job.hidden++;if(root.userData.heFar!==hide)changed=true;root.userData.heFar=hide}
   if(lod){const far=distance>(lod.low.visible?32:38);lod.full.visible=!far;lod.low.visible=far;lod.full.castShadow=distance<30;lod.low.castShadow=false;lod.full.receiveShadow=distance<45;lod.low.receiveShadow=false}
-  else root.traverse(m=>{if(!m.isMesh)return;if(root.userData.importedTree&&!job.editor){if(m.userData.distanceOriginalVisible===undefined)m.userData.distanceOriginalVisible=m.visible;const next=m.userData.distanceOriginalVisible&&!root.userData.heFar;if(m.visible!==next){changed=true;m.visible=next}if(m.visible&&m.material?.visible&&!m.isSkinnedMesh&&!m.morphTargetInfluences?.length)updateLOD(T,m,distance)}if(m.userData.originalShadow===undefined)m.userData.originalShadow=m.castShadow;m.castShadow=m.userData.originalShadow&&distance<45});
+  else root.traverse(m=>{if(!m.isMesh)return;if(root.userData.importedTree&&!job.editor){if(m.userData.distanceOriginalVisible===undefined)m.userData.distanceOriginalVisible=m.visible;const next=m.userData.distanceOriginalVisible&&!root.userData.heFar;if(m.visible!==next){changed=true;m.visible=next}if(m.visible&&m.material?.visible&&!m.isSkinnedMesh&&!m.morphTargetInfluences?.length)updateLOD(T,m,distance*(1+job.pressure*.25))}if(m.userData.originalShadow===undefined)m.userData.originalShadow=m.castShadow;m.castShadow=m.userData.originalShadow&&distance<45/(1+job.pressure*.25)});
   if(changed)instances?.markDirty?.(id);
  }
- return {tick(camera,roots,now,enabled=true,editor=false,limit=100,instances=null){
+ return {tick(camera,roots,now,enabled=true,editor=false,limit=100,instances=null,pressure=0){
   if(!enabled){sweep=null;initial=true;return}
   camera.getWorldPosition(p);
   const changedRoots=lastRoots!==roots||lastSize!==roots.size;if(changedRoots){sweep=null;lastRoots=roots;lastSize=roots.size}
   if(sweep&&(sweep.limit!==limit||sweep.editor!==editor||Math.hypot(p.x-sweep.x,p.z-sweep.z)>8))sweep=null;
   const moved=Math.hypot(p.x-lastX,p.z-lastZ)>=.5,changedLimit=lastLimit!==limit;
   if(!sweep&&(initial||changedRoots||changedLimit||now-last>=180&&(moved||now-last>=1000))){
-   sweep={iterator:roots.entries(),x:p.x,z:p.z,limit,editor,hidden:0,total:0};last=now;lastX=p.x;lastZ=p.z;lastLimit=limit;
+   sweep={iterator:roots.entries(),x:p.x,z:p.z,limit,editor,pressure,hidden:0,total:0};last=now;lastX=p.x;lastZ=p.z;lastLimit=limit;
   }
   let stats;const end=initial?Infinity:performance.now()+1.25,maxRoots=initial?Infinity:96;
   if(sweep){let n=0;while(n<maxRoots&&performance.now()<end){const item=sweep.iterator.next();if(item.done){stats={hidden:sweep.hidden,total:sweep.total};sweep=null;break}const [id,root]=item.value;process(root,id,sweep,instances);n++}}
