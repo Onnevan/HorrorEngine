@@ -38,3 +38,20 @@ export function bindMovementButton(button,{press,release=()=>{}}){
  button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(event.detail===0&&!event.pointerType&&performance.now()-lastInput>700){if(start('accessibility',event))end('accessibility')}});
  return {reset(){for(const id of [...pressed])end(id)}};
 }
+
+// Support under the circular footprint of the player's capsule; boxes and radial
+// colliders use the same local axes, profile, offset and scale as the collision pass.
+export function footprintDistance(u,v,hx,hz){return Math.hypot(Math.max(0,Math.abs(u)-hx),Math.max(0,Math.abs(v)-hz))}
+export function colliderSupport(d,x,z,radius,min=-Infinity,max=Infinity){
+ if(d.colliderShape==='none')return null;
+ const cp=d.colliderProfile,mw=d.colliderModelW??d.w,md=d.colliderModelD??d.depth;
+ const valid=(n,f)=>Number.isFinite(n)?n:f;
+ const ch=cp?valid(cp.h,1)*d.h:d.colliderHeight>0?d.colliderHeight:d.h;
+ const cy=cp?d.y+valid(cp.y,0)*d.h:d.y-d.h/2+ch/2+(d.colliderOffsetY||0),top=cy+ch/2;
+ if(!Number.isFinite(top)||top<min||top>max)return null;
+ const a=(d.rot||0)*Math.PI/180,dx=x-d.x,dz=z-d.z,u=dx*Math.cos(a)-dz*Math.sin(a)-(cp?valid(cp.x,0)*mw:0),v=dx*Math.sin(a)+dz*Math.cos(a)-(cp?valid(cp.z,0)*md:0);
+ const hx=Math.max(.01,cp?valid(cp.w,1)*mw/2:d.w/2*(d.colliderScale??1)),hz=Math.max(.01,cp?valid(cp.d,1)*md/2:d.depth/2*(d.colliderScale??1));
+ const shape=d.colliderShape||'box';
+ const distance=['cylinder','sphere','cone'].includes(shape)?Math.max(0,Math.hypot(u,v)-(cp?valid(cp.r,Math.max(hx,hz)/Math.max(mw,md))*Math.max(mw,md):d.colliderRadius>0?d.colliderRadius:Math.max(hx,hz))):footprintDistance(u,v,hx,hz);
+ return distance<=radius+.001?top:null;
+}
