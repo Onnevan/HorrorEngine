@@ -1,3 +1,4 @@
+import {createShelf} from './asset-shelf.js?v=632';
 import {blockGeometry,blockEligible} from './blockout.js?v=1';
 import {healthInspector} from './combat.js?v=2';
 import {hierarchyInspector,moveChildren} from './hierarchy.js?v=2';
@@ -258,7 +259,7 @@ window.addEventListener('keydown',ev=>{if(ev.shiftKey&&ev.code==='KeyD'&&!editin
 $('blockApply').onclick=()=>{const ds=data.filter(d=>selectionIds().includes(d.id)&&blockEligible(d));if(!ds.length)return;checkpoint();for(const d of ds)d.blockShape=blockShape;finishModelChange('Primitivas actualizadas')};
 $('blockRestore').onclick=()=>{const ds=data.filter(d=>selectionIds().includes(d.id)&&blockEligible(d));if(!ds.length)return;checkpoint();for(const d of ds){d.blockShape??='box';resetVisual(d)}finishModelChange('Primitivas restauradas')};
 
-function assetCards(){const el=$('assetCards');el.replaceChildren();const q=$('assetSearch').value.toLowerCase();for(const m of libraryModels){if(!m.name.toLowerCase().includes(q))continue;const b=document.createElement('button');b.textContent=m.name+' · '+data.filter(d=>d.visual?.assetId===m.id||(!d.visual?.assetId&&visualSource(d)===m.path)).length+' usos';b.classList.toggle('active',chosenAsset===m);b.draggable=true;b.ondragstart=ev=>{ev.dataTransfer.setData('application/x-he-asset',m.id);ev.dataTransfer.effectAllowed='copy'};b.onclick=()=>{chosenAsset=m;assetCards();$('assetSelected').textContent=m.name;assetSockets(m.path).then(names=>{if(chosenAsset===m)$('assetSelected').textContent=m.name+' · '+(names.join(', ')||'Sin sockets')}).catch(console.warn)};el.append(b)}}
+function assetCards(){const el=$('assetCards');shelfUI.clear(el);const q=$('assetSearch').value.toLowerCase();for(const m of libraryModels){if(!m.name.toLowerCase().includes(q))continue;const b=document.createElement('button');b.textContent=m.name+' · '+data.filter(d=>d.visual?.assetId===m.id||(!d.visual?.assetId&&visualSource(d)===m.path)).length+' usos';b.classList.toggle('active',chosenAsset===m);b.draggable=true;b.ondragstart=ev=>{ev.dataTransfer.setData('application/x-he-asset',m.id);ev.dataTransfer.effectAllowed='copy'};b.onclick=()=>{chosenAsset=m;assetCards();$('assetSelected').textContent=m.name;assetSockets(m.path).then(names=>{if(chosenAsset===m)$('assetSelected').textContent=m.name+' · '+(names.join(', ')||'Sin sockets')}).catch(console.warn)};el.append(b);shelfUI.thumbnail(b,m)}}
 function nativeDimensions(size){return {w:Math.max(.001,size.x),h:Math.max(.001,size.y),depth:Math.max(.001,size.z),visualScale:1}}
 async function prepareAsset(m){const size=await assetSize(m.path);return {src:m.path,visual:{slot:'body',assetId:m.id,src:m.path,fit:'stretch'},name:m.name,...nativeDimensions(size)}}
 $('assetSearch').oninput=assetCards;$('assetPlace').onclick=async()=>{if(!chosenAsset)return;const request=++assetRequest;const model=chosenAsset;status('Cargando '+model.name+'…');recoveryText.textContent='Cargando '+model.name+'…';recovery.style.display='block';try{const prepared=await prepareAsset(model);if(request!==assetRequest)return;pending=prepared;recovery.style.display='none';choose('GLB');status('Toca la planta para colocar '+pending.name)}catch(e){if(request===assetRequest)assetError(e)}};
@@ -284,23 +285,28 @@ const customBody=$('customBody'), customTools=$('customTools');
 customBody.innerHTML=`<button id="customImport">+ Importar GLB</button><button id="customCapture">+ Guardar selección</button>
 <div id="customForm" hidden><label>Nombre<input id="customName" maxlength="80"></label><button id="customSave" class="primary">Guardar</button> <button id="customCancel">Cancelar</button></div>
 <div id="customList"></div>`;
-function customRefresh(){
- const list=$('customList');list.replaceChildren();
- const add=(name,kind,action)=>{
-  const button=document.createElement('button'),title=document.createElement('span'),tag=document.createElement('small');
-  title.textContent=name;tag.textContent=kind;button.append(title,tag);button.onclick=action;list.append(button);
- };
- for(const p of readModules()){
-  const count=p.entities?.length||1;
-  add(p.name,count>1?count+' piezas':'Prefab',()=>{
+function placeShelfModule(p){
    moduleRefresh();$('designModule').value=p.id;
    if(!$('designModule').value)return status('Este objeto ya no está disponible');
    if(mode!=='plan')view('plan');
    $('modulePlace').click();$('toolHint').textContent=p.name+' · Toca para colocar';
    if(innerWidth<=700)document.body.classList.add('hide-panel');
-  });
+}
+const shelfUI=createShelf({T,models:libraryModels,custom:customModels,modules:readModules,source:visualSource,fit:fittedAsset,geometry:blockGeometry,place:placeCustom,placeModule:placeShelfModule});
+function customRefresh(){
+ shelfUI.refresh();
+ const list=$('customList');shelfUI.clear(list);
+ const add=(name,kind,action,item)=>{
+  const button=document.createElement('button'),title=document.createElement('span'),tag=document.createElement('small');
+  title.textContent=name;tag.textContent=kind;button.append(title,tag);button.onclick=action;list.append(button);shelfUI.thumbnail(button,item);
+ };
+ for(const p of readModules()){
+  const count=p.entities?.length||1;
+  add(p.name,count>1?count+' piezas':'Prefab',()=>{
+   placeShelfModule(p);
+  },{...p,entities:p.entities?.length?p.entities:[p.entity]});
  }
- for(const m of customModels)add(m.name,'GLB',()=>placeCustom(m));
+ for(const m of customModels)add(m.name,'GLB',()=>placeCustom(m),m);
  if(!list.children.length)list.textContent='Importa un GLB o guarda uno o varios objetos de la escena.';
 }
 async function placeCustom(m){
