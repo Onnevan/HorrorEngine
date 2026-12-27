@@ -1,20 +1,42 @@
-// Conservative shadow cache: never change light visibility or distance-based castShadow.
+// Conservative shadow cache: moving casters invalidate only lights within reach.
+// Periodic full refresh catches external visibility, material and topology changes.
 export function shadowBudget(T,scene,camera,flashlight){
  const lights=[],casters=[],state=new WeakMap(),previous=new WeakMap();
- const p=new T.Vector3(),q=new T.Vector3(),target=new T.Vector3(),axis=new T.Vector3(),delta=new T.Vector3();
- let mode='balanced',scan=-Infinity,stats='',dirty=true;
+ const q=new T.Vector3(),target=new T.Vector3();let mode='balanced',scan=-Infinity,stats='',dirty=true;
  function visible(o){for(let a=o;a;a=a.parent){if(!a.visible)return false;if(a===scene)return true}return false}
- function refresh(now){lights.length=0;casters.length=0;scene.traverse(o=>{if(o.isMesh&&o.castShadow)casters.push(o);if(!o.isLight||!o.shadow)return;if(!state.has(o))state.set(o,{original:o.castShadow,auto:o.shadow.autoUpdate,last:-Infinity});if(state.get(o).original)lights.push(o)});scan=now;dirty=true}
- function affects(l,center,radius){if(l.isDirectionalLight||!l.distance||!Number.isFinite(radius))return true;delta.subVectors(center,q);const dist=delta.length();if(dist>l.distance+radius)return false;if(!l.isSpotLight||dist<=radius)return true;l.target.getWorldPosition(target);axis.subVectors(target,q).normalize();return delta.dot(axis)/dist>=Math.cos(Math.min(Math.PI,l.angle+Math.asin(Math.min(1,radius/dist))))}
+ function refresh(now){lights.length=0;casters.length=0;scene.traverse(o=>{if(o.isMesh&&o.castShadow)casters.push(o);if(!o.isLight||!o.shadow)return;if(!state.has(o))state.set(o,{original:o.castShadow,auto:o.shadow.autoUpdate,last:-Infinity,pos:new T.Vector3(),target:new T.Vector3(),poseReady:false});if(state.get(o).original)lights.push(o)});scan=now;dirty=true}
+ function bounds(o,matrix){
+  if(o.isInstancedMesh&&!o.boundingSphere)o.computeBoundingSphere();
+  if(!o.geometry?.boundingSphere)o.geometry?.computeBoundingSphere();
+  const sphere=o.isInstancedMesh?o.boundingSphere:o.geometry?.boundingSphere;
+  if(!sphere||!Number.isFinite(sphere.radius))return null;
+  const deform=o.isSkinnedMesh||o.morphTargetInfluences?.length;
+  return {center:sphere.center.clone().applyMatrix4(matrix),radius:sphere.radius*matrix.getMaxScaleOnAxis()*(deform?2:1)+(deform?2:0)};
+ }
+ // A spherical range is deliberately more conservative than a spotlight cone.
+ function affects(l,a){return l.isDirectionalLight||!l.distance||!Number.isFinite(a.radius)||a.center.distanceToSquared(q)<=(l.distance+a.radius)**2}
  return {invalidate(){dirty=true},setMode(v){mode=v;dirty=true;for(const l of lights)state.get(l).last=-Infinity},get stats(){return stats},tick(now){
- if(now-scan>1000)refresh(now);scene.updateMatrixWorld(true);camera.getWorldPosition(p);
- const moving=[];for(const o of casters){const v=visible(o),old=previous.get(o),matrix=o.matrixWorld;const changed=!old||old.visible!==v||!old.matrix.equals(matrix);if(changed){dirty=true;previous.set(o,{visible:v,matrix:matrix.clone()})}if(!v)continue;
- // Skinned bounds may change with pose; use a deliberately conservative sphere.
- if(o.isSkinnedMesh||o.morphTargetInfluences?.length){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();const sphere=o.geometry.boundingSphere;if(!sphere){dirty=true;continue}const center=sphere.center.clone().applyMatrix4(matrix);const radius=sphere.radius*matrix.getMaxScaleOnAxis()*2+2;moving.push({center,radius})}}
- let active=0,updates=0,dynamicCount=0;for(const l of lights){const s=state.get(l),enabled=mode!=='off';if(l.castShadow!==enabled){l.castShadow=enabled;s.last=-Infinity}if(!enabled||!visible(l))continue;if(l===flashlight&&l.userData.lampActive===false){l.shadow.autoUpdate=false;continue;}active++;l.getWorldPosition(q);l.target?.getWorldPosition(target);const signature=[q.x,q.y,q.z,target.x,target.y,target.z,l.angle,l.distance].join('|');const changed=s.signature!==signature;s.signature=signature;
- if(mode==='full'){l.shadow.autoUpdate=s.auto;l.shadow.needsUpdate=true;updates++;continue}
- l.shadow.autoUpdate=false;const dynamic=l===flashlight||moving.some(a=>affects(l,a.center,a.radius));if(dynamic)dynamicCount++;
- if(dynamic||dirty||changed||now-s.last>=1000){l.shadow.needsUpdate=true;s.last=now;updates++}}
- dirty=false;stats=active+'/'+lights.length+' luces | '+updates+' solicitadas/frame | '+dynamicCount+' fluidas'
- }}
+  if(now-scan>1000)refresh(now);
+  if(mode==='off'){for(const l of lights)if(l.castShadow)l.castShadow=false;stats='0/'+lights.length+' luces | sombras desactivadas';return}
+  scene.updateMatrixWorld(true);
+  const moving=[];
+  if(mode!=='full')for(const o of casters){
+   const v=o.castShadow&&visible(o),old=previous.get(o),matrix=o.matrixWorld,count=o.isInstancedMesh?o.count:0;
+   const changed=!old||old.visible!==v||old.count!==count||!old.matrix.equals(matrix),deform=o.isSkinnedMesh||o.morphTargetInfluences?.length;
+   if(!dirty&&changed&&old?.visible){const a=bounds(o,old.matrix);if(a)moving.push(a);else dirty=true}
+   if(!dirty&&v&&(changed||deform)){const a=bounds(o,matrix);if(a)moving.push(a);else dirty=true}
+   if(changed){if(old){old.matrix.copy(matrix);old.visible=v;old.count=count}else previous.set(o,{visible:v,matrix:matrix.clone(),count})}
+  }
+  let active=0,updates=0,dynamicCount=0;for(const l of lights){
+   const s=state.get(l);if(!l.castShadow){l.castShadow=true;s.last=-Infinity}
+   if(!visible(l))continue;if(l===flashlight&&l.userData.lampActive===false){l.shadow.autoUpdate=false;continue}
+   active++;q.setFromMatrixPosition(l.matrixWorld);if(l.target)l.target.getWorldPosition(target);else target.set(0,0,0);
+   const changed=!s.poseReady||!s.pos.equals(q)||!s.target.equals(target)||s.angle!==l.angle||s.distance!==l.distance;
+   if(changed){s.pos.copy(q);s.target.copy(target);s.angle=l.angle;s.distance=l.distance;s.poseReady=true}
+   if(mode==='full'){l.shadow.autoUpdate=s.auto;l.shadow.needsUpdate=true;updates++;continue}
+   l.shadow.autoUpdate=false;const dynamic=moving.some(a=>affects(l,a));if(dynamic||changed)dynamicCount++;
+   if(dynamic||dirty||changed||now-s.last>=1000){l.shadow.needsUpdate=true;s.last=now;updates++}
+  }
+  dirty=false;stats=active+'/'+lights.length+' luces | '+updates+' solicitadas/frame | '+dynamicCount+' fluidas';
+ }};
 }
