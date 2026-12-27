@@ -3,12 +3,13 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');
  const cache=new Map(),jobs=new Map();
- let renderer,busy=false,disposeTimer;const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const readyAt=performance.now()+(appleTouch?2500:0);
+ let renderer,busy=false,disposeTimer,suspended=false;const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const readyAt=performance.now()+(appleTouch?2500:0);
  async function render(item){
+  if(suspended)throw Error('Miniaturas suspendidas');
   if(!renderer){
    const r=new T.WebGPURenderer({forceWebGL:true,alpha:true,antialias:true});
    r.setSize(256,176,false);
-   await r.init();renderer=r;
+   await r.init();if(suspended){r.dispose();throw Error('Miniaturas suspendidas')}renderer=r;
   }
   const scene=new T.Scene(),group=new T.Group(),owned=[];
   scene.add(group,new T.HemisphereLight(0xfff8ec,0x939fae,1.8));
@@ -42,14 +43,14 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
    bounds.translate(center.negate()).applyMatrix4(cam.matrixWorldInverse);
    const size=bounds.getSize(new T.Vector3()),aspect=256/176,h=Math.max(size.y,size.x/aspect)*.56;
    Object.assign(cam,{left:-h*aspect,right:h*aspect,top:h,bottom:-h});cam.updateProjectionMatrix();
-   renderer.render(scene,cam);
+   if(suspended||!renderer)throw Error('Miniaturas suspendidas');renderer.render(scene,cam);
    return renderer.domElement.toDataURL('image/webp',.84);
   }finally{for(const r of owned)r.dispose();group.traverse(o=>o.userData.animationController?.stop?.())}
  }
  async function drain(){
-  if(busy||!previewsEnabled())return;busy=true;clearTimeout(disposeTimer);if(performance.now()<readyAt)await new Promise(r=>setTimeout(r,readyAt-performance.now()));
+  if(busy||suspended||!previewsEnabled())return;busy=true;clearTimeout(disposeTimer);if(performance.now()<readyAt)await new Promise(r=>setTimeout(r,readyAt-performance.now()));
   try{
-   while(jobs.size&&previewsEnabled()){
+   while(jobs.size&&!suspended&&previewsEnabled()){
     const [image,item]=jobs.entries().next().value;jobs.delete(image);
     if(!image.isConnected||!image.getClientRects().length)continue;
     const key=item.path||JSON.stringify([item.id,item.entities.map(d=>[source(d),d.color,d.blockShape,d.w,d.h,d.depth,d.rot,d.x,d.y,d.z,d.visualScale])]);
@@ -108,5 +109,5 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
  by('shelfToggle').onclick=()=>{fold(!grid.hidden);try{localStorage.setItem('studio-shelf-folded',String(grid.hidden))}catch{}};
  let closed=innerHeight<600;try{const saved=localStorage.getItem('studio-shelf-folded');if(saved!==null)closed=saved==='true'}catch{}
  fold(closed);
- return {refresh,thumbnail,clear};
+ return {refresh,thumbnail,clear,suspend(){suspended=true;observer.disconnect();jobs.clear();clearTimeout(disposeTimer);if(renderer){try{renderer.dispose()}catch(e){console.warn('Miniaturas',e)}renderer=null}}};
 }

@@ -1,13 +1,13 @@
-import {isGPUFault,disposeGPUResources} from './gpu-recovery.js?v=649';
+import {isGPUFault,disposeGPUResources,releaseRenderer} from './gpu-recovery.js?v=651';
 import {createVolume} from './volumetric.js?v=594';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import * as T from 'three';
 import {renderOutput,screenCoordinate,mix,pass,mrt,output,normalView,diffuseColor,roughness,metalness,vec2,vec3,vec4,float,uv,texture,uniform,directionToColor,colorToDirection,sample,Fn,If,abs,perspectiveDepthToViewZ} from 'three/tsl';
 import {ssgi} from './ssgi-hdr.js?v=11';
 import {ssr} from 'three/addons/tsl/display/SSRNode.js';
-export async function createRenderer(pixelRatio=.75,{safe=false,onRetry=()=>{}}={}){
- async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();renderer.heStartupReduced=reduced;return renderer}catch(e){disposeGPUResources([renderer]);throw e}}
- try{return await attempt(safe?Math.min(.5,pixelRatio):pixelRatio,safe)}catch(e){if(safe||!isGPUFault(e))throw e;onRetry(e);await new Promise(resolve=>setTimeout(resolve,250));return await attempt(Math.min(.5,pixelRatio),true)}
+export async function createRenderer(pixelRatio=.75,{safe=false,retry=true,onRetry=()=>{}}={}){
+ async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();renderer.heStartupReduced=reduced;return renderer}catch(e){releaseRenderer(renderer);throw e}}
+ try{return await attempt(safe?Math.min(.5,pixelRatio):pixelRatio,safe)}catch(e){if(safe||!retry||!isGPUFault(e))throw e;onRetry(e);await new Promise(resolve=>setTimeout(resolve,250));return await attempt(Math.min(.5,pixelRatio),true)}
 }
 export function createGI(renderer,scene,camera){const pipeline=new T.RenderPipeline(renderer),p=pass(scene,camera);p.setMRT(mrt({output,diffuseColor,normal:directionToColor(normalView),metalrough:vec2(metalness,roughness)}));p.getTexture('output').type=T.HalfFloatType;const color=p.getTextureNode('output'),diffuse=p.getTextureNode('diffuseColor'),depth=p.getTextureNode('depth'),normal=p.getTextureNode('normal');p.getTexture('diffuseColor').type=T.UnsignedByteType;p.getTexture('normal').type=T.UnsignedByteType;p.getTexture('metalrough').type=T.UnsignedByteType;const mr=p.getTextureNode('metalrough'),volume=createVolume(scene,camera,depth);const gi=ssgi(color,depth,sample(uv=>colorToDirection(normal.sample(uv))),camera);gi.sliceCount.value=3;gi.stepCount.value=12;gi.useScreenSpaceSampling.value=false;gi.radius.value=4;gi.giIntensity.value=20;gi.useTemporalFiltering=false;const giMultiplier=uniform(1);const giSize=uniform(new T.Vector2(1,1)),giNear=uniform(camera.near),giFar=uniform(camera.far);let reducedGI=false;
 const giTexture=gi.getTextureNode();
