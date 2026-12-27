@@ -19,7 +19,7 @@ import {generateOutdoor,outdoorLighting as buildSky,outdoorPlaceholder,terrainHe
 import {themeRole,builtinThemes,applyTheme,captureThemeSlot,readThemes,saveThemes} from './themes.js?v=3';
 import {readPrefabs,savePrefabs,capturePrefab,applyPrefab,detachPrefab} from './prefabs.js?v=1';
 import {registerAsset,registerAssets} from './asset-registry.js?v=1';
-import {visualSlot,visualSource,setVisual,resetVisual,sameVisual} from './entities.js?v=612';
+import {visualSlot,visualSource,setVisual,resetVisual,sameVisual} from './entities.js?v=613';
 import {atmosphere} from './atmosphere.js?v=57';
 import {effects,animateLight} from './light-effects.js?v=431';
 import {filterLight,filterSky,setSoftness} from './soft-shadows.js?v=597';
@@ -384,4 +384,4 @@ function audioInspector(el,d){
  }render();
 }
 
-function replaceSummary(d,matches,next){const names=new Map();for(const v of matches){const name=v.name||v.type;names.set(name,(names.get(name)||0)+1)}return 'Sustituir '+matches.length+' objeto(s) por '+next+'?\nOrigen: '+(d.name||d.type)+'\nObjetos afectados:\n'+[...names].map(([n,c])=>n+' × '+c).join('\n')+'\nSolo se incluyen recursos GLB con origen idéntico.'}
+function replaceSummary(d,matches,next){const names=new Map();for(const v of matches){const name=v.name||v.type;names.set(name,(names.get(name)||0)+1)}return 'Sustituir '+matches.length+' objeto(s) por '+next+'?\nOrigen: '+(d.name||d.type)+'\nObjetos afectados:\n'+[...names].map(([n,c])=>n+' × '+c).join('\n')+'\nSe incluyen recursos idénticos y árboles procedurales de la misma variante (pino o frondoso).'}

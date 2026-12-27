@@ -4,4 +4,4 @@ export function visualSlot(d){return slots[d.type]||null}
 export function visualSource(d){return d.visual?.src||resolveAsset(d.visual?.assetId,d.src??'')}
 export function setVisual(d,src,assetId){if(!visualSlot(d))return false;d.visual={...d.visual,slot:visualSlot(d),src,assetId};if(d.type==='GLB'||d.src!==undefined)d.src=src;return true}
 export function resetVisual(d){delete d.visual;delete d.src}
-export function sameVisual(a,b){if(a.id===b.id&&a.id!=null)return true;if(a.type!==b.type)return false;const x=visualSource(a),y=visualSource(b);return typeof x==='string'&&x.trim().length>0&&typeof y==='string'&&x===y}
+export function sameVisual(a,b){if(a.id===b.id&&a.id!=null)return true;if(a.type!==b.type)return false;const x=visualSource(a),y=visualSource(b);if(a.outdoorKind!==b.outdoorKind)return false;if(a.outdoorKind==='tree'){if(!a.treeType||a.treeType!==b.treeType)return false;if(!x||!y)return true}return typeof x==='string'&&x.trim().length>0&&typeof y==='string'&&x===y}
