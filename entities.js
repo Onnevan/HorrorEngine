@@ -9,3 +9,6 @@ export function sameVisual(a,b){if(a.id===b.id&&a.id!=null)return true;if(a.type
 // A GLB may be a pickup without replacing its mesh or entity ID. Old pickup rules opt it in.
 export function isPickup(d){return !!d&&(d.type==='Objeto'||d.type==='GLB'&&!d.terrain&&!d.wallId&&(!d.navMode||d.navMode==='off')&&(d.pickupEnabled??(d.logic||[]).some(r=>r.event==='pickup'))===true)}
 export function inventoryName(d){return String(d?.item||d?.name||'Objeto').trim()||'Objeto'}
+
+// Match aliases only within a pickup's own give action, not across unrelated inventory items.
+export function samePickupName(a,b){const key=v=>String(v??'').trim().toLocaleLowerCase('es').replace(/\s+/g,' ').replace(/^(?:un|una|el|la)\s+/,'');const x=key(a);return !!x&&x===key(b)}

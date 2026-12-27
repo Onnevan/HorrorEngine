@@ -1,9 +1,9 @@
 // HorrorEngine Studio — on-demand previews and project shelf
-export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule}){
+export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,previewsEnabled=()=>true}){
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');
  const cache=new Map(),jobs=new Map();
- let renderer,busy=false;
+ let renderer,busy=false,disposeTimer;const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const readyAt=performance.now()+(appleTouch?2500:0);
  async function render(item){
   if(!renderer){
    const r=new T.WebGPURenderer({forceWebGL:true,alpha:true,antialias:true});
@@ -47,9 +47,9 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
   }finally{for(const r of owned)r.dispose();group.traverse(o=>o.userData.animationController?.stop?.())}
  }
  async function drain(){
-  if(busy)return;busy=true;
+  if(busy||!previewsEnabled())return;busy=true;clearTimeout(disposeTimer);if(performance.now()<readyAt)await new Promise(r=>setTimeout(r,readyAt-performance.now()));
   try{
-   while(jobs.size){
+   while(jobs.size&&previewsEnabled()){
     const [image,item]=jobs.entries().next().value;jobs.delete(image);
     if(!image.isConnected||!image.getClientRects().length)continue;
     const key=item.path||JSON.stringify([item.id,item.entities.map(d=>[source(d),d.color,d.blockShape,d.w,d.h,d.depth,d.rot,d.x,d.y,d.z,d.visualScale])]);
@@ -63,11 +63,11 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
     }catch{image.alt='Sin vista previa';image.classList.add('unavailable')}
     await new Promise(resolve=>requestAnimationFrame(resolve));
    }
-  }finally{busy=false}
+  }finally{busy=false;if(appleTouch&&renderer)disposeTimer=setTimeout(()=>{if(!busy&&renderer){renderer.dispose();renderer=null}},1000);if(!previewsEnabled())jobs.clear()}
  }
  const observer=new IntersectionObserver(entries=>{
   for(const e of entries){
-   if(e.isIntersecting&&!e.target.hasAttribute('src'))jobs.set(e.target,e.target.previewItem);
+   if(previewsEnabled()&&e.isIntersecting&&!e.target.hasAttribute('src'))jobs.set(e.target,e.target.previewItem);
    else jobs.delete(e.target);
   }
   drain();
