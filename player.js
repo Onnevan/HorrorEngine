@@ -1,6 +1,6 @@
 import {weaponList,weaponsInspector} from './weapons.js?v=5';
 import {stepEditor} from './footsteps.js?v=601';
-// The player belongs to the scene. Inicio objects supply its possible spawn transforms.
+// Scene settings initialize a run. Subsequent maps only supply the spawn transform.
 export const playerRow={id:'__player__',type:'Player',name:'Player · Jugador'};
 const sections=[
  ['Cámara',[
@@ -82,7 +82,7 @@ export function playerStart(objects,settings,arrival){
  return (arrival&&starts.find(d=>d.arrival===arrival))||starts.find(d=>d.id===settings?.start)||starts[0];
 }
 export function inspectPlayer(el,data,raw,save,locate,chooseClip,sound,status,models=[]){
- const values=playerSettings(raw),starts=data.filter(d=>d.type==='Inicio');
+ const values=playerSettings(raw),starts=data.filter(d=>d.type==='Inicio');const note=document.createElement('small');note.textContent='Las propiedades del jugador se toman de la escena donde comienza la partida y se mantienen al atravesar portales. Cada escena conserva su punto de inicio.';el.append(note);
  function card(title){
   const group=document.createElement('section'),heading=document.createElement('b');
   group.className='matCard';heading.textContent=title;group.append(heading);el.append(group);return group;
