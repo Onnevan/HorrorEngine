@@ -64,3 +64,10 @@ header{padding:4px;gap:2px}header button{padding:4px 6px}.brand small{display:bl
 nav[role] .studioMenu>div{width:min(252px,calc(87vw - 16px))}
 .studioTools .studioMenu>div{right:0}
 @media(max-width:570px){.studioTools .studioMenu>div{position:fixed;right:8px;top:104px}}
+
+#customTools summary{color:var(--accent)}
+#customBody :is(#customForm,#customList){grid-column:1/-1;min-width:0}
+#customBody #customList{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;color:var(--muted);font-size:12px}
+#customBody #customList button{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:6px;color:var(--text);width:100%;padding:8px;overflow-wrap:anywhere}
+#customList small{color:var(--accent);flex:none}
+#customName{flex:1}
