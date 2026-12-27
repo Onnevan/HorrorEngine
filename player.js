@@ -11,6 +11,7 @@ const sections=[
  ['Movimiento e interacción',[
   ['speed','Velocidad al caminar (m/s)',2,.1,12,.1],
   ['runEnabled','Permitir correr',true],
+  ['runHold','Correr solo mientras mantienes pulsado el botón táctil',false],
   ['runSpeed','Velocidad al correr (m/s)',4,.1,20,.1],
   ['crouchEnabled','Permitir agacharse',true],
   ['crouchEye','Altura agachado (m)',.95,.3,2.8,.05],
