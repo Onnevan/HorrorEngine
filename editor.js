@@ -1,3 +1,4 @@
+import {versionOf,updateGroup} from './asset-review.js?v=633';
 import {createShelf} from './asset-shelf.js?v=632';
 import {blockGeometry,blockEligible} from './blockout.js?v=1';
 import {healthInspector} from './combat.js?v=2';
@@ -259,12 +260,63 @@ window.addEventListener('keydown',ev=>{if(ev.shiftKey&&ev.code==='KeyD'&&!editin
 $('blockApply').onclick=()=>{const ds=data.filter(d=>selectionIds().includes(d.id)&&blockEligible(d));if(!ds.length)return;checkpoint();for(const d of ds)d.blockShape=blockShape;finishModelChange('Primitivas actualizadas')};
 $('blockRestore').onclick=()=>{const ds=data.filter(d=>selectionIds().includes(d.id)&&blockEligible(d));if(!ds.length)return;checkpoint();for(const d of ds){d.blockShape??='box';resetVisual(d)}finishModelChange('Primitivas restauradas')};
 
-function assetCards(){const el=$('assetCards');shelfUI.clear(el);const q=$('assetSearch').value.toLowerCase();for(const m of libraryModels){if(!m.name.toLowerCase().includes(q))continue;const b=document.createElement('button');b.textContent=m.name+' · '+data.filter(d=>d.visual?.assetId===m.id||(!d.visual?.assetId&&visualSource(d)===m.path)).length+' usos';b.classList.toggle('active',chosenAsset===m);b.draggable=true;b.ondragstart=ev=>{ev.dataTransfer.setData('application/x-he-asset',m.id);ev.dataTransfer.effectAllowed='copy'};b.onclick=()=>{chosenAsset=m;assetCards();$('assetSelected').textContent=m.name;assetSockets(m.path).then(names=>{if(chosenAsset===m)$('assetSelected').textContent=m.name+' · '+(names.join(', ')||'Sin sockets')}).catch(console.warn)};el.append(b);shelfUI.thumbnail(b,m)}}
+function assetCards(){const el=$('assetCards');shelfUI.clear(el);const q=$('assetSearch').value.toLowerCase();for(const m of libraryModels){if(!m.name.toLowerCase().includes(q))continue;const b=document.createElement('button');b.textContent=m.name+(/^[a-f0-9]{64}$/.test(versionOf(m.path))?' · '+versionOf(m.path).slice(0,8):'')+' · '+data.filter(d=>d.visual?.assetId===m.id||(!d.visual?.assetId&&visualSource(d)===m.path)).length+' usos';b.classList.toggle('active',chosenAsset===m);b.draggable=true;b.ondragstart=ev=>{ev.dataTransfer.setData('application/x-he-asset',m.id);ev.dataTransfer.effectAllowed='copy'};b.onclick=()=>{chosenAsset=m;assetCards();$('assetSelected').textContent=m.name;assetSockets(m.path).then(names=>{if(chosenAsset===m)$('assetSelected').textContent=m.name+' · '+(names.join(', ')||'Sin sockets')}).catch(console.warn)};el.append(b);shelfUI.thumbnail(b,m)}}
 function nativeDimensions(size){return {w:Math.max(.001,size.x),h:Math.max(.001,size.y),depth:Math.max(.001,size.z),visualScale:1}}
 async function prepareAsset(m){const size=await assetSize(m.path);return {src:m.path,visual:{slot:'body',assetId:m.id,src:m.path,fit:'stretch'},name:m.name,...nativeDimensions(size)}}
 $('assetSearch').oninput=assetCards;$('assetPlace').onclick=async()=>{if(!chosenAsset)return;const request=++assetRequest;const model=chosenAsset;status('Cargando '+model.name+'…');recoveryText.textContent='Cargando '+model.name+'…';recovery.style.display='block';try{const prepared=await prepareAsset(model);if(request!==assetRequest)return;pending=prepared;recovery.style.display='none';choose('GLB');status('Toca la planta para colocar '+pending.name)}catch(e){if(request===assetRequest)assetError(e)}};
 $('assetReplace').onclick=()=>{const ds=data.filter(d=>selectionIds().includes(d.id)&&(visualSlot(d)||d.terrain));if(!ds.length||!chosenAsset){status('Selecciona objetos compatibles y un modelo');return}applyReplacement(ds,chosenAsset,replacementFit())};
-$('assetReplaceAll').onclick=()=>{const d=data.find(v=>v.id===selected);if(!d||!visualSlot(d)||!chosenAsset)return;const matches=data.filter(v=>visualSlot(v)&&sameVisual(v,d));if(!confirm(replaceSummary(d,matches,chosenAsset.name)))return;applyReplacement(matches,chosenAsset,replacementFit())};
+async function replaceAcrossProject(d,model,stats,fit){
+ const old=visualSource(d),oldId=d.visual?.assetId;
+ const match=v=>!!(visualSlot(v)||v.terrain)&&((oldId&&v.visual?.assetId===oldId)||(old&&versionOf(visualSource(v))===versionOf(old))||(!old&&sameVisual(v,d)));
+ const world=localWorld(),next=structuredClone(data),notes=[],missing=new Set();
+ let total=0,repaired=0;
+ function patch(list,name){
+  if(!Array.isArray(list))return;
+  if(fit)for(const v of list)if(match(v)&&!v.terrain){v.visual={...v.visual,fit:blockEligible(v)?fit:'stretch'};v.visualScale=1}
+  const result=updateGroup(list,match,model,stats.clips);
+  if(result.count)notes.push(name+' × '+result.count);
+  total+=result.count;repaired+=result.repaired;
+  result.missing.forEach(v=>missing.add(v));
+ }
+ patch(next,world.scenes[activeSceneId]?.name||'Escena actual');
+ for(const [id,m] of Object.entries(world.scenes))if(id!==activeSceneId)patch(m.objects,m.name);
+ const modules=readModules();
+ for(const p of modules){
+  const list=p.entities?.length?p.entities:[p.entity];patch(list,'Prefab '+p.name);p.entity=list[0];
+ }
+ const presets=readPrefabs();
+ for(const p of presets)if(p.values&&match({...p.values,type:p.type})){
+  p.values.visual={...p.values.visual,src:model.path,assetId:model.id};
+  if(p.values.src!==undefined)p.values.src=model.path;
+  notes.push('Plantilla '+p.name);total++;
+ }
+ if(!total)return status('No se encontraron instancias');
+ const warning=missing.size?'\nClips ausentes que debes reasignar: '+[...missing].slice(0,8).join(', '):'';
+ if(!confirm('Actualizar todo el proyecto con '+model.name+' · '+versionOf(model.path).slice(0,8)+'?\n'+notes.join('\n')+'\nAnimaciones: '+stats.clips.length+' · Referencias reasignadas: '+repaired+warning+'\nDeshacer solo afecta a la escena activa.'))return;
+ const keys=['horror-world','horror-custom-models','he-prefabs-v1','horror-prefabs-v1','horror-level','horror-levels','horror-draft-post','horror-active-scene'];
+ const before=keys.map(k=>localStorage.getItem(k)),prev=data;
+ const fresh=!libraryModels.some(m=>m.id===model.id);
+ try{
+  if(fresh)localStorage.setItem('horror-custom-models',JSON.stringify([...customModels,model]));
+  localStorage.setItem('he-prefabs-v1',JSON.stringify(modules));savePrefabs(presets);
+  saveWorld(world);data=next;
+  if(!save())throw Error('No se pudo guardar la sustitución local');
+ }catch(e){
+  data=prev;
+  keys.forEach((k,i)=>{if(localStorage.getItem(k)!==before[i])localStorage.removeItem(k)});
+  keys.forEach((k,i)=>{if(before[i]!==null&&localStorage.getItem(k)!==before[i])localStorage.setItem(k,before[i])});
+  throw e;
+ }
+ data=prev;checkpoint();data=next;
+ if(fresh){registerAsset(model);customModels.push(model);libraryModels.push(model)}
+ prefabList=presets;chosenAsset=model;clearReplacementPreview();moduleRefresh();customRefresh();assetCards();build();
+ status('Actualizado localmente · '+total+' referencias · Guarda el proyecto en la nube'+warning);
+}
+$('assetReplaceAll').onclick=async()=>{
+ const d=data.find(v=>v.id===selected),model=chosenAsset;if(!d||!visualSlot(d)||!model)return;
+ const old=visualSource(d);
+ try{const stats=await assetStats(model.path);if(!data.includes(d)||visualSource(d)!==old)throw Error('La selección cambió');await replaceAcrossProject(d,model,stats,replacementFit())}catch(e){status(e.message)}
+};
 // The binary has already committed to IndexedDB before the library metadata is written.
 function addLocalModel(path,name){
  const existing=libraryModels.find(m=>m.path===path);if(existing)return existing;
@@ -347,7 +399,16 @@ $('assetSend').onclick=async()=>{const d=data.find(v=>v.id===selected),src=d&&vi
 const bridgeInput=document.createElement('input');bridgeInput.type='file';bridgeInput.accept='.glb';bridgeInput.hidden=true;document.body.append(bridgeInput);
 let bridgeTarget=null;
 $('assetUpdate').onclick=()=>{const d=data.find(v=>v.id===selected);if(!d||!visualSource(d)||!visualSlot(d)){status('Selecciona el objeto que quieres actualizar');return}bridgeTarget=d.id;bridgeInput.value='';bridgeInput.click()};
-bridgeInput.onchange=async()=>{const f=bridgeInput.files[0],d=data.find(v=>v.id===bridgeTarget);bridgeInput.value='';if(!f||!d)return;try{status('Guardando actualización GLB en IndexedDB…');const old=visualSource(d),oldId=d.visual?.assetId;const path=await storeModel(f),nextStats=await assetStats(path);if(!data.includes(d)||visualSource(d)!==old)throw Error('La escena o el modelo han cambiado');const oldStats=await assetStats(old).catch(()=>null);if(!data.includes(d)||visualSource(d)!==old)throw Error('La escena o el modelo han cambiado');const matches=data.filter(v=>visualSlot(v)&&sameVisual(v,d));if(!confirm(replaceSummary(d,matches,f.name)+'\nTriángulos: '+(oldStats?.triangles??'?')+' → '+nextStats.triangles+'\nMallas: '+(oldStats?.meshes??'?')+' → '+nextStats.meshes+'\nAnimaciones: '+nextStats.clips.join(', '))){status('Actualización cancelada');return}const m=addLocalModel(path,f.name.replace(/\.glb$/i,''));checkpoint();for(const v of matches)setVisual(v,path,m.id);chosenAsset=m;assetCards();finishModelChange('Modelo actualizado: '+nextStats.triangles.toLocaleString('es-ES')+' triángulos, '+matches.length+' instancia(s)')}catch(e){status('Error al actualizar: '+e.message)}};
+bridgeInput.onchange=async()=>{
+ const f=bridgeInput.files[0],d=data.find(v=>v.id===bridgeTarget);bridgeInput.value='';if(!f||!d)return;
+ try{
+  const old=visualSource(d);status('Analizando GLB…');
+  const path=await storeModel(f),stats=await assetStats(path);
+  if(!data.includes(d)||visualSource(d)!==old)throw Error('La escena o el modelo han cambiado');
+  const model=libraryModels.find(m=>versionOf(m.path)===versionOf(path))||{id:'local:'+versionOf(path),name:f.name.replace(/\.glb$/i,''),path};
+  await replaceAcrossProject(d,model,stats);
+ }catch(e){status('Error al actualizar: '+e.message)}
+};
 assetCards();
 const structuralGhost=new T.Group();scene.add(structuralGhost);
 function clearStructuralGhost(){for(const o of [...structuralGhost.children]){o.geometry.dispose();o.material.dispose();structuralGhost.remove(o)}}

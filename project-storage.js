@@ -134,6 +134,8 @@ export async function upload(project,token,progress,expected){
  for(const [path,bytes] of pending){
   progress('Recursos pendientes '+pending.size+' de '+total);
   const {sha}=await req('/git/blobs',{content:b64(bytes),encoding:'base64'});
+  const check=await req('/git/blobs/'+sha);
+  if(check.encoding!=='base64'||check.content.replace(/\s/g,'')!==b64(bytes))throw Error('Recurso subido incorrectamente: '+path);
   tree.push({path,mode:'100644',type:'blob',sha});
   pending.delete(path);
   if(pending.size)await new Promise(resolve=>setTimeout(resolve,1000));
@@ -148,6 +150,7 @@ export async function upload(project,token,progress,expected){
  progress('Actualizando main sin forzar');
  await req('/git/refs/heads/main',{sha:c.sha,force:false},'PATCH');
  const saved=await inspect(token);
+ for(const item of tree)if(item.sha&&saved.files.get(item.path)!==item.sha)throw Error('No se confirmó el recurso '+item.path);
  if(saved.head!==c.sha){const committed=await req('/git/trees/'+t.sha+'?recursive=1');const expectedFiles=new Map(committed.tree.map(x=>[x.path,x.sha]));if([manifest,'levels/library.json'].some(k=>saved.files.get(k)!==expectedFiles.get(k)))throw Error('El proyecto remoto cambió tras publicar. Verifica la nube.');}
  return saved;
 }
