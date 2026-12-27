@@ -1,3 +1,4 @@
+import {updateLOD} from './auto-lod.js?v=1';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 // Original roots remain available for collision, raycasts and logic.
 export function staticBatch(T,scene,objects,roots){
@@ -87,7 +88,7 @@ export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualS
   batch.mesh.dispose();batch.hidden.dispose();
  }
  return {
-  tick(camera){if(!outdoor)return;for(const b of batches){if(!b.active)continue;const center=b.mesh.boundingSphere.center,r=b.mesh.boundingSphere.radius,dist=Math.hypot(camera.position.x-center.x,camera.position.z-center.z)-r;b.mesh.visible=dist<(b.mesh.visible?100:90);b.mesh.castShadow=b.entries[0].cast&&dist<45}},
+  tick(camera){if(!outdoor)return;for(const b of batches){if(!b.active)continue;const center=b.mesh.boundingSphere.center,r=b.mesh.boundingSphere.radius,dist=Math.hypot(camera.position.x-center.x,camera.position.z-center.z)-r;b.mesh.visible=dist<(b.mesh.visible?100:90);b.mesh.castShadow=b.entries[0].cast&&dist<45;if(b.mesh.visible)updateLOD(T,b.mesh,dist)}},
   release(id){for(const b of byId.get(id)||[])release(b)},
   disable(){for(const b of batches)release(b)},
   get stats(){const active=batches.filter(b=>b.active);return active.reduce((n,b)=>n+b.entries.length,0)+' mallas → '+active.length+' instancias agrupadas'},
