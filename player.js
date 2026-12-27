@@ -56,7 +56,6 @@ const sections=[
   ['stepVolume','Volumen (0–1)',.7,0,1,.05]
  ]],
  ['Linterna',[
-  ['lampRequiresItem','Requiere linterna en inventario',false],
   ['lampStartOwned','Empezar con linterna (equipada)',false],
   ['on','Encendida al equiparla por primera vez',true],
   ['battery','Batería inicial (%)',100,0,100,1],
@@ -107,7 +106,7 @@ export function inspectPlayer(el,data,raw,save,locate,chooseClip,sound,status,mo
  spawn.append(button);refresh();
  for(const [title,fields] of sections){
   const group=card(title);
-  if(title==='Linterna'){const input=document.createElement('input');input.value=values.lampItem;input.onchange=()=>{values.lampItem=input.value.trim()||'Linterna';input.value=values.lampItem;save({...values})};row(group,'ID / nombre de inventario de linterna',input);const help=document.createElement('small');help.textContent='Cuando requiere inventario, recoge un Objeto con este ID o añádelo mediante lógica; selecciónalo en el inventario para equiparlo. Los niveles antiguos conservan la linterna integrada hasta activar esta opción.';group.append(help)}
+  if(title==='Linterna'){const input=document.createElement('input');input.value=values.lampItem;input.onchange=()=>{values.lampItem=input.value.trim()||'Linterna';input.value=values.lampItem;save({...values})};row(group,'ID / nombre de inventario de linterna',input);const help=document.createElement('small');help.textContent='La linterna siempre requiere posesión y equipamiento. Recoge un Objeto con este ID o añádelo mediante lógica; selecciónalo en el inventario para equiparlo. Solo se entrega al comenzar una partida si activas «Empezar con linterna».';group.append(help)}
   for(const [key,name,def,min,max,step] of fields){
    const input=document.createElement('input');input.dataset.player=key;
    if(typeof def==='boolean'){input.type='checkbox';input.checked=values[key]}
