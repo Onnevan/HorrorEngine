@@ -2,7 +2,7 @@
 // No CPU particle updates or storage-buffer simulation. Three.js r183 / TSL.
 import {uniform,instanceIndex,float,vec3,positionLocal,uv,texture,mix} from 'three/tsl';
 const presets={
- 'Fuego':{rate:100,life:.85,size:.32,speed:1.6,gravity:.5,spread:.24,opacity:.8,color:0xffdc77,endColor:0xff3808,add:true,emission:4,endSize:.45,turbulence:.08,spawn:'point',sourceRadius:.18,speedVariation:.35,fadeIn:.05,fadeOut:.55,spin:1.5},
+ 'Fuego':{rate:100,life:.85,size:.32,speed:1.6,gravity:.5,spread:.24,opacity:.8,color:0xffdc77,endColor:0xff3808,add:true,emission:4,endSize:.45,turbulence:.08,spawn:'point',sourceRadius:.18,speedVariation:.35,fadeIn:.05,fadeOut:.55,spin:.25},
  'Polvo':{rate:35,life:6,size:.025,speed:.035,gravity:0,spread:.09,opacity:.35,color:0xd9d3bb,add:false,turbulence:.035,fadeIn:.3,fadeOut:.4},
  'Humo':{rate:35,life:5,size:.4,speed:.65,gravity:0,spread:.18,opacity:.22,color:0x777777,endColor:0xaaaaaa,add:false,endSize:3,turbulence:.12,spawn:'point',sourceRadius:.22,speedVariation:.3,spin:.35,fadeIn:.18,fadeOut:.55},
  'Chispas':{rate:75,life:.45,size:.018,speed:4.5,gravity:-9.81,spread:5,opacity:1,color:0xffe6a0,endColor:0xff4908,add:true,emission:8,endSize:.3,spawn:'point',sourceRadius:.015,speedVariation:.7,stretch:5,fadeIn:.015,fadeOut:.55},
@@ -21,11 +21,11 @@ function spriteTexture(T,v){
  const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d'),im=ctx.createImageData(128,128);
  const kind=v.sprite;for(let y=0;y<128;y++)for(let x=0;x<128;x++){const u=(x-63.5)/63.5,w=(y-63.5)/63.5,r=Math.hypot(u,w),n=.5+.18*Math.sin(u*13+w*7)+.15*Math.sin(w*21-u*11)+.09*Math.sin(u*39+w*31);let a=Math.max(0,1-r);
  if(kind==='Humo'||kind==='Niebla')a=Math.max(0,1-r*(1.15+n*.35))*Math.max(0,n)*1.6;
- else if(kind==='Fuego')a=Math.max(0,1-Math.hypot(u*(1.2+w*.65),w))*Math.max(0,n)*1.8;
+ else if(kind==='Fuego'){const t=(1-w)*.5,center=.13*Math.sin(t*5.7)+.07*Math.sin(t*11.3),width=.72*Math.pow(Math.max(0,1-t),.65)*Math.min(1,t*8);const q=Math.abs(u-center)/Math.max(.015,width);const edge=Math.max(0,Math.min(1,(1-q)*2.5));a=edge*edge*Math.min(1,t*12)*Math.min(1,(1-t)*9)*(.78+.22*Math.sin(t*8+u*4));}
  else if(kind==='Chispas')a=Math.pow(Math.max(0,1-Math.hypot(u,w*.8)),2);else if(kind==='Lluvia')a=Math.max(0,1-Math.abs(u)*4)*Math.max(0,1-Math.abs(w));
  else a=Math.pow(a,kind==='Polvo'?2:3);
  const i=(y*128+x)*4;im.data[i]=im.data[i+1]=im.data[i+2]=255;im.data[i+3]=Math.min(255,a*255)}
- ctx.putImageData(im,0,0);const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
+ ctx.putImageData(im,0,0);const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.ClampToEdgeWrapping;tex.repeat.set(1,1);tex.offset.set(0,0);
  if(v.image&&/^data:image\/(png|jpeg|webp);base64,/.test(v.image)){const img=new Image();img.onload=()=>{if(tex.userData.disposed)return;ctx.clearRect(0,0,128,128);ctx.drawImage(img,0,0,128,128);tex.needsUpdate=true};img.src=v.image}return tex;
 }
 export function createParticles(T,scene,objects,roots,preview=false){
@@ -39,11 +39,11 @@ export function createParticles(T,scene,objects,roots,preview=false){
  const x=rand(1).sub(.5).mul(sx).add(vx.mul(age)),y=rand(2).sub(.5).mul(sy).add(age.mul(vy)).add(age.mul(age).mul(v.gravity*.5)),z=rand(3).sub(.5).mul(sz).add(vz.mul(age));
  const size=rand(6).mul(.7).add(.65).mul(v.size).mul(mix(float(1),float(v.endSize),phase));
  const mat=new T.MeshBasicNodeMaterial({color:v.color,transparent:true,depthWrite:false,depthTest:true,side:T.DoubleSide,blending:v.add?T.AdditiveBlending:T.NormalBlending});
- const angle=rand(7).mul(6.283).add(age.mul(v.spin)),px=positionLocal.x.mul(angle.cos()).sub(positionLocal.y.mul(angle.sin())),py=positionLocal.x.mul(angle.sin()).add(positionLocal.y.mul(angle.cos()));
+ const flame=v.sprite==='Fuego';const angle=flame?rand(7).sub(.5).mul(.65).add(age.mul(v.spin).sin().mul(.2)):rand(7).mul(6.283).add(age.mul(v.spin)),px=positionLocal.x.mul(angle.cos()).sub(positionLocal.y.mul(angle.sin())),py=positionLocal.x.mul(angle.sin()).add(positionLocal.y.mul(angle.cos()));
  const velocity=axisX.mul(vx).add(axisY.mul(vy.add(age.mul(v.gravity)))).add(axisZ.mul(vz)),dx=velocity.dot(right),dy=velocity.dot(up),length=dx.mul(dx).add(dy.mul(dy)).sqrt().max(.001),ux=dx.div(length),uy=dy.div(length);
- const bx=v.stretch>1?positionLocal.y.mul(ux).mul(v.stretch).add(positionLocal.x.mul(uy)):px,by=v.stretch>1?positionLocal.y.mul(uy).mul(v.stretch).sub(positionLocal.x.mul(ux)):py;
+ const bx=v.stretch>1&&!flame?positionLocal.y.mul(ux).mul(v.stretch).add(positionLocal.x.mul(uy)):px,by=v.stretch>1&&!flame?positionLocal.y.mul(uy).mul(v.stretch).sub(positionLocal.x.mul(ux)):flame?py.mul(v.stretch>1?v.stretch:1.65):py;
  mat.positionNode=center.add(axisX.mul(x.add(age.mul(3).add(seed).sin().mul(v.turbulence)))).add(axisY.mul(y)).add(axisZ.mul(z.add(age.mul(2).add(seed).cos().mul(v.turbulence)))).add(right.mul(bx.mul(size))).add(up.mul(by.mul(size)));
- const tex=spriteTexture(T,v),sample=texture(tex,uv());const radial=sample.a;mat.toneMapped=!v.add;mat.colorNode=mix(uniform(new T.Color(v.color)),uniform(new T.Color(v.endColor)),phase).mul(sample.rgb).mul(1+v.emission);
+ const tex=spriteTexture(T,v),sample=texture(tex,uv(0).clamp(0,1));const radial=sample.a;mat.toneMapped=!v.add;mat.colorNode=mix(uniform(new T.Color(v.color)),uniform(new T.Color(v.endColor)),phase).mul(sample.rgb).mul(1+v.emission);
  mat.opacityNode=radial.mul(phase.div(v.fadeIn).min(1)).mul(phase.oneMinus().div(v.fadeOut).min(1)).mul(cycle.greaterThanEqual(0).select(float(1),float(0))).mul(v.opacity);
  const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,count);mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=false;mesh.visible=false;mesh.name='GPU · '+d.name;mesh.raycast=()=>{};scene.add(mesh);emitters.push({root,mesh,tex,time,center,axisX,axisY,axisZ,v,count,start:0,wasVisible:false});remaining-=count;
  }

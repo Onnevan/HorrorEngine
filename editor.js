@@ -4,7 +4,7 @@ import {prefabInspector,componentInspector,changeComponent,syncPrefabProperties}
 import {structureUI} from './structure-groups.js?v=1';
 import {structuralPanel} from './structural-edit.js?v=2';
 import {storeModel,modelURL,migrateLegacyModels} from './model-storage.js?v=1';
-import {particleInspector,createParticles} from './particles.js?v=3';
+import {particleInspector,createParticles} from './particles.js?v=4';
 let particlePreview=null;
 import {physicsInspector} from './physics.js?v=2';
 import {testDraft} from './test-storage.js?v=1';
