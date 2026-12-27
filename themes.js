@@ -1,4 +1,4 @@
-import {setVisual,resetVisual,visualSlot} from './entities.js';
+import {setVisual,resetVisual,visualSlot} from './entities.js?v=06234';
 const roles={Pared:'wall.interior',Suelo:'floor.standard',Techo:'ceiling.standard',Puerta:'door.single',Ventana:'window.standard',Escalera:'stairs.standard',Rampa:'ramp.standard',Luz:'light.ceiling',Mesa:'furniture.table',Caja:'furniture.storage',GLB:'prop.generic'};
 export function themeRole(d){return d.themeRole|| (d.type==='Objeto'?'item.'+(d.item||'generic').toLowerCase():roles[d.type]||'')}
 const mat=(material,materialTint=0xffffff)=>({material,materialTint});

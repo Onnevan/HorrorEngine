@@ -1,4 +1,4 @@
-import {weaponList,weaponsInspector} from './weapons.js?v=3';
+import {weaponList,weaponsInspector} from './weapons.js?v=4';
 import {stepEditor} from './footsteps.js?v=601';
 // The player belongs to the scene. Inicio objects supply its possible spawn transforms.
 export const playerRow={id:'__player__',type:'Player',name:'Player · Jugador'};

@@ -88,7 +88,21 @@ export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualS
   batch.mesh.dispose();batch.hidden.dispose();
  }
  return {
-  tick(){},
+  tick(){
+   if(!outdoor)return;
+   for(const b of batches){
+    if(!b.active)continue;
+    let count=0,changed=false;
+    for(const e of b.entries){
+     if(!e.m.visible||!roots.get(e.id)?.visible){e.slot=-1;continue}
+     if(e.slot!==count){b.mesh.setMatrixAt(count,e.matrix);changed=true}
+     e.slot=count++;
+    }
+    if(count!==b.mesh.count||changed){
+     b.mesh.count=count;b.mesh.instanceMatrix.needsUpdate=true;
+    }
+   }
+  },
   release(id){for(const b of byId.get(id)||[])release(b)},
   disable(){for(const b of batches)release(b)},
   get stats(){const active=batches.filter(b=>b.active);return active.reduce((n,b)=>n+b.entries.length,0)+' mallas → '+active.length+' instancias agrupadas'},
