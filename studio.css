@@ -1,0 +1,66 @@
+/* Studio 0.63 | responsive charcoal workspace */
+:root{--left:238px;--right:312px;--soft:#263b3e}
+body{font-family:Inter,system-ui,sans-serif}
+header,.studioTools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);background:#191d23}
+header .brand{font-size:13px;letter-spacing:1.2px}
+.brand small{font-size:11px}
+.studioTools{justify-content:center;background:var(--panel);gap:10px}
+.cluster{gap:2px;flex-wrap:wrap}
+.cluster+.cluster{border-left:1px solid #414852;padding-left:9px}
+header button,.cluster button,nav button,.studioMenu summary{border:1px solid transparent;background:transparent;padding:6px 9px;border-radius:6px;min-height:34px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+button.primary{background:var(--accent);color:#082825;border-color:transparent}
+button.primary:hover{background:#80e7d8}
+button.active,button[aria-selected=true],.studioMenu[open]>summary{color:var(--accent);background:var(--soft);border-color:#37605f}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.studioMenu{position:relative;margin:0;padding:0;border:0}
+.studioMenu summary{list-style:none;width:100%;font-size:12px;background:#292f39;overflow-wrap:anywhere}
+.studioMenu summary::-webkit-details-marker{display:none}
+.studioMenu>div{position:absolute;right:0;top:calc(100% + 5px);width:min(252px,88vw);padding:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#222830;border:1px solid #414955;border-radius:10px;box-shadow:0 12px 30px #0007;max-height:55dvh;overflow-y:auto;z-index:60}
+.studioTools .studioMenu>div{grid-template-columns:1fr}
+.studioMenu label{margin:4px 8px}
+.studioMenu button{font-size:12px;min-height:38px;white-space:normal;overflow-wrap:anywhere;padding:5px}
+main>aside{width:var(--right);position:relative}
+#leftPanel{width:var(--left)}
+nav[role]{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px;padding:6px}
+nav[role]>button{padding:4px;min-width:0}
+.selectionBar{padding:8px 12px;background:#191e24}
+.selectionBar strong,.leftHeading{color:var(--accent)}
+.panel,.leftScenes,#objects,#timelinePanel{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#48525d transparent;overflow-wrap:anywhere}
+.panel{padding:12px}
+.panel :where(div,section,details,button,input,select,textarea,label,summary),.leftScenes :where(div,button,input,select,label),.tlBar>*{min-width:0;max-width:100%;box-sizing:border-box}
+.panel button,.leftScenes button{overflow-wrap:anywhere;white-space:normal}
+.panel label,.leftScenes label,.panel div[style*="display: flex"]{flex-wrap:wrap}
+.panel label{margin:7px 0;gap:5px}
+.panel input:not([type=checkbox]),.panel select,#searchObjects{background-color:#161b21;border-color:#353d47;border-radius:6px}
+input[type=number]{font-variant-numeric:tabular-nums;text-align:right;cursor:ew-resize}
+input[type=number]:focus{cursor:text}
+input[type=number].scrubbing{color:var(--accent);background:#233e41;outline:1px solid var(--accent)}
+input[type=range]{accent-color:var(--accent)}
+#assetCards{grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr))!important}
+#tools .toolButtons{grid-template-columns:repeat(2,minmax(0,1fr))}
+.panel details{border-top:1px solid var(--line);padding:7px 0}
+.panel summary{cursor:pointer;font-weight:600;line-height:1.6}
+summary::marker{color:var(--accent)}
+.grip{position:absolute;top:0;bottom:0;width:8px;z-index:9;cursor:col-resize;touch-action:none}
+.grip:hover,.grip:active{background:#54d5c550}
+#leftPanel .grip{right:0}
+aside:not(#leftPanel) .grip{left:0}
+@media(min-width:851px){#leftPanel{max-width:25vw}main>aside:not(#leftPanel){max-width:36vw}}
+@media(max-width:980px){.studioTools{gap:4px}.cluster+.cluster{padding-left:4px}.cluster button{padding:5px 6px}}
+@media(max-width:850px){.grip{display:none}#leftPanel{width:min(290px,84vw)}main>aside:not(#leftPanel){width:min(295px,42vw)}.studioTools .cluster button{font-size:0;width:36px}.cluster button .lucide{margin:0;width:17px;height:17px}}
+@media(max-width:700px){main>aside:not(#leftPanel){position:absolute;inset:0 0 0 auto;z-index:8;width:min(310px,87vw)}body.show-left main>aside:not(#leftPanel){display:none}
+header #save,header #toggleTimeline{font-size:0;padding:5px}header button .lucide{margin:0}
+header{padding:4px;gap:2px}header button{padding:4px 6px}.brand small{display:block}
+.studioTools .studioMenu>div{position:fixed;right:8px;top:102px}
+.studioTools{padding:4px}.studioTools .cluster{gap:0}
+#toolHint{display:none}.tlRow{grid-template-columns:24% minmax(0,1fr) 48px 28px}.tlRuler{margin-inline:25% 86px}
+}
+@media(max-width:490px){.studioTools .cluster button{width:30px;padding:2px}.studioTools .cluster+.cluster{padding-left:1px}.studioTools{gap:1px}.studioMenu summary{padding:4px}.brand{max-width:112px}header .brand{font-size:10px}}
+@media(max-height:560px){.selectionBar .selectionActions,.selectionBar small{display:none}.leftScenes{min-height:50px}}
+
+@media(max-width:850px){.studioTools .cluster button:not(:has(svg)){font-size:11px;width:auto}}
+@media(max-width:700px){header :is(#save,#toggleTimeline):not(:has(svg)){font-size:11px}}
+.studioMenu:not([open])>div{display:none}
+nav[role] .studioMenu>div{width:min(252px,calc(87vw - 16px))}
+.studioTools .studioMenu>div{right:0}
+@media(max-width:570px){.studioTools .studioMenu>div{position:fixed;right:8px;top:104px}}
