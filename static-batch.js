@@ -1,4 +1,4 @@
-import {updateLOD} from './auto-lod.js?v=1';
+
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 // Original roots remain available for collision, raycasts and logic.
 export function staticBatch(T,scene,objects,roots){
@@ -43,7 +43,7 @@ export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualS
   return Math.max(Math.abs(a.dot(b)),Math.abs(a.dot(c)),Math.abs(b.dot(c)))<1e-5;
  }
  for(const d of objects){
-  if(!['GLB','Mesa','Caja'].includes(d.type)||d.terrain||(outdoor?d.outdoorKind!=='tree':!!d.outdoorKind)||isAgent(d)||!visualSource(d))continue;
+  if(!['GLB','Mesa','Caja'].includes(d.type)||d.terrain||(outdoor?!['tree','scatter'].includes(d.outdoorKind):!!d.outdoorKind)||isAgent(d)||!visualSource(d))continue;
   const root=roots.get(d.id);if(!root?.visible||root.parent!==scene)continue;
   let dynamic=false;
   root.traverse(n=>{if(n.userData.animationController||n.isSkinnedMesh||n.isInstancedMesh||n.isLOD||n.morphTargetInfluences?.length||n.isLight)dynamic=true});
@@ -54,7 +54,7 @@ export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualS
    if(!m.frustumCulled||m.layers.mask!==root.layers.mask||m.renderOrder!==0||m.material.isShaderMaterial||m.material.isNodeMaterial) return;
    const matrix=new T.Matrix4().multiplyMatrices(inverse,m.matrixWorld);
    if(!supportedTransform(matrix))return;
-   const key=JSON.stringify([m.geometry.uuid,m.material.uuid,m.castShadow,m.receiveShadow,m.layers.mask,Math.floor(d.x/12),Math.floor(d.z/12),d.level||'base']);
+   const key=JSON.stringify([m.geometry.uuid,m.material.uuid,m.castShadow,m.receiveShadow,m.layers.mask,Math.floor(d.x/(outdoor?32:12)),Math.floor(d.z/(outdoor?32:12)),d.level||'base']);
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push({m,id:d.id,matrix});
   });
@@ -88,7 +88,7 @@ export function staticInstances(T,scene,objects,roots,{isAgent=()=>false,visualS
   batch.mesh.dispose();batch.hidden.dispose();
  }
  return {
-  tick(camera){if(!outdoor)return;for(const b of batches){if(!b.active)continue;const center=b.mesh.boundingSphere.center,r=b.mesh.boundingSphere.radius,dist=Math.hypot(camera.position.x-center.x,camera.position.z-center.z)-r;b.mesh.visible=dist<(b.mesh.visible?100:90);b.mesh.castShadow=b.entries[0].cast&&dist<45;if(b.mesh.visible)updateLOD(T,b.mesh,dist)}},
+  tick(){},
   release(id){for(const b of byId.get(id)||[])release(b)},
   disable(){for(const b of batches)release(b)},
   get stats(){const active=batches.filter(b=>b.active);return active.reduce((n,b)=>n+b.entries.length,0)+' mallas → '+active.length+' instancias agrupadas'},
