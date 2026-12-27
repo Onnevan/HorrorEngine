@@ -1,4 +1,4 @@
-import {weaponList,weaponsInspector} from './weapons.js?v=4';
+import {weaponList,weaponsInspector} from './weapons.js?v=5';
 import {stepEditor} from './footsteps.js?v=601';
 // The player belongs to the scene. Inicio objects supply its possible spawn transforms.
 export const playerRow={id:'__player__',type:'Player',name:'Player · Jugador'};
@@ -9,7 +9,15 @@ const sections=[
   ['sensitivity','Sensibilidad',1,.1,4,.1]
  ]],
  ['Movimiento e interacción',[
-  ['speed','Velocidad (m/s)',2,.1,12,.1],
+  ['speed','Velocidad al caminar (m/s)',2,.1,12,.1],
+  ['runEnabled','Permitir correr',true],
+  ['runSpeed','Velocidad al correr (m/s)',4,.1,20,.1],
+  ['crouchEnabled','Permitir agacharse',true],
+  ['crouchEye','Altura agachado (m)',.95,.3,2.8,.05],
+  ['crouchSpeed','Velocidad agachado (m/s)',1,.1,12,.1],
+  ['jumpEnabled','Permitir saltar',true],
+  ['jumpHeight','Altura de salto (m)',.65,.05,3,.05],
+  ['gravity','Gravedad (m/s²)',9.81,1,30,.1],
   ['radius','Radio de colisión (m)',.24,.05,1,.01],
   ['reach','Interacción (m)',2.6,.3,12,.1],
   ['pickup','Recogida (m)',.48,.1,4,.01]
@@ -48,7 +56,9 @@ const sections=[
   ['stepVolume','Volumen (0–1)',.7,0,1,.05]
  ]],
  ['Linterna',[
-  ['on','Encendida al inicio',true],
+  ['lampRequiresItem','Requiere linterna en inventario',false],
+  ['lampStartOwned','Empezar con linterna (equipada)',false],
+  ['on','Encendida al equiparla por primera vez',true],
   ['battery','Batería inicial (%)',100,0,100,1],
   ['drain','Consumo (%/s)',.12,0,10,.01],
   ['power','Intensidad',35,0,500,1],
@@ -61,12 +71,12 @@ const sections=[
  ]]
 ];
 export function playerSettings(raw={}){
- const values={weapons:weaponList(raw?.weapons??raw?.weapon),steps:raw?.steps||{},start:raw?.start||''};
+ const values={weapons:weaponList(raw?.weapons??raw?.weapon),steps:raw?.steps||{},start:raw?.start||'',lampItem:String(raw?.lampItem||'Linterna').trim()||'Linterna'};
  for(const [,fields] of sections)for(const [key,,def,min,max] of fields){
   const value=raw?.[key]??def;
   values[key]=typeof def==='boolean'?!!value:Number.isFinite(+value)?Math.max(min,Math.min(max,+value)):def;
  }
- return values;
+ values.crouchEye=Math.max(.3,Math.min(values.eye-.08,values.crouchEye));return values;
 }
 export function playerStart(objects,settings,arrival){
  const starts=objects.filter(d=>d.type==='Inicio');
@@ -97,6 +107,7 @@ export function inspectPlayer(el,data,raw,save,locate,chooseClip,sound,status,mo
  spawn.append(button);refresh();
  for(const [title,fields] of sections){
   const group=card(title);
+  if(title==='Linterna'){const input=document.createElement('input');input.value=values.lampItem;input.onchange=()=>{values.lampItem=input.value.trim()||'Linterna';input.value=values.lampItem;save({...values})};row(group,'ID / nombre de inventario de linterna',input);const help=document.createElement('small');help.textContent='Cuando requiere inventario, recoge un Objeto con este ID o añádelo mediante lógica; selecciónalo en el inventario para equiparlo. Los niveles antiguos conservan la linterna integrada hasta activar esta opción.';group.append(help)}
   for(const [key,name,def,min,max,step] of fields){
    const input=document.createElement('input');input.dataset.player=key;
    if(typeof def==='boolean'){input.type='checkbox';input.checked=values[key]}
