@@ -5,3 +5,7 @@ export function visualSource(d){return resolveAsset(d.visual?.assetId,d.visual?.
 export function setVisual(d,src,assetId){if(!visualSlot(d))return false;d.visual={...d.visual,slot:visualSlot(d),src,assetId};if(d.type==='GLB'||d.src!==undefined)d.src=src;return true}
 export function resetVisual(d){delete d.visual;delete d.src}
 export function sameVisual(a,b){if(a.id===b.id&&a.id!=null)return true;if(a.type!==b.type)return false;const x=visualSource(a),y=visualSource(b);if(a.outdoorKind!==b.outdoorKind)return false;if(a.outdoorKind==='tree'){if(!a.treeType||a.treeType!==b.treeType)return false;if(!x||!y)return true}return typeof x==='string'&&x.trim().length>0&&typeof y==='string'&&x===y}
+
+// A GLB may be a pickup without replacing its mesh or entity ID. Old pickup rules opt it in.
+export function isPickup(d){return !!d&&(d.type==='Objeto'||d.type==='GLB'&&!d.terrain&&!d.wallId&&(!d.navMode||d.navMode==='off')&&(d.pickupEnabled??(d.logic||[]).some(r=>r.event==='pickup'))===true)}
+export function inventoryName(d){return String(d?.item||d?.name||'Objeto').trim()||'Objeto'}
