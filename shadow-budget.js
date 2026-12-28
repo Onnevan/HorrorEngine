@@ -100,7 +100,8 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
    // Keep the spotlight shader variant warm without rendering its map while off.
    if(l===flashlight&&inactive&&mode!=='full'){
     l.castShadow=true;l.shadow.autoUpdate=false;
-    l.shadow.needsUpdate=false;
+    // Keep a valid depth texture for newly visible materials, even at zero power.
+    l.shadow.needsUpdate=!l.shadow.map?.depthTexture;
     s.last=-Infinity;continue;
    }
    if(mode!=='full'&&Number.isFinite(cap)&&(inactive||active>=cap)){
