@@ -85,7 +85,7 @@ export function adaptiveUI(parent,renderer,roots,objects,getProfile,auto,apply){
    const pixels=innerWidth*innerHeight*base*base;
    const initial=ratio>1?3:ratio>.8||id==='mobile'&&pixels>1500000?2:id==='mobile'?1:0;
    if(initial){gov=governor(initial);change(initial)}
-  },get level(){return level},get lights(){return control.checked?Math.max(1,(limits[getProfile()]||limits.standard)[3]-(level===3?1:0)):Infinity},
+  },get level(){return level},get lights(){return control.checked?Math.max(2,(limits[getProfile()]||limits.standard)[3]-(level===3?1:0)):Infinity},
  reset(enabled=control.checked){control.checked=enabled;gov=governor();base=renderer.getPixelRatio();change(0)},
  tick(now,extra,paused){
   if(paused)return;
