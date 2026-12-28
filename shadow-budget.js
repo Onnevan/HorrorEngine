@@ -13,7 +13,7 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
   const base=s.sky??={width:c.right-c.left,bias:shadow.bias,normal:shadow.normalBias};
   const width=skyWidth&&skyWidth<base.width?skyWidth:base.width;
   if(skyFade?.filter){
-   shadow.filterNode=skyFade.filter;
+   if(!skyFade.baked)shadow.filterNode=skyFade.filter;
    skyFade.scale.value=width<base.width?1/width:0;
   }else if(skyFade){
    if(!base.cascade){
@@ -72,6 +72,7 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
   const base=state.get(l)?.sky,far=base?.cascade?.far.shadow;
   if(!l.shadow.map?.depthTexture)return 'Mapa solar/lunar pendiente';
   if(!base?.focused)return 'Mapa único · terreno completo';
+  if(skyFade?.baked)return 'Cercano 1024 + estático 768 px · '+skyFade.baked.meshes+' mallas';
   if(!far)return 'Mapa único · fundido a distancia';
   return far.map?.depthTexture?'Dos mapas · 1024 + 512 px':'Mapa lejano pendiente';
  },get stats(){return stats},tick(now,cap=Infinity,pressure=0){
@@ -121,4 +122,79 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
   }
   dirty=false;stats=active+'/'+lights.length+' luces | '+updates+' solicitadas/frame | '+dynamicCount+' fluidas';
  }};
+}
+
+// Static directional depth, rasterized on the CPU once per level.
+// Light-view distances in metres, RG stores unsigned 16-bit depth.
+function triangle(z,n,a,b,c){
+ const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y,det=ux*vy-uy*vx;
+ if(Math.abs(det)<1e-8)return;
+ const x0=Math.max(0,Math.ceil(Math.min(a.x,b.x,c.x))),x1=Math.min(n-1,Math.floor(Math.max(a.x,b.x,c.x)));
+ const y0=Math.max(0,Math.ceil(Math.min(a.y,b.y,c.y))),y1=Math.min(n-1,Math.floor(Math.max(a.y,b.y,c.y)));
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+  const u=((x-a.x)*vy-(y-a.y)*vx)/det,v=(ux*(y-a.y)-uy*(x-a.x))/det;
+  if(u<-.00001||v<-.00001||u+v>1.00001)continue;
+  const depth=a.z+u*(b.z-a.z)+v*(c.z-a.z),i=y*n+x;
+  if(depth>0&&depth<z[i])z[i]=depth;
+ }
+}
+export async function bakeSky(T,S,scene,objects,roots,exclude,scale){
+ let sun;
+ scene.updateMatrixWorld(true);
+ scene.traverseVisible(o=>{if(o.isDirectionalLight&&o.userData.skyLight&&o.castShadow)sun=o});
+ if(!sun)return null;
+ const shadow=sun.shadow,cam=shadow.camera;
+ shadow.updateMatrices(sun);
+ const view=cam.matrixWorldInverse.clone(),width=cam.right-cam.left,far=cam.far,n=768;
+ const z=new Float32Array(n*n).fill(far),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+ const mat=new T.Matrix4(),meshes=[];
+ const targets=new Set();
+ for(const d of objects)for(const r of d.logic||[])for(const action of [...(r.yes||[]),...(r.no||[])])targets.add(action.target||d.id);
+ for(const d of objects){
+  if(d.type==='Puerta'||d.parentId||d.physicsDynamic||d.healthEnabled||d.idleClip||d.outdoorKind==='animal'||targets.has(d.id)||exclude(d))continue;
+  const root=roots.get(d.id);
+  if(!root?.parent)continue;
+  root.traverseVisible(m=>{
+   if(!m.isMesh||m.isInstancedMesh||m.isSkinnedMesh||m.morphTargetInfluences?.length||!(m.userData.originalShadow??m.castShadow)||!m.geometry?.attributes.position)return;
+   if([].concat(m.material).some(x=>!x?.visible||x.transparent||x.alphaTest>0))return;
+   meshes.push(m);
+  });
+ }
+ let deadline=performance.now()+7,total=0;
+ for(const mesh of meshes){
+  const g=mesh.geometry,p=g.attributes.position,index=g.index;
+  mat.multiplyMatrices(view,mesh.matrixWorld);
+  const read=(out,i)=>{
+   out.fromBufferAttribute(p,index?index.getX(i):i).applyMatrix4(mat);
+   out.x=(out.x/width+.5)*n-.5;out.y=(out.y/width+.5)*n-.5;out.z=-out.z;
+  };
+  const end=Math.min(index?.count??p.count,g.drawRange.start+g.drawRange.count);
+  for(let i=g.drawRange.start;i+2<end;i+=3){
+   read(a,i);read(b,i+1);read(c,i+2);triangle(z,n,a,b,c);
+   if(++total%4096===0&&performance.now()>deadline){
+    await new Promise(resolve=>requestAnimationFrame(resolve));deadline=performance.now()+7;
+   }
+  }
+ }
+ if(!total||!z.some(d=>d<far))return null;
+ const pixels=new Uint8Array(n*n*4);
+ for(let i=0;i<z.length;i++){
+  const d=Math.round(z[i]*65535/far);
+  pixels[4*i]=d>>8;pixels[4*i+1]=d&255;pixels[4*i+3]=255;
+ }
+ const map=new T.DataTexture(pixels,n,n);
+ map.magFilter=map.minFilter=T.NearestFilter;map.generateMipmaps=false;map.needsUpdate=true;
+ const q=S.uniform(view).mul(S.vec4(S.positionWorld,1));
+ const uv=q.xy.div(width).add(.5);
+ const packed=S.texture(map,uv);
+ const depth=packed.r.mul(256).add(packed.g).mul(far/257);
+ const gap=q.z.negate().sub(depth);
+ const bias=Math.max(.045,width/n*.6);
+ const edge=uv.min(uv.oneMinus());
+ const weight=S.smoothstep(0,.025,edge.x.min(edge.y));
+ const distant=S.smoothstep(bias,bias*2.5,gap).mul(weight).mul(.87).oneMinus();
+ const distance=S.positionWorld.sub(S.cameraPosition).length().mul(scale);
+ const blend=S.smoothstep(.30,.445,distance);
+ shadow.shadowNode=S.mix(S.shadow(sun,shadow),distant,blend);
+ return {map,meshes:meshes.length};
 }
