@@ -1,11 +1,11 @@
 // Hardware quality profiles; scene appearance is inherited unless expressly overridden.
 export const profileNames={high:'High End',standard:'Standard',mobile:'Mobile'};
 export const profileDefaults={
- high:{renderScale:1,giResolution:1,giQuality:'high',ssrQuality:'high',volumeQuality:'scene',volumeShadows:'scene',giMode:'scene',ssrMode:'scene'},
- standard:{renderScale:.75,giResolution:.75,giQuality:'medium',ssrQuality:'optimized',volumeQuality:'medium',volumeShadows:'scene',giMode:'scene',ssrMode:'scene'},
- mobile:{renderScale:.75,giResolution:.5,giQuality:'medium',ssrQuality:'medium',volumeQuality:'low',volumeShadows:'off',giMode:'scene',ssrMode:'scene'}
+ high:{antialias:'smaa',renderScale:1,giResolution:1,giQuality:'high',ssrQuality:'high',volumeQuality:'scene',volumeShadows:'scene',giMode:'scene',ssrMode:'scene'},
+ standard:{antialias:'smaa',renderScale:.75,giResolution:.75,giQuality:'medium',ssrQuality:'optimized',volumeQuality:'medium',volumeShadows:'scene',giMode:'scene',ssrMode:'scene'},
+ mobile:{antialias:'fxaa',renderScale:.75,giResolution:.5,giQuality:'medium',ssrQuality:'medium',volumeQuality:'low',volumeShadows:'off',giMode:'scene',ssrMode:'scene'}
 };
-const modes=['auto','scene',...Object.keys(profileNames)], choices={renderScale:[1,.75,.5],giResolution:[1,.75,.5],giQuality:['low','medium','high'],ssrQuality:['low','medium','optimized','high'],volumeQuality:['scene','low','medium','high'],volumeShadows:['scene','on','off'],giMode:['scene','on','off'],ssrMode:['scene','on','off']};
+const modes=['auto','scene',...Object.keys(profileNames)], choices={antialias:['off','fxaa','smaa'],renderScale:[1,.75,.5],giResolution:[1,.75,.5],giQuality:['low','medium','high'],ssrQuality:['low','medium','optimized','high'],volumeQuality:['scene','low','medium','high'],volumeShadows:['scene','on','off'],giMode:['scene','on','off'],ssrMode:['scene','on','off']};
 export function normalizeProfiles(raw){
  const profiles={};for(const [id,preset] of Object.entries(profileDefaults)){const p={...preset};for(const [key,allowed] of Object.entries(choices)){const value=raw?.profiles?.[id]?.[key],v=typeof preset[key]==='number'?Number(value):value;if(allowed.includes(v))p[key]=v}profiles[id]=p}
  return {mode:modes.includes(raw?.mode)?raw.mode:'auto',profiles};
@@ -21,7 +21,7 @@ export function resolveProfile(raw,override='project',detected=automaticProfile(
 }
 export function applyProfile(post,selection){
  const base={...post},p=selection?.settings;if(!p)return base;
- for(const key of ['renderScale','giResolution','giQuality','ssrQuality'])base[key]=p[key];
+ for(const key of ['antialias','renderScale','giResolution','giQuality','ssrQuality'])base[key]=p[key];
  if(p.volumeQuality!=='scene')base.volumeQuality=p.volumeQuality;
  for(const [key,mode] of [['gi',p.giMode],['ssr',p.ssrMode],['volumeShadows',p.volumeShadows]])if(mode!=='scene')base[key]=mode==='on';
  return base;
