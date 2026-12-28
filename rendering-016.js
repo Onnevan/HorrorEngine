@@ -1,5 +1,5 @@
 import {isGPUFault,disposeGPUResources,releaseRenderer} from './gpu-recovery.js?v=657';
-import {createVolume} from './volumetric.js?v=594';
+import {createVolume} from './volumetric.js?v=6516';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import * as T from 'three';
 import {renderOutput,screenCoordinate,mix,pass,mrt,output,normalView,diffuseColor,roughness,metalness,vec2,vec3,vec4,float,uv,texture,uniform,directionToColor,colorToDirection,sample,Fn,If,abs,perspectiveDepthToViewZ} from 'three/tsl';
