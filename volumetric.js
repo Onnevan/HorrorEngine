@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Fn,If,Loop,int,texture,uniform,vec3,vec4,float,uv,getViewPosition,pass,vec2,mix,screenCoordinate} from 'three/tsl';
+import {Fn,If,Loop,int,texture,uniform,vec3,vec4,float,uv,getViewPosition,vec2,mix,screenCoordinate} from 'three/tsl';
 
 export function createVolume(scene,camera,depth){
  const layered=uniform(0), floorY=uniform(0), ceiling=uniform(2.5), fade=uniform(1);
@@ -13,31 +13,24 @@ export function createVolume(scene,camera,depth){
  const skyDir=uniform(new T.Vector3()), skyColor=uniform(new T.Color());
  const skyPower=uniform(0), skyShadow=uniform(0), skyBias=uniform(0);
  let sky=null;
- const touch=navigator.maxTouchPoints>0,depthScale=touch?.25:.75;
+ const touch=navigator.maxTouchPoints>0;
  const shadowCamera=new T.PerspectiveCamera(60,1,.04,35);
- const shadowPass=pass(scene,shadowCamera);
- shadowPass.transparent=false;
- shadowPass.setResolutionScale(depthScale);
- const map=shadowPass.getTextureNode('depth'), matrix=uniform(new T.Matrix4());
- const shadows=uniform(0), texel=uniform(new T.Vector2()), webGL=uniform(0), focused=uniform(0);
+ // Reuse the spotlight's depth instead of rendering the whole scene again.
+ const spotFallback=new T.DepthTexture(1,1);
+ spotFallback.compareFunction=T.LessEqualCompare;
+ const spotMap=texture(spotFallback),spotMatrix=uniform(new T.Matrix4());
+ const matrix=uniform(new T.Matrix4()),shadows=uniform(0),focused=uniform(0);
  const sources=Array.from({length:3},()=>({
   p:uniform(new T.Vector3()),dir:uniform(new T.Vector3(0,0,-1)),color:uniform(new T.Color()),
   power:uniform(0),range:uniform(18),outer:uniform(-2),inner:uniform(-1)
  }));
 
- // Compare before interpolation. Express bias in light-space metres, independent of depth encoding.
- function visibility(clip,st){
-  const z=clip.w.sub(.008).sub(clip.w.mul(.001)).max(shadowCamera.near);
-  const projected=matrix.mul(vec4(sources[0].p.add(sources[0].dir.mul(z)),1));
-  const ndc=projected.z.div(z);
-  const ref=mix(ndc,ndc.mul(.5).add(.5),webGL);
-  if(touch)return ref.lessThanEqual(map.sample(st.clamp(0,1)).r).select(1,0);
-  const pixel=st.div(texel).sub(.5), f=pixel.fract();
-  const tap=(x,y)=>{
-   const coord=pixel.floor().add(vec2(x+.5,y+.5)).mul(texel).clamp(0,1);
-   return ref.lessThanEqual(map.sample(coord).r).select(1,0);
-  };
-  return mix(mix(tap(0,0),tap(1,0),f.x),mix(tap(0,1),tap(1,1),f.x),f.y);
+ function visibility(point){
+  const projected=spotMatrix.mul(vec4(point,1));
+  const q=projected.xyz.div(projected.w.max(.0001));
+  const st=vec2(q.x,q.y.oneMinus());
+  const lit=spotMap.sample(st.clamp(0,1)).compare(q.z.sub(.0003));
+  return q.z.greaterThan(0).and(q.z.lessThan(1)).select(lit,float(1));
  }
 
  function composite(base,n,mode='normal'){
@@ -126,7 +119,7 @@ export function createVolume(scene,camera,depth){
          angular.assign(mix(angular,float(.07957747),.45));
         });
         If(shadows.greaterThan(0).and(r.lessThan(1)),()=>{
-         profile.mulAssign(visibility(clip,q.mul(vec2(.5,-.5)).add(.5)));
+         profile.mulAssign(visibility(eye.add(ray.mul(t))));
         });
        });
        const fall=dist.div(l.range).pow(2).oneMinus().max(0);
@@ -178,7 +171,7 @@ export function createVolume(scene,camera,depth){
   return scattering();
  }
 
- const target=new T.Vector3(),pos=new T.Vector3(),size=new T.Vector2();
+ const target=new T.Vector3(),pos=new T.Vector3();
  let last=-Infinity, lights=[];
  function update(post,renderer){
   camera.updateMatrixWorld(true);
@@ -225,6 +218,7 @@ export function createVolume(scene,camera,depth){
   if(!skyShadow.value)skyMap.value=fallback;
   const lamp=camera.children.find(l=>l.isSpotLight&&l.userData.heLampVolume!==false&&l.visible&&l.intensity>0);
   focused.value=shadows.value=0;
+  let spotDepth=spotFallback;
   for(let i=0;i<3;i++){
    const u=sources[i],l=lamp&&i===0?lamp:lights[i-Number(!!lamp)]?.l;
    u.power.value=0;
@@ -243,11 +237,11 @@ export function createVolume(scene,camera,depth){
    u.inner.value=Math.max(u.outer.value+.00001,Math.cos(l.angle*(1-l.penumbra)));
    if(i!==0)continue;
    focused.value=Number(l===lamp?1:2);
-   shadows.value=Number(l.castShadow&&post.volumeShadows!==false);
-   renderer.getDrawingBufferSize(size);
-   texel.value.set(1/Math.max(1,Math.floor(size.x*depthScale)),1/Math.max(1,Math.floor(size.y*depthScale)));
+   const lightDepth=l.shadow?.map?.depthTexture;
+   if(l.castShadow&&renderer.shadowMap.enabled&&post.volumeShadows!==false&&lightDepth?.compareFunction!=null){
+    spotDepth=lightDepth;spotMatrix.value.copy(l.shadow.matrix);shadows.value=1;
+   }
    shadowCamera.coordinateSystem=renderer.coordinateSystem;
-   webGL.value=Number(renderer.coordinateSystem===T.WebGLCoordinateSystem);
    shadowCamera.position.copy(u.p.value);
    shadowCamera.fov=Math.min(179,T.MathUtils.radToDeg(l.angle)*2);
    shadowCamera.far=Math.max(.2,u.range.value);
@@ -256,6 +250,7 @@ export function createVolume(scene,camera,depth){
    shadowCamera.updateMatrixWorld(true);
    matrix.value.multiplyMatrices(shadowCamera.projectionMatrix,shadowCamera.matrixWorldInverse);
   }
+  spotMap.value=spotDepth;
  }
- return {composite,update};
+ return {composite,update,dispose(){fallback.dispose();spotFallback.dispose()}};
 }
