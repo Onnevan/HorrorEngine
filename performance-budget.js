@@ -71,7 +71,10 @@ export function adaptiveUI(parent,renderer,roots,objects,getProfile,auto,apply){
  const read=monitor(parent),control=document.createElement('input'),label=document.createElement('label');
  control.type='checkbox';control.checked=auto;label.append(control,' Calidad adaptativa');parent.append(label);
  let gov=governor(),level=0,base=renderer.getPixelRatio();
- function change(n){level=n;const scale=Math.min(base,Math.max(.5,base-[0,0,.125,.25][n]));
+ function change(n,live=false){level=n;
+  // Avoid reallocating in-flight targets during automatic touch-device changes.
+  if(live&&navigator.maxTouchPoints>0){apply(n,true);return}
+  const scale=Math.min(base,Math.max(.5,base-[0,0,.125,.25][n]));
   if(renderer.getPixelRatio()!==scale)renderer.setPixelRatio(scale);
   apply(n);
  }
@@ -89,6 +92,6 @@ export function adaptiveUI(parent,renderer,roots,objects,getProfile,auto,apply){
   const id=getProfile(),p=read(now,renderer,roots,objects,id,level,extra);
   if(!control.checked||document.hidden)return;
   const next=gov.sample(now,id,p);
-  if(next!==level)change(next);
+  if(next!==level)change(next,true);
  }};
 }
