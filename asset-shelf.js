@@ -1,5 +1,5 @@
 // HorrorEngine Studio — on-demand previews and project shelf
-export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,previewsEnabled=()=>true}){
+export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,previewOnly=false,previewsEnabled=()=>true}){
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');
  const cache=new Map(),jobs=new Map();
@@ -22,7 +22,7 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
    try{
     await r.init();
     if(suspended||context.isContextLost())throw Error('Miniaturas suspendidas');
-    r.setSize(256,176,false);renderer=r;
+    r.setClearColor(0,0);r.setSize(256,176,false);renderer=r;
    }catch(e){unavailable=true;try{r.dispose()}catch{}throw e}
   }
   const scene=new T.Scene(),group=new T.Group(),owned=[];
@@ -61,6 +61,26 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
    return renderer.domElement.toDataURL('image/webp',.84);
   }finally{for(const r of owned)r.dispose();group.traverse(o=>o.userData.animationController?.stop?.())}
  }
+ // Share transparent thumbnails between the shelf and the play page in this tab.
+ function thumbKey(path){return 'he.thumb.6528:'+path}
+ function read(path){
+  if(cache.has(path))return cache.get(path);
+  if(path&&path.length<512)try{return sessionStorage.getItem(thumbKey(path))}catch{}
+ }
+ function remember(path,url){
+  if(cache.size>=128)cache.delete(cache.keys().next().value);
+  cache.set(path,url);
+  if(path&&path.length<512&&url.startsWith('data:image/'))try{sessionStorage.setItem(thumbKey(path),url)}catch{}
+ }
+ if(previewOnly){
+  let queue=Promise.resolve();
+  return path=>queue=queue.catch(()=>{}).then(async()=>{
+   const saved=read(path);if(saved)return saved;
+   clearTimeout(disposeTimer);
+   try{const url=await render({path});remember(path,url);return url}
+   finally{disposeTimer=setTimeout(dropPreview,1500)}
+  });
+ }
  async function drain(){
   if(busy||suspended||!previewsEnabled())return;busy=true;clearTimeout(disposeTimer);if(performance.now()<readyAt)await new Promise(r=>setTimeout(r,readyAt-performance.now()));
   try{
@@ -71,8 +91,7 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
     try{
      if(!cache.has(key)){
       const url=await render(item);
-      if(cache.size>=128)cache.delete(cache.keys().next().value);
-      cache.set(key,url);
+      remember(key,url);
      }
      if(image.isConnected)image.src=cache.get(key);
     }catch{image.alt='Sin vista previa';image.classList.add('unavailable')}
