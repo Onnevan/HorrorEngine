@@ -1,6 +1,6 @@
 // Conservative shadow cache: moving casters invalidate only lights within reach.
 // Periodic full refresh catches external visibility, material and topology changes.
-export function shadowBudget(T,scene,camera,flashlight){
+export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
  const lights=[],casters=[],state=new WeakMap(),previous=new WeakMap();
  const q=new T.Vector3(),target=new T.Vector3();let mode='balanced',scan=-Infinity,stats='',dirty=true;
  // Shift only the orthographic projection. The celestial direction and depth range stay fixed.
@@ -12,6 +12,10 @@ export function shadowBudget(T,scene,camera,flashlight){
   if(!c?.isOrthographicCamera)return false;
   const base=s.sky??={width:c.right-c.left,bias:shadow.bias,normal:shadow.normalBias};
   const width=skyWidth&&skyWidth<base.width?skyWidth:base.width;
+  if(skyFade){
+   shadow.filterNode=skyFade.filter;
+   skyFade.scale.value=width<base.width?1/width:0;
+  }
   let x=0,y=0;
   if(width<base.width){
    if(poseChanged||!base.focused)shadow.updateMatrices(l);
@@ -64,6 +68,12 @@ export function shadowBudget(T,scene,camera,flashlight){
    const s=state.get(l);
    // Only eligible lights consume the budget. Keep cached maps for reuse.
    const inactive=!visible(l)||l.intensity===0||(l===flashlight&&l.userData.lampActive===false);
+   // Keep the spotlight shader variant warm without rendering its map while off.
+   if(l===flashlight&&inactive&&mode!=='full'){
+    l.castShadow=true;l.shadow.autoUpdate=false;
+    if(l.shadow.map)l.shadow.needsUpdate=false;
+    s.last=-Infinity;continue;
+   }
    if(mode!=='full'&&Number.isFinite(cap)&&(inactive||active>=cap)){
     if(l.castShadow)l.castShadow=false;
     continue;
