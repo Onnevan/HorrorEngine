@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {isGPUFault,frameGate} from '../gpu-recovery.js';
+assert.ok(isGPUFault(new Error('GPUCommandEncoder.finish: Unable to finish.')));
+assert.ok(isGPUFault('GPUDevice.createCommandEncoder: Unable to make command encoder.'));
+assert.ok(isGPUFault('GPUQueue.submit: rejected'));
+assert.ok(!isGPUFault('Maximum call stack size exceeded.'));
+assert.ok(!isGPUFault('Unable to finish.'));
+const pending=[],errors=[];
+const renderer={backend:{device:{queue:{onSubmittedWorkDone:()=>new Promise((resolve,reject)=>pending.push({resolve,reject}))}}}};
+const gate=frameGate(renderer,e=>errors.push(e),true);
+gate.submitted();assert.ok(gate.ready());gate.submitted();assert.ok(!gate.ready());
+pending.shift().resolve();await Promise.resolve();assert.ok(gate.ready());
+gate.submitted();pending.shift().reject(new Error('lost'));await Promise.resolve();
+assert.equal(errors.length,1);gate.close();pending.shift().reject(new Error('late'));await Promise.resolve();
+assert.equal(errors.length,1);assert.ok(!gate.ready());
+console.log('WebGPU classification and frame gate OK');
