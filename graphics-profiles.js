@@ -2,7 +2,7 @@
 export const profileNames={high:'High End',standard:'Standard',mobile:'Mobile'};
 export const profileDefaults={
  high:{antialias:'smaa',renderScale:1,giResolution:1,giQuality:'high',ssrQuality:'high',volumeQuality:'scene',volumeShadows:'scene',giMode:'scene',ssrMode:'scene'},
- standard:{antialias:'smaa',renderScale:.75,giResolution:.75,giQuality:'medium',ssrQuality:'optimized',volumeQuality:'medium',volumeShadows:'scene',giMode:'scene',ssrMode:'scene'},
+ standard:{antialias:'smaa',renderScale:1,giResolution:.75,giQuality:'medium',ssrQuality:'optimized',volumeQuality:'medium',volumeShadows:'scene',giMode:'scene',ssrMode:'scene'},
  mobile:{antialias:'fxaa',renderScale:.75,giResolution:.5,giQuality:'medium',ssrQuality:'medium',volumeQuality:'low',volumeShadows:'off',giMode:'scene',ssrMode:'scene'}
 };
 const modes=['auto','scene',...Object.keys(profileNames)], choices={antialias:['off','fxaa','smaa'],renderScale:[1,.75,.5],giResolution:[1,.75,.5],giQuality:['low','medium','high'],ssrQuality:['low','medium','optimized','high'],volumeQuality:['scene','low','medium','high'],volumeShadows:['scene','on','off'],giMode:['scene','on','off'],ssrMode:['scene','on','off']};
