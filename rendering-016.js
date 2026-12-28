@@ -11,6 +11,19 @@ function guardTextureFallback(renderer){
  if(typeof utils?.createDefaultTexture!=='function')return;
  const original=utils.createDefaultTexture;
  let active=false;
+ // Keep the outer request when Three retries with an anonymous 1x1 texture.
+ const create=utils.createTexture;
+ if(typeof create==='function')utils.createTexture=function(texture,options,...rest){
+  try{return create.call(this,texture,options,...rest)}
+  catch(e){
+   if(!active&&e?.message?.includes('falló la textura de reserva')){
+    const name=String(texture?.name||texture?.id||'sin nombre').slice(0,64);
+    const size=(options?.width??texture?.image?.width??'?')+'×'+(options?.height??texture?.image?.height??'?');
+    throw new Error(e.message+' · Solicitud '+name+' '+size+' · '+(options?.format||texture?.format)+'/'+texture?.type,{cause:e});
+   }
+   throw e;
+  }
+ };
  utils.createDefaultTexture=function(texture){
   if(active)throw new Error('GPUDevice.createTexture: falló la textura de reserva (formato '+texture?.format+', tipo '+texture?.type+')');
   active=true;
