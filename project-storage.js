@@ -131,9 +131,12 @@ export async function upload(project,token,progress,expected){
   return prefix+name;
  });
  const total=pending.size;
- for(const [path,bytes] of pending){
-  progress('Recursos pendientes '+pending.size+' de '+total);
-  const {sha}=await req('/git/blobs',{content:b64(bytes),encoding:'base64'});
+ const mib=n=>(n/1048576).toFixed(2)+' MiB';
+ const ordered=[...pending].sort((a,b)=>b[1].length-a[1].length);
+ for(const [path,bytes] of ordered){
+  const label=path.split('/').pop();
+  progress('Subiendo '+(total-pending.size+1)+'/'+total+' · '+label+' · '+mib(bytes.length));
+  let sha;try{({sha}=await req('/git/blobs',{content:b64(bytes),encoding:'base64'}));}catch(e){throw Error('No se pudo subir '+label+' · tamaño original '+mib(bytes.length)+' · Base64 '+mib(Math.ceil(bytes.length/3)*4)+' · '+e.message+' · Proyecto local conservado; no se ha actualizado main.');}
   const check=await req('/git/blobs/'+sha);
   if(check.encoding!=='base64'||check.content.replace(/\s/g,'')!==b64(bytes))throw Error('Recurso subido incorrectamente: '+path);
   tree.push({path,mode:'100644',type:'blob',sha});
