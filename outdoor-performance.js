@@ -1,6 +1,6 @@
 import {updateLOD,processLODJobs} from './auto-lod.js?v=650';
 // Spread the existing distance/LOD work across frames. No change to distance or quality thresholds.
-export function outdoorPerformance(T){
+export function outdoorPerformance(T,dualSky=false){
  let last=-Infinity,sweep=null,lastX=Infinity,lastZ=Infinity,lastLimit=null,lastRoots=null,lastSize=-1,initial=true,instanceSync=-Infinity;
  const p=new T.Vector3(),q=new T.Vector3(),rootVisibility=new WeakMap();
  function process(root,id,job,instances){
@@ -8,8 +8,8 @@ export function outdoorPerformance(T){
   root.getWorldPosition(q);const distance=Math.hypot(job.x-q.x,job.z-q.z),lod=root.userData.treeLOD;
   let changed=rootVisibility.get(root)!==root.visible;rootVisibility.set(root,root.visible);
   if(root.userData.importedTree&&!job.editor){const hide=distance>=(root.userData.heFar?job.limit*.9:job.limit);job.total++;if(hide)job.hidden++;if(root.userData.heFar!==hide)changed=true;root.userData.heFar=hide}
-  if(lod){const far=distance>(lod.low.visible?32:38);lod.full.visible=!far;lod.low.visible=far;lod.full.castShadow=!far;lod.low.castShadow=far&&distance<56;lod.full.receiveShadow=true;lod.low.receiveShadow=distance<56}
-  else root.traverse(m=>{if(!m.isMesh)return;if(root.userData.importedTree&&!job.editor){if(m.userData.distanceOriginalVisible===undefined)m.userData.distanceOriginalVisible=m.visible;const next=m.userData.distanceOriginalVisible&&!root.userData.heFar;if(m.visible!==next){changed=true;m.visible=next}if(m.visible&&m.material?.visible&&!m.isSkinnedMesh&&!m.morphTargetInfluences?.length)updateLOD(T,m,distance*(1+job.pressure*.25))}if(m.userData.originalShadow===undefined)m.userData.originalShadow=m.castShadow;m.castShadow=m.userData.originalShadow&&distance<(job.editor?45:56)});
+  if(lod){const far=distance>(lod.low.visible?32:38);lod.full.visible=!far;lod.low.visible=far;lod.full.castShadow=!far;lod.low.castShadow=dualSky&&far&&distance<56;lod.full.receiveShadow=true;lod.low.receiveShadow=dualSky&&distance<56}
+  else root.traverse(m=>{if(!m.isMesh)return;if(root.userData.importedTree&&!job.editor){if(m.userData.distanceOriginalVisible===undefined)m.userData.distanceOriginalVisible=m.visible;const next=m.userData.distanceOriginalVisible&&!root.userData.heFar;if(m.visible!==next){changed=true;m.visible=next}if(m.visible&&m.material?.visible&&!m.isSkinnedMesh&&!m.morphTargetInfluences?.length)updateLOD(T,m,distance*(1+job.pressure*.25))}if(m.userData.originalShadow===undefined)m.userData.originalShadow=m.castShadow;m.castShadow=m.userData.originalShadow&&distance<(dualSky?56:45/(1+job.pressure*.25))});
   if(changed)instances?.markDirty?.(id);
  }
  return {tick(camera,roots,now,enabled=true,editor=false,limit=100,instances=null,pressure=0){
