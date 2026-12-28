@@ -5,8 +5,20 @@ import * as T from 'three';
 import {renderOutput,screenCoordinate,mix,pass,mrt,output,normalView,diffuseColor,roughness,metalness,vec2,vec3,vec4,float,uv,texture,uniform,directionToColor,colorToDirection,sample,Fn,If,abs,perspectiveDepthToViewZ} from 'three/tsl';
 import {ssgi} from './ssgi-hdr.js?v=11';
 import {ssr} from 'three/addons/tsl/display/SSRNode.js';
+// Three r183 retries a failed placeholder through createDefaultTexture itself.
+function guardTextureFallback(renderer){
+ const utils=renderer.backend?.textureUtils;
+ if(typeof utils?.createDefaultTexture!=='function')return;
+ const original=utils.createDefaultTexture;
+ let active=false;
+ utils.createDefaultTexture=function(texture){
+  if(active)throw new Error('GPUDevice.createTexture: falló la textura de reserva (formato '+texture?.format+', tipo '+texture?.type+')');
+  active=true;
+  try{return original.call(this,texture)}finally{active=false}
+ };
+}
 export async function createRenderer(pixelRatio=.75,{safe=false,retry=true,onRetry=()=>{}}={}){
- async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();renderer.heStartupReduced=reduced;return renderer}catch(e){
+ async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();guardTextureFallback(renderer);renderer.heStartupReduced=reduced;return renderer}catch(e){
  // A failed init has no animation loop. Starting one to stop it retries init.
  disposeGPUResources([renderer]);throw e}}
  try{return await attempt(safe?Math.min(.5,pixelRatio):pixelRatio,safe)}catch(e){if(safe||!retry||!isGPUFault(e))throw e;onRetry(e);await new Promise(resolve=>setTimeout(resolve,250));return await attempt(Math.min(.5,pixelRatio),true)}
