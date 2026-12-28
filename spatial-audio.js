@@ -164,7 +164,7 @@ export function spatialAudio(report){
  }
  // Player-local clips bypass 3D emitters but share the mute control.
  const steps=new Map(),playing=new Set();
- async function oneShot(clip,volume){
+ async function oneShot(clip,volume,rate=1){
   if(!context||muted||volume<=0)return;
   const key=clip.audioKey||clip.audioData;
   try{
@@ -176,7 +176,7 @@ export function spatialAudio(report){
    if(context.state!=='running'||muted||!steps.has(key))return;
    if(playing.size>=4)playing.values().next().value.stop();
    const source=context.createBufferSource(),gain=context.createGain();
-   source.buffer=buffer;gain.gain.value=volume;
+   source.buffer=buffer;source.playbackRate.value=Math.max(.5,Math.min(2,Number(rate)||1));gain.gain.value=volume;
    source.connect(gain).connect(master);playing.add(source);
    source.onended=()=>{playing.delete(source);source.disconnect();gain.disconnect()};
    source.start();

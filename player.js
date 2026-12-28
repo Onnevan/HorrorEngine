@@ -1,5 +1,5 @@
 import {weaponList,weaponsInspector} from './weapons.js?v=5';
-import {stepEditor} from './footsteps.js?v=601';
+import {stepEditor} from './footsteps.js?v=6532';
 // Scene settings initialize a run. Subsequent maps only supply the spawn transform.
 export const playerRow={id:'__player__',type:'Player',name:'Player · Jugador'};
 const sections=[
@@ -54,7 +54,10 @@ const sections=[
   ['aimZ','Objetivo Z (m)',-8,-30,-.1,.1]
  ]],
  ['Pasos',[
-  ['stride','Distancia por paso (m)',.72,.15,3,.01],
+  ['stepWalkInterval','Intervalo al caminar (s)',.55,.2,1.5,.01],
+  ['stepRunInterval','Intervalo al correr (s)',.32,.15,1,.01],
+  ['stepPitchVariation','Variación de tono (%)',5,0,20,1],
+  ['stepIntervalVariation','Variación de intervalo (%)',5,0,20,1],
   ['stepVolume','Volumen (0–1)',.7,0,1,.05]
  ]],
  ['Linterna',[

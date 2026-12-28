@@ -11,13 +11,15 @@ export function surfaceMenu(){
  return select;
 }
 export function footstepPlayer(player,play){
- let distance=0;
+ let phase=0, threshold=1;
  const previous=new Map();
- return (meters,index)=>{
-  if(!(meters>0)||!player.stepVolume)return;
-  distance+=meters;
-  if(distance<player.stride)return;
-  distance%=player.stride;
+ return (meters,index,dt=0,moveSpeed=player.speed,running=false)=>{
+  if(!(meters>1e-6)||!player.stepVolume||!(dt>0)){phase=0;threshold=1;return;}
+  const interval=running?player.stepRunInterval:player.stepWalkInterval;
+  phase+=Math.min(dt,meters/Math.max(.001,moveSpeed))/Math.max(.15,interval||.55);
+  if(phase<threshold)return;
+  phase-=threshold;
+  threshold=1+(Math.random()*2-1)*(player.stepIntervalVariation||0)/100;
   const bank=player.steps[index]?.length?index:0;
   const clips=player.steps[bank];
   if(!clips?.length)return;
@@ -26,7 +28,7 @@ export function footstepPlayer(player,play){
   let next=Math.floor(Math.random()*(clips.length-Number(skip)));
   if(skip&&next>=last)next++;
   previous.set(bank,next);
-  play(clips[next],player.stepVolume);
+  play(clips[next],player.stepVolume,1+(Math.random()*2-1)*(player.stepPitchVariation||0)/100);
  };
 }
 export function stepEditor(group,values,save,chooseClip,sound,status){
