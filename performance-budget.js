@@ -72,8 +72,8 @@ export function adaptiveUI(parent,renderer,roots,objects,getProfile,auto,apply){
  control.type='checkbox';control.checked=auto;label.append(control,' Calidad adaptativa');parent.append(label);
  let gov=governor(),level=0,base=renderer.getPixelRatio();
  function change(n,live=false){level=n;
-  // Avoid reallocating in-flight targets during automatic touch-device changes.
-  if(live&&navigator.maxTouchPoints>0){apply(n,true);return}
+  // Avoid reallocating in-flight targets during automatic quality changes.
+  if(live){apply(n,true);return}
   const scale=Math.min(base,Math.max(.5,base-[0,0,.125,.25][n]));
   if(renderer.getPixelRatio()!==scale)renderer.setPixelRatio(scale);
   apply(n);
