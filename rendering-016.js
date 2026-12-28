@@ -1,5 +1,5 @@
 import {isGPUFault,disposeGPUResources,releaseRenderer} from './gpu-recovery.js?v=657';
-import {createVolume} from './volumetric.js?v=6518';
+import {createVolume} from './volumetric.js?v=6526';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import * as T from 'three';
 import {renderOutput,screenCoordinate,mix,pass,mrt,output,normalView,diffuseColor,roughness,metalness,vec2,vec3,vec4,float,uv,texture,uniform,directionToColor,colorToDirection,sample,Fn,If,abs,perspectiveDepthToViewZ} from 'three/tsl';
@@ -75,7 +75,7 @@ function guardAttributeUpload(renderer){
  };
 }
 export async function createRenderer(pixelRatio=.75,{safe=false,forceWebGL=false,retry=true,onRetry=()=>{}}={}){
- async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({forceWebGL,antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();guardTextureFallback(renderer);guardAttributeUpload(renderer);renderer.heStartupReduced=reduced;return renderer}catch(e){
+ async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({powerPreference:'high-performance',forceWebGL,antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();guardTextureFallback(renderer);guardAttributeUpload(renderer);renderer.heStartupReduced=reduced;return renderer}catch(e){
  // A failed init has no animation loop. Starting one to stop it retries init.
  disposeGPUResources([renderer]);throw e}}
  try{return await attempt(safe?Math.min(.5,pixelRatio):pixelRatio,safe)}catch(e){if(safe||!retry||!isGPUFault(e))throw e;onRetry(e);await new Promise(resolve=>setTimeout(resolve,250));return await attempt(Math.min(.5,pixelRatio),true)}
