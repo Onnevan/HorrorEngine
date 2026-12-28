@@ -35,7 +35,12 @@ export function shadowBudget(T,scene,camera,flashlight){
   }
   let active=0,updates=0,dynamicCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];
    const s=state.get(l);
-   if(i>=cap&&mode!=='full'){if(l.castShadow)l.castShadow=false;continue}
+   // Only eligible lights consume the budget. Keep cached maps for reuse.
+   const inactive=!visible(l)||l.intensity===0||(l===flashlight&&l.userData.lampActive===false);
+   if(mode!=='full'&&Number.isFinite(cap)&&(inactive||active>=cap)){
+    if(l.castShadow)l.castShadow=false;
+    continue;
+   }
    if(!l.castShadow){l.castShadow=true;s.last=-Infinity}
    if(!visible(l))continue;if(l===flashlight&&l.userData.lampActive===false){l.shadow.autoUpdate=false;continue}
    active++;q.setFromMatrixPosition(l.matrixWorld);if(l.target)l.target.getWorldPosition(target);else target.set(0,0,0);
