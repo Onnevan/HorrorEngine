@@ -3,13 +3,27 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');
  const cache=new Map(),jobs=new Map();
- let renderer,busy=false,disposeTimer,suspended=false;const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const readyAt=performance.now()+(appleTouch?2500:0);
+ let renderer,busy=false,disposeTimer,suspended=false,unavailable=false;
+ function dropPreview(){
+  const previous=renderer;renderer=null;
+  try{previous?.dispose()}catch(e){console.warn('Miniaturas',e)}
+ }const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const readyAt=performance.now()+(appleTouch?2500:0);
  async function render(item){
   if(suspended)throw Error('Miniaturas suspendidas');
   if(!renderer){
-   const r=new T.WebGPURenderer({forceWebGL:true,alpha:true,antialias:true});
-   r.setSize(256,176,false);
-   await r.init();if(suspended){r.dispose();throw Error('Miniaturas suspendidas')}renderer=r;
+   if(unavailable)throw Error('Sin contexto para miniaturas');
+   const canvas=document.createElement('canvas');
+   canvas.width=256;canvas.height=176;
+   const opts={alpha:true,antialias:!appleTouch};
+   const context=canvas.getContext('webgl2',opts);
+   if(!context||context.isContextLost()){unavailable=true;throw Error('Sin contexto para miniaturas')}
+   canvas.addEventListener('webglcontextlost',()=>{if(renderer?.domElement===canvas){unavailable=true;dropPreview()}});
+   const r=new T.WebGPURenderer({canvas,context,forceWebGL:true,...opts});
+   try{
+    await r.init();
+    if(suspended||context.isContextLost())throw Error('Miniaturas suspendidas');
+    r.setSize(256,176,false);renderer=r;
+   }catch(e){unavailable=true;try{r.dispose()}catch{}throw e}
   }
   const scene=new T.Scene(),group=new T.Group(),owned=[];
   scene.add(group,new T.HemisphereLight(0xfff8ec,0x939fae,1.8));
@@ -64,7 +78,7 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
     }catch{image.alt='Sin vista previa';image.classList.add('unavailable')}
     await new Promise(resolve=>requestAnimationFrame(resolve));
    }
-  }finally{busy=false;if(appleTouch&&renderer)disposeTimer=setTimeout(()=>{if(!busy&&renderer){renderer.dispose();renderer=null}},1000);if(!previewsEnabled())jobs.clear()}
+  }finally{busy=false;if(appleTouch&&renderer)disposeTimer=setTimeout(()=>{if(!busy)dropPreview()},30000);if(!previewsEnabled())jobs.clear()}
  }
  const observer=new IntersectionObserver(entries=>{
   for(const e of entries){
