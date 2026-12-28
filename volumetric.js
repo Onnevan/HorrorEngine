@@ -13,10 +13,11 @@ export function createVolume(scene,camera,depth){
  const skyDir=uniform(new T.Vector3()), skyColor=uniform(new T.Color());
  const skyPower=uniform(0), skyShadow=uniform(0), skyBias=uniform(0);
  let sky=null;
+ const touch=navigator.maxTouchPoints>0,depthScale=touch?.25:.75;
  const shadowCamera=new T.PerspectiveCamera(60,1,.04,35);
  const shadowPass=pass(scene,shadowCamera);
  shadowPass.transparent=false;
- shadowPass.setResolutionScale(.75);
+ shadowPass.setResolutionScale(depthScale);
  const map=shadowPass.getTextureNode('depth'), matrix=uniform(new T.Matrix4());
  const shadows=uniform(0), texel=uniform(new T.Vector2()), webGL=uniform(0), focused=uniform(0);
  const sources=Array.from({length:3},()=>({
@@ -30,6 +31,7 @@ export function createVolume(scene,camera,depth){
   const projected=matrix.mul(vec4(sources[0].p.add(sources[0].dir.mul(z)),1));
   const ndc=projected.z.div(z);
   const ref=mix(ndc,ndc.mul(.5).add(.5),webGL);
+  if(touch)return ref.lessThanEqual(map.sample(st.clamp(0,1)).r).select(1,0);
   const pixel=st.div(texel).sub(.5), f=pixel.fract();
   const tap=(x,y)=>{
    const coord=pixel.floor().add(vec2(x+.5,y+.5)).mul(texel).clamp(0,1);
@@ -105,7 +107,7 @@ export function createVolume(scene,camera,depth){
       // Keep the full budget inside the visible interval, with smaller steps near the eye.
       const span=hi.sub(lo), bias=float(3).div(lo.add(1)).add(1);
       const distanceAt=u=>lo.add(span.mul(u).div(bias.sub(bias.sub(1).mul(u))));
-      const count=budget(span,l.range,index===0?n*2:n);
+      const count=budget(span,l.range,index===0?(touch?Math.min(n,16):n*2):n);
       Loop({start:int(0),end:int(count),condition:"<"},({i})=>{
        const start=distanceAt(float(i).div(count)), stop=distanceAt(float(i).add(1).div(count));
        const ds=stop.sub(start), t=start.add(ds.mul(jitter));
@@ -158,7 +160,7 @@ export function createVolume(scene,camera,depth){
       // Fade to unobstructed sky outside the finite directional shadow map.
       const bounds=q.min(q.oneMinus());
       const edge=bounds.x.min(bounds.y).min(bounds.z);
-      visibility.assign(mix(float(1),lit,edge.smoothstep(0,.015)));
+      visibility.assign(mix(float(1),lit,edge.smoothstep(0,.12)));
      });
      // Correct the sampling weight for variable extinction and clear air before entry.
      const correction=travel.sub(path(t)).mul(sigma).sub(entry.mul(.035)).exp();
@@ -243,7 +245,7 @@ export function createVolume(scene,camera,depth){
    focused.value=Number(l===lamp?1:2);
    shadows.value=Number(l.castShadow&&post.volumeShadows!==false);
    renderer.getDrawingBufferSize(size);
-   texel.value.set(1/Math.max(1,Math.floor(size.x*.75)),1/Math.max(1,Math.floor(size.y*.75)));
+   texel.value.set(1/Math.max(1,Math.floor(size.x*depthScale)),1/Math.max(1,Math.floor(size.y*depthScale)));
    shadowCamera.coordinateSystem=renderer.coordinateSystem;
    webGL.value=Number(renderer.coordinateSystem===T.WebGLCoordinateSystem);
    shadowCamera.position.copy(u.p.value);
