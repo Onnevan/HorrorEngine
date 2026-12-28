@@ -71,7 +71,7 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
   if(!l)return 'Sin sombras de sol o luna';
   const base=state.get(l)?.sky,far=base?.cascade?.far.shadow;
   if(!l.shadow.map?.depthTexture)return 'Mapa solar/lunar pendiente';
-  if(!base?.focused)return 'Mapa único · terreno completo';
+  if(!base?.focused)return 'Terreno completo · mapa único';
   if(skyFade?.baked)return 'Cercano 1024 + estático 768 px · '+skyFade.baked.meshes+' mallas';
   if(!far)return 'Mapa único · fundido a distancia';
   return far.map?.depthTexture?'Dos mapas · 1024 + 512 px':'Mapa lejano pendiente';
@@ -156,7 +156,7 @@ export async function bakeSky(T,S,scene,objects,roots,exclude,scale){
   if(!root?.parent)continue;
   root.traverseVisible(m=>{
    if(!m.isMesh||m.isInstancedMesh||m.isSkinnedMesh||m.morphTargetInfluences?.length||!(m.userData.originalShadow??m.castShadow)||!m.geometry?.attributes.position)return;
-   if([].concat(m.material).some(x=>!x?.visible||x.transparent||x.alphaTest>0))return;
+   if([].concat(m.material).some(x=>!x?.visible||x.opacity<.99||x.alphaTest>0||x.alphaMap||(x.transparent&&d.outdoorKind==='tree')))return;
    meshes.push(m);
   });
  }
@@ -189,12 +189,15 @@ export async function bakeSky(T,S,scene,objects,roots,exclude,scale){
  const packed=S.texture(map,uv);
  const depth=packed.r.mul(256).add(packed.g).mul(far/257);
  const gap=q.z.negate().sub(depth);
- const bias=Math.max(.045,width/n*.6);
+ const bias=Math.max(.035,Math.min(.13,width/n*.45));
  const edge=uv.min(uv.oneMinus());
  const weight=S.smoothstep(0,.025,edge.x.min(edge.y));
  const distant=S.smoothstep(bias,bias*2.5,gap).mul(weight).mul(.87).oneMinus();
  const distance=S.positionWorld.sub(S.cameraPosition).length().mul(scale);
  const blend=S.smoothstep(.30,.445,distance);
- shadow.shadowNode=S.mix(S.shadow(sun,shadow),distant,blend);
- return {map,meshes:meshes.length};
+ const preview=S.uniform(0);
+ const fade=preview.equal(1).select(S.float(1),blend);
+ const farLight=preview.equal(2).select(S.float(1),distant);
+ shadow.shadowNode=S.mix(S.shadow(sun,shadow),farLight,fade);
+ return {map,preview,meshes:meshes.length};
 }
