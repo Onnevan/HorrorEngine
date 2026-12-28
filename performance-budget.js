@@ -91,7 +91,8 @@ export function adaptiveUI(parent,renderer,roots,objects,getProfile,auto,apply){
   if(paused)return;
   const id=getProfile(),p=read(now,renderer,roots,objects,id,level,extra);
   if(!control.checked||document.hidden)return;
-  const next=gov.sample(now,id,p);
+  // On desktop use measured frame time; triangle counts alone are not GPU timing.
+  const next=gov.sample(now,id,navigator.maxTouchPoints>0?p:0);
   if(next!==level)change(next,true);
  }};
 }
