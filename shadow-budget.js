@@ -66,7 +66,15 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
  }
  // A spherical range is deliberately more conservative than a spotlight cone.
  function affects(l,a){return l.isDirectionalLight||!l.distance||!Number.isFinite(a.radius)||a.center.distanceToSquared(q)<=(l.distance+a.radius)**2}
- return {setSkyWidth(value){if([0,24,40,64].includes(value))skyWidth=value},invalidate(){dirty=true},setMode(v){mode=v;dirty=true;for(const l of lights)state.get(l).last=-Infinity},get stats(){return stats},tick(now,cap=Infinity,pressure=0){
+ return {setSkyWidth(value){if([0,24,40,64].includes(value))skyWidth=value},invalidate(){dirty=true},setMode(v){mode=v;dirty=true;for(const l of lights)state.get(l).last=-Infinity},get skyStatus(){
+  const l=lights.find(o=>o.userData?.skyLight&&o.castShadow&&visible(o));
+  if(!l)return 'Sin sombras de sol o luna';
+  const base=state.get(l)?.sky,far=base?.cascade?.far.shadow;
+  if(!l.shadow.map?.depthTexture)return 'Mapa solar/lunar pendiente';
+  if(!base?.focused)return 'Mapa único · terreno completo';
+  if(!far)return 'Mapa único · fundido a distancia';
+  return far.map?.depthTexture?'Dos mapas · 1024 + 512 px':'Mapa lejano pendiente';
+ },get stats(){return stats},tick(now,cap=Infinity,pressure=0){
   if(now-scan>1000){
    refresh(now);
    if(Number.isFinite(cap)){
