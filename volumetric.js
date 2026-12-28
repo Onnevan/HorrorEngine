@@ -223,7 +223,7 @@ export function createVolume(scene,camera,depth){
    }
   }
   if(!skyShadow.value)skyMap.value=fallback;
-  const lamp=camera.children.find(l=>l.isSpotLight&&l.visible&&l.intensity>0);
+  const lamp=camera.children.find(l=>l.isSpotLight&&l.userData.heLampVolume!==false&&l.visible&&l.intensity>0);
   focused.value=shadows.value=0;
   for(let i=0;i<3;i++){
    const u=sources[i],l=lamp&&i===0?lamp:lights[i-Number(!!lamp)]?.l;
