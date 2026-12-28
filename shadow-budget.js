@@ -71,7 +71,7 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
    // Keep the spotlight shader variant warm without rendering its map while off.
    if(l===flashlight&&inactive&&mode!=='full'){
     l.castShadow=true;l.shadow.autoUpdate=false;
-    if(l.shadow.map)l.shadow.needsUpdate=false;
+    l.shadow.needsUpdate=false;
     s.last=-Infinity;continue;
    }
    if(mode!=='full'&&Number.isFinite(cap)&&(inactive||active>=cap)){
