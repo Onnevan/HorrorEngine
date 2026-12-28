@@ -27,3 +27,8 @@ export function applyProfile(post,selection){
  return base;
 }
 export function setEffectQuality(fx,post){if(!fx)return;const q=post.giQuality??'high',r=post.ssrQuality??'optimized';fx.gi.resolutionScale=Number(post.giResolution)||1;fx.gi.sliceCount.value=q==='high'?3:q==='low'?1:2;fx.gi.stepCount.value=q==='high'?12:q==='low'?4:8;fx.gi._historyReady=false;fx.reflection.resolutionScale=r==='low'?.25:r==='high'?1:.5;fx.reflection.quality.value=r==='low'?.25:r==='medium'?.5:.75;fx.reflection.maxDistance.value=r==='low'?4:r==='medium'?8:12}
+
+export const ipadPreset=Object.freeze({profile:'mobile',lamp:'direct',dualSky:true,width:40});
+export function isIPad(device=globalThis.navigator){
+ return /iPad/i.test(device?.userAgent||'')||(/Mac/i.test(device?.platform||'')&&device?.maxTouchPoints>1&&!/iPhone|iPod/i.test(device?.userAgent||''));
+}
