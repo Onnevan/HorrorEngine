@@ -12,7 +12,10 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
   if(!c?.isOrthographicCamera)return false;
   const base=s.sky??={width:c.right-c.left,bias:shadow.bias,normal:shadow.normalBias};
   const width=skyWidth&&skyWidth<base.width?skyWidth:base.width;
-  if(skyFade){
+  if(skyFade?.filter){
+   shadow.filterNode=skyFade.filter;
+   skyFade.scale.value=width<base.width?1/width:0;
+  }else if(skyFade){
    if(!base.cascade){
     // Clone before narrowing the primary camera. The proxy never enters the scene.
     const far=new T.Object3D();
