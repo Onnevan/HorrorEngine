@@ -6,15 +6,32 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
  // Shift only the orthographic projection. The celestial direction and depth range stay fixed.
  const eye=new T.Vector3();
  let skyWidth=40;
- function focusSky(l,s,poseChanged){
+ function focusSky(l,s,poseChanged,now){
   if(!l.isDirectionalLight||!l.userData?.skyLight)return false;
   const shadow=l.shadow,c=shadow.camera;
   if(!c?.isOrthographicCamera)return false;
   const base=s.sky??={width:c.right-c.left,bias:shadow.bias,normal:shadow.normalBias};
   const width=skyWidth&&skyWidth<base.width?skyWidth:base.width;
   if(skyFade){
-   shadow.filterNode=skyFade.filter;
-   skyFade.scale.value=width<base.width?1/width:0;
+   if(!base.cascade){
+    // Clone before narrowing the primary camera. The proxy never enters the scene.
+    const far=new T.Object3D();
+    far.name='Sky distance';far.castShadow=true;far.target=l.target;
+    far.shadow=shadow.clone();
+    far.shadow.mapSize.set(512,512);
+    far.shadow.autoUpdate=false;
+    far.shadow.normalBias=Math.min(.18,Math.max(base.normal,base.width/1024));
+    base.cascade={far,scale:skyFade.install(l,far),last:-Infinity};
+   }
+   const layer=base.cascade;
+   layer.scale.value=width<base.width?1/width:0;
+   if(poseChanged||!base.focused||now-layer.last>=1000){
+    if(poseChanged||width<base.width){
+     layer.far.matrixWorld.copy(l.matrixWorld);
+     layer.far.shadow.needsUpdate=true;
+     layer.last=now;
+    }
+   }
   }
   let x=0,y=0;
   if(width<base.width){
@@ -83,7 +100,7 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
    active++;q.setFromMatrixPosition(l.matrixWorld);if(l.target)l.target.getWorldPosition(target);else target.set(0,0,0);
    const changed=!s.poseReady||!s.pos.equals(q)||!s.target.equals(target)||s.angle!==l.angle||s.distance!==l.distance;
    if(changed){s.pos.copy(q);s.target.copy(target);s.angle=l.angle;s.distance=l.distance;s.poseReady=true}
-   const shifted=focusSky(l,s,changed);
+   const shifted=focusSky(l,s,changed,now);
    if(mode==='full'){l.shadow.autoUpdate=s.auto;l.shadow.needsUpdate=true;updates++;continue}
    l.shadow.autoUpdate=false;const dynamic=moving.some(a=>affects(l,a));if(dynamic||changed)dynamicCount++;
    if(s.auditAt===null)s.auditAt=now+500+(i%8)*62.5;const auditDue=now>=s.auditAt;if(auditDue)s.auditAt=now+1000;if(dynamic||changed||auditDue)s.pending=true;
