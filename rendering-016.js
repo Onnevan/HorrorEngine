@@ -30,8 +30,52 @@ function guardTextureFallback(renderer){
   try{return original.call(this,texture)}finally{active=false}
  };
 }
+// Three r183 prepares the final typed array before mapping the GPU buffer.
+// On Safari keep the failed allocation local so it can be released before retrying.
+function guardAttributeUpload(renderer){
+ const backend=renderer.backend,utils=backend?.attributeUtils,device=backend?.device;
+ if(!utils?.createAttribute||!device?.queue?.writeBuffer||!(/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1)))return;
+ const original=utils.createAttribute;
+ utils.createAttribute=function(attribute,usage){
+  let mapped,descriptor;
+  const context=Object.create(this);
+  context.backend={get:key=>backend.get(key),device:{createBuffer(desc){
+   descriptor=desc;
+   mapped=device.createBuffer(desc);
+   return mapped;
+  }}};
+  try{return original.call(context,attribute,usage)}
+  catch(error){
+   if(!mapped)throw error;
+   try{mapped.destroy()}catch{}
+   if(error?.name!=='RangeError'||!descriptor.mappedAtCreation)throw error;
+   const source=this._getBufferAttribute(attribute),array=source.array;
+   const bytes=array.byteLength,size=descriptor.size;
+   if(!bytes||size!==Math.ceil(bytes/4)*4)throw error;
+   let buffer;
+   try{
+    if(size>device.limits.maxBufferSize)throw Error('Supera maxBufferSize');
+    buffer=device.createBuffer({...descriptor,mappedAtCreation:false,usage:usage|GPUBufferUsage.COPY_DST});
+    const aligned=bytes-bytes%4;
+    for(let offset=0;offset<aligned;offset+=1048576){
+     const n=Math.min(1048576,aligned-offset);
+     device.queue.writeBuffer(buffer,offset,new Uint8Array(array.buffer,array.byteOffset+offset,n));
+    }
+    if(bytes>aligned){
+     const tail=new Uint8Array(4);
+     tail.set(new Uint8Array(array.buffer,array.byteOffset+aligned,bytes-aligned));
+     device.queue.writeBuffer(buffer,aligned,tail);
+    }
+    backend.get(source).buffer=buffer;
+   }catch(e){
+    buffer?.destroy();
+    throw new Error('GPUDevice.createBuffer · '+(source.name||array.constructor.name)+' · '+bytes+' bytes · '+e.message,{cause:e});
+   }
+  }
+ };
+}
 export async function createRenderer(pixelRatio=.75,{safe=false,forceWebGL=false,retry=true,onRetry=()=>{}}={}){
- async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({forceWebGL,antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();guardTextureFallback(renderer);renderer.heStartupReduced=reduced;return renderer}catch(e){
+ async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({forceWebGL,antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();guardTextureFallback(renderer);guardAttributeUpload(renderer);renderer.heStartupReduced=reduced;return renderer}catch(e){
  // A failed init has no animation loop. Starting one to stop it retries init.
  disposeGPUResources([renderer]);throw e}}
  try{return await attempt(safe?Math.min(.5,pixelRatio):pixelRatio,safe)}catch(e){if(safe||!retry||!isGPUFault(e))throw e;onRetry(e);await new Promise(resolve=>setTimeout(resolve,250));return await attempt(Math.min(.5,pixelRatio),true)}
