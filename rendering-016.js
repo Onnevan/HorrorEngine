@@ -17,8 +17,8 @@ function guardTextureFallback(renderer){
   try{return original.call(this,texture)}finally{active=false}
  };
 }
-export async function createRenderer(pixelRatio=.75,{safe=false,retry=true,onRetry=()=>{}}={}){
- async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();guardTextureFallback(renderer);renderer.heStartupReduced=reduced;return renderer}catch(e){
+export async function createRenderer(pixelRatio=.75,{safe=false,forceWebGL=false,retry=true,onRetry=()=>{}}={}){
+ async function attempt(ratio,reduced){const renderer=new T.WebGPURenderer({forceWebGL,antialias:false,trackTimestamp:!reduced&&new URLSearchParams(location.search).get('gpuProfile')==='1'});try{renderer.setPixelRatio(ratio);await renderer.init();guardTextureFallback(renderer);renderer.heStartupReduced=reduced;return renderer}catch(e){
  // A failed init has no animation loop. Starting one to stop it retries init.
  disposeGPUResources([renderer]);throw e}}
  try{return await attempt(safe?Math.min(.5,pixelRatio):pixelRatio,safe)}catch(e){if(safe||!retry||!isGPUFault(e))throw e;onRetry(e);await new Promise(resolve=>setTimeout(resolve,250));return await attempt(Math.min(.5,pixelRatio),true)}
