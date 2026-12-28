@@ -3,6 +3,33 @@
 export function shadowBudget(T,scene,camera,flashlight){
  const lights=[],casters=[],state=new WeakMap(),previous=new WeakMap();
  const q=new T.Vector3(),target=new T.Vector3();let mode='balanced',scan=-Infinity,stats='',dirty=true;
+ // Shift only the orthographic projection. The celestial direction and depth range stay fixed.
+ const eye=new T.Vector3();
+ let skyWidth=40;
+ function focusSky(l,s,poseChanged){
+  if(!l.isDirectionalLight||!l.userData?.skyLight)return false;
+  const shadow=l.shadow,c=shadow.camera;
+  if(!c?.isOrthographicCamera)return false;
+  const base=s.sky??={width:c.right-c.left,bias:shadow.bias,normal:shadow.normalBias};
+  const width=skyWidth&&skyWidth<base.width?skyWidth:base.width;
+  let x=0,y=0;
+  if(width<base.width){
+   if(poseChanged||!base.focused)shadow.updateMatrices(l);
+   camera.getWorldPosition(eye).applyMatrix4(c.matrixWorldInverse);
+   // Move in whole texel blocks with hysteresis so small head movements cannot shimmer.
+   const step=width/shadow.mapSize.x*64;
+   const snap=(v,old)=>width===base.current&&Math.abs(v-old)<step*.75?old:Math.round(v/step)*step;
+   x=snap(eye.x,base.x);y=snap(eye.y,base.y);
+  }
+  if(base.current===width&&base.x===x&&base.y===y)return false;
+  Object.assign(base,{current:width,x,y,focused:width<base.width});
+  const r=width/2;
+  Object.assign(c,{left:x-r,right:x+r,bottom:y-r,top:y+r});
+  c.updateProjectionMatrix();
+  shadow.normalBias=base.focused?Math.min(base.normal,Math.max(.018,width/shadow.mapSize.x*.9)):base.normal;
+  shadow.bias=base.focused?base.bias*Math.max(.25,width/base.width):base.bias;
+  return true;
+ }
  function visible(o){for(let a=o;a;a=a.parent){if(!a.visible)return false;if(a===scene)return true}return false}
  function refresh(now){const oldCasters=new Set(casters);lights.length=0;casters.length=0;let changedTopology=false;scene.traverse(o=>{if(o.isMesh&&o.castShadow){casters.push(o);if(!oldCasters.delete(o))changedTopology=true}if(!o.isLight||!o.shadow)return;if(!state.has(o))state.set(o,{original:o.castShadow,auto:o.shadow.autoUpdate,last:-Infinity,auditAt:null,pos:new T.Vector3(),target:new T.Vector3(),poseReady:false});if(state.get(o).original)lights.push(o)});scan=now;dirty=dirty||changedTopology||oldCasters.size>0}
  function bounds(o,matrix){
@@ -15,7 +42,7 @@ export function shadowBudget(T,scene,camera,flashlight){
  }
  // A spherical range is deliberately more conservative than a spotlight cone.
  function affects(l,a){return l.isDirectionalLight||!l.distance||!Number.isFinite(a.radius)||a.center.distanceToSquared(q)<=(l.distance+a.radius)**2}
- return {invalidate(){dirty=true},setMode(v){mode=v;dirty=true;for(const l of lights)state.get(l).last=-Infinity},get stats(){return stats},tick(now,cap=Infinity,pressure=0){
+ return {setSkyWidth(value){if([0,24,40,64].includes(value))skyWidth=value},invalidate(){dirty=true},setMode(v){mode=v;dirty=true;for(const l of lights)state.get(l).last=-Infinity},get stats(){return stats},tick(now,cap=Infinity,pressure=0){
   if(now-scan>1000){
    refresh(now);
    if(Number.isFinite(cap)){
@@ -46,10 +73,11 @@ export function shadowBudget(T,scene,camera,flashlight){
    active++;q.setFromMatrixPosition(l.matrixWorld);if(l.target)l.target.getWorldPosition(target);else target.set(0,0,0);
    const changed=!s.poseReady||!s.pos.equals(q)||!s.target.equals(target)||s.angle!==l.angle||s.distance!==l.distance;
    if(changed){s.pos.copy(q);s.target.copy(target);s.angle=l.angle;s.distance=l.distance;s.poseReady=true}
+   const shifted=focusSky(l,s,changed);
    if(mode==='full'){l.shadow.autoUpdate=s.auto;l.shadow.needsUpdate=true;updates++;continue}
    l.shadow.autoUpdate=false;const dynamic=moving.some(a=>affects(l,a));if(dynamic||changed)dynamicCount++;
    if(s.auditAt===null)s.auditAt=now+500+(i%8)*62.5;const auditDue=now>=s.auditAt;if(auditDue)s.auditAt=now+1000;if(dynamic||changed||auditDue)s.pending=true;
-   if(dirty||s.last===-Infinity||s.pending&&(l===flashlight||now-s.last>=pressure*40)){
+   if(shifted||dirty||s.last===-Infinity||s.pending&&(l===flashlight||now-s.last>=pressure*40)){
     s.pending=false;l.shadow.needsUpdate=true;s.last=now;updates++
    }
   }
