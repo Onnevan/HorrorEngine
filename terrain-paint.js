@@ -1,7 +1,9 @@
 import * as T from 'three';
 import {texture,uv,vec2,vec4,float,normalMap} from 'three/tsl';
-import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6552';
-import {paintWeights,writeAlphas,mergeBounds,paintWet} from './terrain-mask.js?v=6552';
+import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6553';
+import {paintWeights,writeAlphas,mergeBounds,paintWet} from './terrain-mask.js?v=6553';
+
+import {terrainSampler,terrainRotation} from './terrain-variation.js?v=6553';
 
 const states=new WeakMap();
 // Keep coverage in CPU-owned bytes. Safari may discard a Canvas2D backing
@@ -21,25 +23,25 @@ function newState(d){
  return {d,w,h,metersW:d.w,metersH:d.depth,wet,maskUV,wetNode:texture(wet.map,maskUV),layers:[],byKey:new Map(),count:0,roughCount:0,paintList:d.paintLayers,roughList:d.roughStrokes,tileList:d.terrainTiles,mobile:terrainMobile()};
 }
 function wetRoughness(state,rough){return rough.mul(float(1).sub(state.wetNode.g)).add(state.wetNode.r)}
-function makeLayer(state,id,meters){
+function makeLayer(state,id,meters,rotation){
  const spec=terrainSpec(id,state.d),mask=dataMap(state.w,state.h,1,'Terreno · máscara '+id);
  const refs=[],get=(src,kind)=>{const a=acquireTerrainTexture(src,kind,id,spec);refs.push(a);return a.tex};
  const mat=new T.MeshStandardNodeMaterial({transparent:true,depthWrite:false,alphaTest:.003,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,roughness:1,metalness:0});
  mat.name='Terreno · '+id;
- const tileUV=uv().mul(vec2(1/meters,(spec.aspect||1)/meters));
+ const sample=terrainSampler(uv(),meters,spec.aspect||1,rotation);
  const albedo=get(spec.map,'map');mat.map=albedo;
- mat.colorNode=vec4(texture(albedo,tileUV).rgb,1);
+ mat.colorNode=vec4(sample.sample(albedo).rgb,1);
  if(spec.normal){
   const normal=get(spec.normal,'normal'),strength=spec.normalStrength??.8;
-  mat.normalNode=normalMap(texture(normal,tileUV).rgb,vec2(strength,spec.normalDX?-strength:strength));
+  mat.normalNode=normalMap(sample.normal(normal,spec.normalDX),vec2(strength));
  }
- const rough=spec.roughnessMap?texture(get(spec.roughnessMap,'roughness'),tileUV).g:float(spec.roughness??.9);
+ const rough=spec.roughnessMap?sample.sample(get(spec.roughnessMap,'roughness')).g:float(spec.roughness??.9);
  mat.roughnessNode=wetRoughness(state,rough);
- if(spec.ao&&!state.mobile)mat.aoNode=texture(get(spec.ao,'ao'),tileUV).r;
+ if(spec.ao&&!state.mobile)mat.aoNode=sample.sample(get(spec.ao,'ao')).r;
  const alpha=texture(mask.map,state.maskUV).r;
  // Height only affects soft edges, never an entirely painted or erased pixel.
  if(spec.height&&!state.mobile){
-  const height=texture(get(spec.height,'height'),tileUV).r;
+  const height=sample.sample(get(spec.height,'height')).r;
   mat.opacityNode=alpha.add(height.sub(.5).mul(alpha).mul(float(1).sub(alpha)).mul(.85)).clamp(0,1);
  }else mat.opacityNode=alpha;
  const layer={id,meters,mat,mask,pixels:mask.pixels,weights:new Float32Array(state.w*state.h),total:0,refs};
@@ -67,7 +69,7 @@ function attach(state,root,base){
 function applyWet(state,base){
  const d=state.d,strokes=d.roughStrokes||[];let changed=false;
  while(state.roughCount<strokes.length){
-  if(paintWet(state.wet.pixels,strokes[state.roughCount++],state.w,state.h,d.w,d.depth))changed=true;
+  if(paintWet(state.wet.pixels,strokes[state.roughCount++],state.w,state.h,d.w,d.depth,d.brushMasks))changed=true;
  }
  if(changed)state.wet.map.needsUpdate=true;
  if(!strokes.length)return;
@@ -104,11 +106,11 @@ export function updateTerrainPaint(d,root,base){
  while(state.count<strokes.length){
   const stroke=strokes[state.count++];let layer=null;
   if(stroke.id!==':clear'){
-   const meters=Math.max(.25,Math.min(40,Number(stroke.meters)||3)),key=JSON.stringify([stroke.id,meters]);
+   const meters=Math.max(.25,Math.min(40,Number(stroke.meters)||3)),rotation=terrainRotation(stroke.rotation),key=JSON.stringify([stroke.id,meters,rotation]);
    layer=state.byKey.get(key);
-   if(!layer){layer=makeLayer(state,stroke.id,meters);state.byKey.set(key,layer)}
+   if(!layer){layer=makeLayer(state,stroke.id,meters,rotation);state.byKey.set(key,layer)}
   }
-  const b=paintWeights(state.layers,layer,stroke,state.w,state.h,d.w,d.depth);if(b)dirty=mergeBounds(dirty,b);
+  const b=paintWeights(state.layers,layer,stroke,state.w,state.h,d.w,d.depth,d.brushMasks);if(b)dirty=mergeBounds(dirty,b);
  }
  if(dirty&&state.layers.length){
   // Full immutable-size buffers stay valid across a device reset. Only masks

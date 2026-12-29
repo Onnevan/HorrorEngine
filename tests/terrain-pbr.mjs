@@ -53,3 +53,25 @@ paintWet(wet,{...last,value:.8,alpha:.5},w,h,w,h);
 assert.equal(wet[leftIndex*2],previousWet[leftIndex*2]);assert.equal(wet[leftIndex*2+1],255);
 assert.equal(wet[rightIndex*2],102);assert.equal(wet[rightIndex*2+1],128);
 console.log('Full coverage buffers, non-overlapping dabs, replay and wetness: OK');
+
+// Custom asymmetric alpha rotates in brush-local coordinates, never in the
+// terrain UVs. The same stamp is applied to material, erase and wetness.
+const {BRUSH_SIZE,encodeBrush,imageBrush,brushPixels,stampSampler}=await import('../terrain-brush.js');
+const asym=new Uint8Array(BRUSH_SIZE**2);
+for(let y=0;y<BRUSH_SIZE;y++)for(let x=BRUSH_SIZE/2;x<BRUSH_SIZE;x++)asym[y*BRUSH_SIZE+x]=255;
+const custom=[{id:'alpha-test',alpha:encodeBrush(asym)}];
+const sample0=stampSampler({mask:'alpha-test',angle:0},custom),sample90=stampSampler({mask:'alpha-test',angle:90},custom);
+assert.equal(sample0(.5,0),1);assert.equal(sample0(-.5,0),0);assert.equal(sample90(0,.5),1);assert.equal(sample90(0,-.5),0);
+assert.deepEqual(brushPixels('alpha-test',JSON.parse(JSON.stringify(custom))),asym);
+const rgba=new Uint8ClampedArray(BRUSH_SIZE**2*4);rgba.fill(255);rgba[0]=rgba[1]=rgba[2]=0;
+assert.equal(imageBrush(rgba)[0],0);rgba[3]=37;assert.equal(imageBrush(rgba)[0],37);
+for(const mask of ['cloud','grunge','speckle','streak']){const p=brushPixels(mask);assert.ok(p.some(x=>x>100));assert.ok(p.some(x=>x===0))}
+const shape={...brush,mask:'alpha-test',angle:90};
+const stamped=layer();paintWeights([stamped],stamped,shape,w,h,w,h,custom);
+assert.ok(stamped.weights[5*w+4]>.9);assert.equal(stamped.weights[3*w+4],0);
+const water=new Uint8Array(w*h*2);paintWet(water,{...shape,value:.2},w,h,w,h,custom);
+assert.ok(water[(5*w+4)*2+1]>230);assert.equal(water[(3*w+4)*2+1],0);
+const replayed=layer();paintWeights([replayed],replayed,JSON.parse(JSON.stringify(shape)),w,h,w,h,JSON.parse(JSON.stringify(custom)));
+assert.deepEqual(stamped.weights,replayed.weights);
+paintWeights([stamped],null,shape,w,h,w,h,custom);assert.equal(stamped.weights[5*w+4],0);
+console.log('Imported and procedural masks, rotation, erase, wetness and deterministic replay: OK');

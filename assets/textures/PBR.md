@@ -13,3 +13,9 @@ Paint strokes retain their original material IDs and repeat scale in metres. Onl
 The nine built-in surfaces use CC0 Poly Haven textures (`stony_dirt_path`, `muddy_tracks`, `leafy_grass`, `gravel`, `asphalt_01`, `cobblestone_pavement`, `rocks_ground_05`, `sand_03`, `red_dirt_mud_01`) loaded on demand from the Poly Haven CDN. A simple fallback remains if a map is unavailable. The palette uses only albedo previews.
 
 Custom PBR materials accept albedo (required), normal, roughness, AO and height (optional), up to 2048 pixels per side. OpenGL normals are the default, with a DirectX green-channel switch. Images are stored locally in IndexedDB as content-addressed `hetex:` references; portable JSON and cloud upload include those assets automatically. In the terrain editor, an imported material can be edited without losing the strokes that use it.
+
+## Brush alpha and anti-tiling (Studio 0.65.53)
+
+Surface painting, erasing and wetness share the brush alpha, angle, random angle and spacing controls. Built-in alpha stamps are deterministic; an imported PNG/WebP with transparency uses alpha, while an opaque image uses grayscale luminance (white deposits paint). Imported alpha is resampled to 128×128 and saved once per terrain (up to 16 masks); each dab saves its mask ID and actual angle. Old dabs use the original circular brush.
+
+Optional material rotation (±45°, ±90°, ±180°) uses deterministic triangular blending of three rotated and phase-shifted samples in terrain UV space. The same coordinates are used for each PBR map, and normals are rotated back into the original tangent basis. Rotation is off by default to preserve directional patterns and the mobile performance budget. It is captured with each stroke; repaint or erase a region to change its sampling settings. Different material/repetition/rotation combinations use separate coverage layers.
