@@ -108,6 +108,17 @@ export function driveWriter(key){
  }
 }
 
+// The editor can retry a public download using the owner's active session.
+// Build the endpoint from a validated file id and never forward arbitrary query parameters.
+export function readWithDrive(url,range,signal){
+ if(!auth||auth.expires<=Date.now())return null;
+ const file=driveRef(url);
+ if(!file)return null;
+ return fetch(root+'/'+file.id+'?alt=media',{
+  headers:{Authorization:'Bearer '+auth.token,...(range?{Range:range}:{})},
+  signal,cache:'no-store',credentials:'omit',redirect:'error'
+ });
+}
 export function setupDrive(){
  const defaults={enabled:true,client:'176763305090-jajp5t404uvaqjqell6e12o1f15ek0qu.apps.googleusercontent.com',key:'AIzaSyApd4LltPtqu9TcFDO_VT8-TYK6EZcJTeE'};
  const el=id=>document.getElementById(id);
@@ -170,7 +181,12 @@ export function setupDrive(){
   document.body.append(d);d.showModal();google().catch(e=>note.textContent=e.message)
  }
  el('heDrive').onclick=open;refresh();
- return {logout(){auth=null;refresh()},writer(){
+ return {async connectReader(){
+  if(!config.enabled){open();throw Error('Activa Google Drive y pulsa Reintentar modelos.')}
+  if(!window.google?.accounts?.oauth2){await google();throw Error('Google listo. Pulsa Conectar Drive y reintentar otra vez.')}
+  try{await authorize(config.client);if(!ready())throw Error('Autorización no disponible.')}
+  finally{refresh()}
+ },logout(){auth=null;refresh()},writer(){
   if(!config.enabled)return null;
   if(!ready()){open();return false}
   return driveWriter(config.key)
