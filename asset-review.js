@@ -1,6 +1,6 @@
 // Compare project assets by immutable content id, across local and cloud URLs.
 export function versionOf(path){
- return /(?:^heglb:|\/)([a-f0-9]{64})(?:\.glb)?$/i.exec(path||'')?.[1]?.toLowerCase()||path||'';
+ return /(?:^heglb:|\/|#)([a-f0-9]{64})(?:\.glb)?$/i.exec(path||'')?.[1]?.toLowerCase()||path||'';
 }
 export function updateGroup(objects,match,model,clips){
  const ids=new Set(),missing=new Set();let repaired=0;
@@ -39,7 +39,7 @@ export function reviewModels(local,remote,files){
  const short=v=>/^[0-9a-f]{64}$/.test(v)?v.slice(0,8):'externo';
  for(const [v,name] of a.models){
   if(!b.models.has(v))added.push(name+' · '+short(v));
-  if(/^[0-9a-f]{64}$/.test(v)&&!files.has('projects/assets/'+v+'.glb'))pending.push(name);
+  if(/^[0-9a-f]{64}$/.test(v)&&!b.models.has(v)&&!files.has('projects/assets/'+v+'.glb'))pending.push(name);
  }
  for(const [id,x] of a.refs){
   const before=b.refs.get(id);if(before&&before.v!==x.v)changed.push(x.name+' · '+short(before.v)+' → '+short(x.v));
