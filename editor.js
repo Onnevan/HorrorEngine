@@ -1,6 +1,6 @@
 var lastBudgetScene;
 import {monitor} from './performance-budget.js?v=654';
-import {trimModels} from './model-assets.js?v=6548';
+import {trimModels} from './model-assets.js?v=6549';
 import {compound,proxyBoxes,defaultTolerance,preview} from './compound-collider.js?v=653';
 import {versionOf,updateGroup} from './asset-review.js?v=6538';
 import {profileNames,profileDefaults,normalizeProfiles,automaticProfile,resolveProfile,applyProfile,setEffectQuality} from './graphics-profiles.js?v=6534';
@@ -39,7 +39,7 @@ import {doorAssembly,syncDoors} from './doors.js?v=06234';
 import {createTimeline} from './timeline.js?v=516';
 import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
 import {events,conditions,actions} from './logic.js?v=648';
-import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6548';
+import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6549';
 import {library,publish,localWorld,saveWorld} from './level-library.js?v=647';
 import {catalog,material,materialId,materialName,materialKeys,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=437';
 import {generateBuilding} from './generator.js?v=41';
@@ -77,13 +77,43 @@ function checkpoint(){
 function status(t){$('status').textContent=t}let assetSafe=startupSafe,assetRequest=0;const recovery=document.createElement('div');recovery.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#292929;color:white;padding:12px;border:1px solid #999;border-radius:8px;max-width:90vw;display:none';const recoveryText=document.createElement('span'),recoverButton=document.createElement('button'),reloadGPU=document.createElement('button');reloadGPU.textContent='Guardar borrador y recargar';reloadGPU.onclick=()=>{if(save())location.reload();else assetError('No se pudo guardar. Exporta antes de recargar.')};recoverButton.textContent='Modo seguro (sin modelos)';recovery.append(recoveryText,document.createElement('br'),recoverButton,reloadGPU);document.body.append(recovery);
 const failedModels=new Map(),retryModels=document.createElement('button');
 retryModels.type='button';retryModels.hidden=true;retryModels.textContent='Reintentar modelos';
-retryModels.onclick=()=>{failedModels.clear();retryModels.hidden=true;recovery.style.display='none';status('Reintentando modelos…');build()};
-recovery.append(retryModels);
+retryModels.onclick=()=>{failedModels.clear();updateModelButtons();retryModels.hidden=true;recovery.style.display='none';status('Reintentando modelos…');build()};
+const connectModels=document.createElement('button'),chooseModels=document.createElement('button'),filesGLB=document.createElement('input');
+connectModels.type=chooseModels.type='button';
+connectModels.textContent='Conectar Drive y reintentar';chooseModels.textContent='Cargar GLB desde Archivos';
+filesGLB.type='file';filesGLB.multiple=true;filesGLB.hidden=true;
+const missingDrive=()=>[...failedModels.keys()].filter(src=>typeof src==='string'&&src.startsWith('https://www.googleapis.com/drive/v3/files/')&&/#[a-f0-9]{64}\.glb$/i.test(src));
+function updateModelButtons(){connectModels.hidden=chooseModels.hidden=!missingDrive().length}
+connectModels.onclick=async()=>{
+ connectModels.disabled=true;
+ try{
+  if(!window.heConnectDriveReader)throw Error('Espera a que termine de cargar el editor.');
+  await window.heConnectDriveReader();
+  retryModels.click();
+ }catch(e){assetError(e)}finally{connectModels.disabled=false}
+};
+chooseModels.onclick=()=>filesGLB.click();
+filesGLB.onchange=async()=>{
+ const files=Array.from(filesGLB.files||[]);filesGLB.value='';
+ if(!files.length)return;
+ const needed=missingDrive(),names=needed.map(src=>failedModels.get(src)+' · '+src.split('#')[1].slice(0,8));
+ let matched=false;
+ try{
+  for(const file of files){
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+   if(needed.some(src=>src.endsWith('#'+hash+'.glb'))){await storeModel(file);matched=true}
+  }
+  if(matched)retryModels.click();
+  else assetError('El GLB no coincide. Busca el original en HorrorEngine Demo · '+names.join(', '));
+ }catch(e){assetError(e)}
+};
+updateModelButtons();
+recovery.append(retryModels,connectModels,chooseModels,filesGLB);
 function reportModelFailure(d,error){
  const source=visualSource(d);
  if(failedModels.has(source))return;
  failedModels.set(source,d.name||d.id);
- retryModels.hidden=false;
+ retryModels.hidden=false;updateModelButtons();
  assetError('Modelo '+(d.name||d.id)+' · '+error.message+' · Pendientes: '+failedModels.size);
 }
 function assetError(e){recoveryText.textContent=String(e?.message||e);recovery.style.display='block';status(recoveryText.textContent)}recoverButton.onclick=()=>{if(gpuStopped){if(save()){const url=new URL(location.href);url.searchParams.set('safe','1');url.searchParams.set('v','6538');location.href=url.href}else assetError('No se pudo guardar. Exporta antes de recargar.');return}assetSafe=true;assetRequest++;pending=null;recovery.style.display='none';fxFailed=true;gpuReduced=true;editorFX?.dispose?.();editorFX=null;scene.fog=null;scene.fogNode=null;renderer.setPixelRatio(.5);renderer.shadowMap.enabled=false;resize();build();renderer.setAnimationLoop(editorFrame);status('Modo seguro: modelos ocultos, sombras y postprocesado desactivados')};window.addEventListener('unhandledrejection',e=>{if(window.heRecoverGPU?.(e.reason)){e.preventDefault();return}assetError(e.reason)});window.addEventListener('error',e=>{if(e.message&&!window.heRecoverGPU?.(e.error||e.message))assetError(e.message)});
@@ -100,7 +130,7 @@ function build(){if($('brushPanel')?.dataset.ready&&$('landBrush').value==='pain
  if(previewId!==selected||!data.some(d=>d.id===previewId)){audition.clear();previewId=null}
 if(window.heTimeline){window.heTimeline.pause();restorePreview();}const env=data.find(d=>d.type==='Entorno');perspective.far=env?Math.max(500,Math.hypot(env.w,env.depth)*5):250;perspective.updateProjectionMatrix();animatedLights.length=0;syncDoors(data);outdoorLighting(scene,data,$('lighting').checked);workLight.visible=sun.visible=!$('lighting').checked;gizmo.detach();pruneImages(data);
 for(const root of group.children)if(root.imageMesh){const m=root.imageMesh;m.geometry.dispose();m.material.dispose()}
-for(const root of group.children){const helper=root.userData.navSkeletonHelper;if(helper){scene.remove(helper);helper.geometry.dispose();helper.material.dispose()}if(!root.userData.hasVisualAsset){root.traverse(o=>{if(o.geometry&&!o.userData.sharedGeometry)o.geometry.dispose()})}else root.traverse(o=>{o.userData.animationController?.stop();if(o.userData.colliderOutline){o.geometry?.dispose();o.material?.dispose()}});}group.clear();meshes.clear();if(lastBudgetScene!==data){const currentSources=new Set(data.map(visualSource));for(const src of failedModels.keys())if(!currentSources.has(src))failedModels.delete(src);if(!failedModels.size&&!retryModels.hidden){retryModels.hidden=true;if(!gpuStopped)recovery.style.display='none'}trimModels(new Set(data.map(visualSource).filter(Boolean)));lastBudgetScene=data}for(const d of data){if(d.type==='Entorno')continue;if(mode==='plan'&&((d.level||'base')!==activeLevel||d.type==='Techo'&&d.id!==selected))continue;const root=new T.Group();root.position.set(d.x,d.y,d.z);root.rotation.y=d.rot*Math.PI/180;orientGround(d,root);root.userData.id=d.id;root.userData.hasVisualAsset=!!visualSource(d);root.userData.vpClass=vpCategory(d);group.add(root);meshes.set(d.id,root);
+for(const root of group.children){const helper=root.userData.navSkeletonHelper;if(helper){scene.remove(helper);helper.geometry.dispose();helper.material.dispose()}if(!root.userData.hasVisualAsset){root.traverse(o=>{if(o.geometry&&!o.userData.sharedGeometry)o.geometry.dispose()})}else root.traverse(o=>{o.userData.animationController?.stop();if(o.userData.colliderOutline){o.geometry?.dispose();o.material?.dispose()}});}group.clear();meshes.clear();if(lastBudgetScene!==data){const currentSources=new Set(data.map(visualSource));for(const src of failedModels.keys())if(!currentSources.has(src))failedModels.delete(src);updateModelButtons();if(!failedModels.size&&!retryModels.hidden){retryModels.hidden=true;if(!gpuStopped)recovery.style.display='none'}trimModels(new Set(data.map(visualSource).filter(Boolean)));lastBudgetScene=data}for(const d of data){if(d.type==='Entorno')continue;if(mode==='plan'&&((d.level||'base')!==activeLevel||d.type==='Techo'&&d.id!==selected))continue;const root=new T.Group();root.position.set(d.x,d.y,d.z);root.rotation.y=d.rot*Math.PI/180;orientGround(d,root);root.userData.id=d.id;root.userData.hasVisualAsset=!!visualSource(d);root.userData.vpClass=vpCategory(d);group.add(root);meshes.set(d.id,root);
 if(blockView&&blockEligible(d)){root.userData.hasVisualAsset=false;root.add(new T.Mesh(blockGeometry(T,d),new T.MeshStandardMaterial({color:d.color??0x929da5,roughness:1})));}else if(d.type==='Enfermera'||d.type==='NavPoint'||(d.type==='Personaje'&&!visualSource(d)))root.add(navMarker(d));
 else if(d.type==='Partículas'){const marker=new T.Mesh(new T.OctahedronGeometry(.23),new T.MeshBasicMaterial({color:0xb7a3ff,wireframe:true}));root.add(marker);}
 else if(d.type==='Sonido'){
