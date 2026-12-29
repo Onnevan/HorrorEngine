@@ -26,13 +26,30 @@ export function paintWeights(layers,target,dab,w,h,metersW,metersH){
 // Convert composited coverage to conditional alpha for fixed draw order. A layer
 // behind B contributes wA after B has been drawn, not wA*(1-wB) a second time.
 export function writeAlphas(layers,b,w){
+ const changed=new Set();
  for(let y=b.top;y<b.bottom;y++)for(let x=b.left;x<b.right;x++){
-  const i=y*w+x,j=i*4;let remaining=1;
+  const i=y*w+x;let remaining=1;
   for(let l=layers.length-1;l>=0;l--){
    const layer=layers[l],weight=Math.max(0,Math.min(remaining,layer.weights[i]));
    const alpha=remaining>1e-6?Math.round(255*weight/remaining):0,d=layer.pixels;
-   d[j]=d[j+1]=d[j+2]=alpha;d[j+3]=255;
+   if(d[i]!==alpha){d[i]=alpha;changed.add(layer)}
    remaining-=weight;
   }
  }
+ return changed;
+}
+// Store premultiplied roughness in R and coverage in G. The same source-over
+// rule as material paint, without a Canvas2D backing store or color conversion.
+export function paintWet(pixels,dab,w,h,metersW,metersH){
+ if(!Number.isFinite(dab.r)||dab.r<=0)return false;
+ const b=dabBounds(dab,w,h,metersW,metersH),hard=Math.max(0,Math.min(.95,(Number(dab.hard)||0)*.95)),opacity=Math.max(0,Math.min(1,Number(dab.alpha)||0)),value=Math.max(0,Math.min(1,Number(dab.value)||0));
+ let changed=false;
+ for(let y=b.top;y<b.bottom;y++)for(let x=b.left;x<b.right;x++){
+  const distance=Math.hypot((x+.5-b.x)/b.rx,(y+.5-b.y)/b.ry);
+  if(distance>=1)continue;
+  const a=opacity*(distance<=hard?1:(1-distance)/(1-hard)),i=(y*w+x)*2;
+  const v=Math.round(pixels[i]*(1-a)+255*value*a),coverage=Math.round(pixels[i+1]*(1-a)+255*a);
+  if(pixels[i]!==v||pixels[i+1]!==coverage){pixels[i]=v;pixels[i+1]=coverage;changed=true}
+ }
+ return changed;
 }

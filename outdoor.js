@@ -83,9 +83,9 @@ export function orientGround(d,root){
   root.position.addScaledVector(n,d.h/2);root.position.y-=d.h/2
  }
 }
-export {terrainTile,setTerrainQuality} from './terrain-materials.js?v=6551';
-export {releaseTerrainPaint} from './terrain-paint.js?v=6551';
-import {updateTerrainPaint} from './terrain-paint.js?v=6551';
+export {terrainTile,setTerrainQuality} from './terrain-materials.js?v=6552';
+export {releaseTerrainPaint,refreshTerrainPaint} from './terrain-paint.js?v=6552';
+import {updateTerrainPaint} from './terrain-paint.js?v=6552';
 export function updateGround(d,root,paint){
  const base=root?.children.find(o=>o.userData.terrainBase);if(!base)return;
  const g=base.geometry;

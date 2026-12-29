@@ -42,15 +42,11 @@ async function loadImage(src){
  const im=new Image();im.crossOrigin='anonymous';im.src=await textureURL(src);
  await im.decode();return im;
 }
-const previews=new Map();
-export function terrainTile(id,refresh=()=>{},d){
- const spec=terrainSpec(id,d,'1k'),key=spec.map||id;
- if(previews.has(key)){const p=previews.get(key);if(p.pending)p.wait.add(refresh);return p.canvas}
- const c=fallback(id,spec),item={canvas:c,pending:!!spec.map,wait:new Set([refresh])};previews.set(key,item);
- if(spec.map)loadImage(spec.map).then(im=>{c.getContext('2d').drawImage(im,0,0,c.width,c.height);}).catch(e=>console.warn('Vista previa de terreno',id,e)).finally(()=>{
-  item.pending=false;for(const f of item.wait)f();item.wait.clear();
- });
- return c;
+export function terrainTile(id,d){
+ const spec=terrainSpec(id,d,'1k'),built=builtins[id];
+ const color='#'+(spec.color??0x70624e).toString(16).padStart(6,'0');
+ const src=built?Promise.resolve('https://cdn.polyhaven.com/asset_img/thumbs/'+built[0]+'.png?height=128'):spec.map?textureURL(spec.map):Promise.resolve('');
+ return {color,src};
 }
 const textures=new Map();
 export function acquireTerrainTexture(src,kind,id,spec){
