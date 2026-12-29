@@ -5,3 +5,11 @@ Edit assets/catalog.json. Each material can use procedural:true for generated ma
 ```json
 {"procedural":false,"map":"assets/textures/stone/albedo.jpg","normal":"assets/textures/stone/normal.png","roughnessMap":"assets/textures/stone/roughness.jpg","height":"assets/textures/stone/height.png","ao":"assets/textures/stone/ao.jpg","roughness":1,"metalness":0,"normalStrength":0.8,"bumpScale":0.025}
 ```
+
+## Terrain painting (Studio 0.65.51)
+
+Paint strokes retain their original material IDs and repeat scale in metres. Only coverage is stored in terrain-wide masks. Albedo, normal and roughness are sampled as repeatable PBR textures at their own resolution. Desktop profiles use 2K with AO and height-assisted soft transitions; Mobile uses 1K and omits the optional AO and height samples. Wetness strokes mix with each material's own roughness. The base terrain is retained when paint is erased.
+
+The nine built-in surfaces use CC0 Poly Haven textures (`stony_dirt_path`, `muddy_tracks`, `leafy_grass`, `gravel`, `asphalt_01`, `cobblestone_pavement`, `rocks_ground_05`, `sand_03`, `red_dirt_mud_01`) loaded on demand from the Poly Haven CDN. A simple fallback remains if a map is unavailable. The palette uses only albedo previews.
+
+Custom PBR materials accept albedo (required), normal, roughness, AO and height (optional), up to 2048 pixels per side. OpenGL normals are the default, with a DirectX green-channel switch. Images are stored locally in IndexedDB as content-addressed `hetex:` references; portable JSON and cloud upload include those assets automatically. In the terrain editor, an imported material can be edited without losing the strokes that use it.

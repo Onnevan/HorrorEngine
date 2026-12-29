@@ -1,5 +1,5 @@
 import {driveRef,verifyPublic} from './drive-demo.js?v=6538';
-import {isModelRef,modelBlob} from './model-storage.js?v=1';
+import {isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6551';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
 const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','he-prefabs-v1','horror-themes-v1'];
@@ -31,7 +31,7 @@ async function digest(bytes){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 }
 async function bytesOf(url,large=false){
- if(isModelRef(url)){const blob=await modelBlob(url);if(!large&&blob.size>=100*1024*1024)throw Error('Recurso de 100 MiB o más');return [new Uint8Array(await blob.arrayBuffer()),blob.type]}
+ if(isModelRef(url)||isTextureRef(url)){const blob=await (isTextureRef(url)?textureBlob(url):modelBlob(url));if(!large&&blob.size>=100*1024*1024)throw Error('Recurso de 100 MiB o más');return [new Uint8Array(await blob.arrayBuffer()),blob.type]}
  const r=await fetch(url);
  if(!r.ok&&driveRef(url))throw Error('Recurso inaccesible en Drive '+r.status);
  if(!r.ok)throw Error('Recurso inaccesible '+r.status+' '+url.slice(-75));
@@ -42,10 +42,10 @@ async function bytesOf(url,large=false){
 export async function embed(p,linked=false){
  const cache=new Map();
  return mapStrings(structuredClone(p),async url=>{
-  const drive=driveRef(url);if(!drive&&!url.startsWith(prefix)&&!url.startsWith('blob:')&&!isModelRef(url))return url;
+  const drive=driveRef(url);if(!drive&&!url.startsWith(prefix)&&!url.startsWith('blob:')&&!isModelRef(url)&&!isTextureRef(url))return url;
   if(!cache.has(url)){
    if(drive&&linked&&!p.media?.[url]?.startsWith('audio/')){await verifyPublic(url);cache.set(url,url);return url}
-   const [bytes,type]=await bytesOf(url,!!drive||isModelRef(url));
+   const [bytes,type]=await bytesOf(url,!!drive||isModelRef(url)||isTextureRef(url));
    if(drive&&drive.hash!==await digest(bytes))throw Error('Archivo de Drive modificado');
    if(url.startsWith(prefix)&&url.slice(prefix.length, prefix.length+64)!==await digest(bytes))throw Error('Hash incorrecto '+url);
    cache.set(url,linked&&url.startsWith(prefix)&&!(p.media?.[url]||type).startsWith('audio/')?url:'data:'+(p.media?.[url]||type)+';base64,'+b64(bytes));
@@ -129,7 +129,7 @@ export async function upload(project,token,progress,expected,drive=null){
    if(project.media?.[url])p.media[url]=project.media[url];
    return url;
   }
-  if(!/^(blob|data):/.test(url)&&!isModelRef(url))return url;
+  if(!/^(blob|data):/.test(url)&&!isModelRef(url)&&!isTextureRef(url))return url;
   if(seen.has(url))return seen.get(url);
   const [bytes,type]=await bytesOf(url,!!drive),hash=await digest(bytes);
   const ext=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','model/gltf+json':'gltf','audio/wav':'wav','audio/ogg':'ogg','audio/mpeg':'mp3','audio/mp4':'m4a','audio/flac':'flac','audio/aac':'aac'})[type.split(';')[0]]||'glb';

@@ -1,4 +1,4 @@
-import {material,catalog} from './visuals.js?v=437';
+import {material} from './visuals.js?v=437';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 export function outdoorSettings(objects){return objects.find(d=>d.type==='Entorno')}
@@ -83,152 +83,9 @@ export function orientGround(d,root){
   root.position.addScaledVector(n,d.h/2);root.position.y-=d.h/2
  }
 }
-const painted=new WeakMap(),tiles=new Map();
-export function terrainTile(id,refresh=()=>{},d){
- const spec=d?.terrainTiles?.find(q=>q.id===id)||catalog.materials[id];
- if(tiles.has(id)){
-  const item=tiles.get(id);if(item.wait)item.wait.add(refresh);return item.canvas
- }
- const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
- const side=id.startsWith('user-')?512:256;
- canvas.width=canvas.height=side;
- const item={canvas};tiles.set(id,item);
- const rgb=({':road':[137,108,78],':bog':[59,61,40],':grass':[83,104,55],':gravel':[122,120,112],':asphalt':[69,72,76],':pavers':[141,135,124],':rock':[113,106,98],':sand':[206,177,128],':mud':[85,60,43]})[id]||[112,98,78];
- let seed=3187;
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
- const img=ctx.createImageData(256,256);
- for(let y=0;y<256;y++)for(let x=0;x<256;x++){
-  const a=x*Math.PI/128,b=y*Math.PI/128,k=(y*256+x)*4;
-  const grain=(rand()-.5)*(id===':gravel'?93:38)+9*Math.sin(a*3+Math.sin(b*5))*Math.cos(b*2)+7*Math.cos(9*b+4*Math.sin(a*2));
-  for(let i=0;i<3;i++)img.data[k+i]=rgb[i]+grain;
-  img.data[k+3]=255
- }
- ctx.putImageData(img,0,0);
- if(side>256)ctx.drawImage(canvas,0,0,256,256,0,0,side,side);
- for(let i=0;i<900;i++){
-  ctx.fillStyle=rand()<.5?'#231c1650':'#e1d7af45';ctx.beginPath();
-  ctx.ellipse(rand()*256,rand()*256,id===':gravel'?3:1,id===':grass'?5:1.6,rand()*Math.PI,0,7);ctx.fill()
- }
- if(id===':asphalt'){
-  ctx.fillStyle='#14171b42';
-  for(let i=0;i<2;i++)ctx.fillRect(44+i*130,0,35,256);
-  ctx.fillStyle='#d5ccad';ctx.fillRect(125,40,6,128);
-  for(let i=0;i<190;i++){ctx.fillStyle='#30333870';ctx.fillRect(124+rand()*7,40+rand()*128,2,2)}
- }
- if(id===':pavers'){
-  for(let row=0;row<8;row++)for(let col=-1;col<4;col++){
-   const x=col*64+row%2*32,y=row*32;
-   ctx.fillStyle='rgba(38,32,28,'+rand()*.32+')';ctx.fillRect(x,y,64,32);
-   ctx.strokeStyle='#39362f';ctx.lineWidth=2;ctx.strokeRect(x,y,64,32);
-   ctx.strokeStyle='#d8d1bc88';ctx.lineWidth=1;ctx.strokeRect(x+2,y+2,60,28)
-  }
-  for(let y=32;y<256;y+=64)ctx.drawImage(canvas,224,y,32,32,0,y,32,32)
- }
- if(id===':rock'||id===':mud'){
-  const points=Array.from({length:id===':rock'?21:43},()=>[rand()*256,rand()*256,rand()]);
-  const layer=ctx.getImageData(0,0,256,256);
-  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
-   let near=Infinity,next=Infinity,tone=0;
-   for(let j=0;j<points.length;j++){
-    const pt=points[j],dx=Math.abs(x-pt[0]),dy=Math.abs(y-pt[1]),dist=Math.min(dx,256-dx)**2+Math.min(dy,256-dy)**2;
-    if(dist<near){next=near;near=dist;tone=pt[2]}else if(dist<next)next=dist
-   }
-   const edge=Math.sqrt(next)-Math.sqrt(near);
-   const v=id===':rock'?tone*48-20-Math.max(0,8-edge)*7:Math.sin(edge*.18)*5-Math.max(0,1.3-edge)*18;
-   for(let j=0;j<3;j++)layer.data[(y*256+x)*4+j]+=v
-  }
-  ctx.putImageData(layer,0,0)
- }
- if(spec?.map){
-  const im=new Image();im.crossOrigin='anonymous';item.wait=new Set([refresh]);
-  im.onload=()=>{ctx.drawImage(im,0,0,side,side);const wait=item.wait;delete item.wait;for(const f of wait)f()};
-  im.onerror=()=>{delete item.wait;console.warn('Textura de terreno no disponible',id)};
-  im.src=spec.map
- }
- return canvas
-}
-function paintSurface(d){
- let state=painted.get(d);
- if(!state){
-  const canvas=document.createElement('canvas'),scale=Math.min(16,2048/Math.max(d.w,d.depth));
-  canvas.width=Math.ceil(d.w*scale);canvas.height=Math.ceil(d.depth*scale);
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-  map.repeat.set(1/d.w,1/d.depth);
-  const mat=new T.MeshStandardMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,roughness:.94});
-  state={ctx:canvas.getContext('2d'),mat,count:0,refresh:()=>{state.count=0;paintSurface(d)}};
-  painted.set(d,state)
- }
- const {ctx,mat}=state;
- if(state.count===d.paintLayers.length)return mat;
- if(!state.count)ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
- ctx.setTransform(ctx.canvas.width/d.w,0,0,ctx.canvas.height/d.depth,ctx.canvas.width/2,ctx.canvas.height/2);
- while(state.count<d.paintLayers.length){
-  const {x,z,r,hard,alpha,id,meters}=d.paintLayers[state.count++];
-  const tile=terrainTile(id,state.refresh,d),pat=ctx.createPattern(tile,'repeat');
-  pat.setTransform(new DOMMatrix().scale(meters/tile.width));
-  const mask=ctx.createRadialGradient(x,z,0,x,z,r);
-  mask.addColorStop(0,'black');mask.addColorStop(hard*.95,'black');mask.addColorStop(1,'transparent');
-  ctx.save();ctx.globalAlpha=alpha;
-  if(id===':clear'){ctx.globalCompositeOperation='destination-out';ctx.fillStyle=mask;ctx.fillRect(x-r,z-r,2*r,2*r)}
-  else{
-   const unit=ctx.canvas.width/d.w,size=Math.ceil(r*2*unit)+2;
-   const tmp=state.tmp??=document.createElement('canvas');
-   if(tmp.width!==size||tmp.height!==size)tmp.width=tmp.height=size;else{const old=tmp.getContext('2d');old.setTransform(1,0,0,1,0,0);old.clearRect(0,0,size,size);old.globalCompositeOperation='source-over'}
-   const c=tmp.getContext('2d');c.setTransform(unit,0,0,unit,(r-x)*unit,(r-z)*unit);
-   c.fillStyle=pat;c.fillRect(x-r,z-r,2*r,2*r);
-   c.globalCompositeOperation='destination-in';c.fillStyle=mask;c.fillRect(x-r,z-r,2*r,2*r);
-   ctx.drawImage(tmp,x-r,z-r,size/unit,size/unit)
-  }
-  ctx.restore()
- }
- mat.map.needsUpdate=true;return mat
-}
-
-const roughSurfaces=new WeakMap();
-function applyRoughness(d,root,base){
- let state=roughSurfaces.get(d);
- if(!state){
-  const canvas=document.createElement('canvas'),s=Math.min(10,1024/Math.max(d.w,d.depth));
-  canvas.width=Math.ceil(d.w*s);canvas.height=Math.ceil(d.depth*s);
-  const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);
-  texture.repeat.set(1/d.w,1/d.depth);
-  const original=base.material;
-  state={ctx,texture,original,count:0,material:original.clone()};
-  roughSurfaces.set(d,state)
- }
- if(base.material!==state.material&&base.material!==state.original){
-  state.original=base.material;state.material=base.material.clone();state.count=0
- }
- const {ctx,texture,original,material}=state;
- const canvas=ctx.canvas;
- if(!state.count){
-  const grey=Math.round(255*original.roughness);
-  ctx.fillStyle='rgb('+grey+','+grey+','+grey+')';ctx.fillRect(0,0,canvas.width,canvas.height);
-  const src=original.roughnessMap;
-  if(src?.image?.width){
-   const pat=ctx.createPattern(src.image,'repeat');
-   pat.setTransform(new DOMMatrix().scale(canvas.width/(src.image.width*d.w*src.repeat.x),canvas.height/(src.image.height*d.depth*src.repeat.y)));
-   ctx.fillStyle=pat;ctx.fillRect(0,0,canvas.width,canvas.height)
-  }
- }
- if(state.count<d.roughStrokes.length){
-  ctx.save();ctx.setTransform(canvas.width/d.w,0,0,canvas.height/d.depth,canvas.width/2,canvas.height/2);
-  while(state.count<d.roughStrokes.length){
-   const {x,z,r,hard,alpha,value}=d.roughStrokes[state.count++];
-   const c=Math.round(value*255),rgb=c+','+c+','+c;
-   const grad=ctx.createRadialGradient(x,z,0,x,z,r);
-   grad.addColorStop(0,'rgb('+rgb+')');grad.addColorStop(.95*hard,'rgb('+rgb+')');grad.addColorStop(1,'rgba('+rgb+',0)');
-   ctx.globalAlpha=alpha;ctx.fillStyle=grad;ctx.fillRect(x-r,z-r,2*r,2*r)
-  }
-  ctx.restore();texture.needsUpdate=true
- }
- base.material=material;
- for(const mesh of root.children)if(mesh===base||mesh.userData.terrainPaint){
-  const m=mesh.material;
-  if(m.roughnessMap!==texture){m.roughnessMap=texture;m.roughness=1;m.needsUpdate=true}
- }
-}
-
+export {terrainTile,setTerrainQuality} from './terrain-materials.js?v=6551';
+export {releaseTerrainPaint} from './terrain-paint.js?v=6551';
+import {updateTerrainPaint} from './terrain-paint.js?v=6551';
 export function updateGround(d,root,paint){
  const base=root?.children.find(o=>o.userData.terrainBase);if(!base)return;
  const g=base.geometry;
@@ -237,12 +94,5 @@ export function updateGround(d,root,paint){
   for(let i=0;i<p.count;i++)p.setY(i,terrainHeight(d,p.getX(i),p.getZ(i)));
   p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox();return
  }
- if(d.paintLayers?.length){
-  const mat=paintSurface(d);
-  if(!root.children.some(o=>o.userData.terrainPaint)){
-   const layer=new T.Mesh(g,mat);layer.userData.terrainPaint=true;layer.userData.sharedGeometry=true;
-   layer.receiveShadow=true;layer.raycast=()=>{};root.add(layer)
-  }
- }
- if(d.roughStrokes?.length)applyRoughness(d,root,base)
+ updateTerrainPaint(d,root,base);
 }

@@ -11,7 +11,7 @@ import {hierarchyInspector,moveChildren} from './hierarchy.js?v=2';
 import {prefabInspector,componentInspector,changeComponent,syncPrefabProperties,readPrefabs as readModules,storeModule,instantiatePrefab,publishPrefabProperties} from './components.js?v=6';
 import {structureUI} from './structure-groups.js?v=1';
 import {structuralPanel} from './structural-edit.js?v=2';
-import {storeModel,modelURL,migrateLegacyModels} from './model-storage.js?v=1';
+import {storeModel,modelURL,migrateLegacyModels,storeTexture} from './model-storage.js?v=6551';
 import {particleInspector,createParticles} from './particles.js?v=7';
 let particlePreview=null;
 import {physicsInspector} from './physics.js?v=2';
@@ -19,12 +19,12 @@ import {testDraft} from './test-storage.js?v=1';
 import {navInspector,navMarker} from './nav-tools.js?v=621';
 import {playerRow,inspectPlayer,playerStart} from './player.js?v=6532';
 import {hudLayoutEditor} from './game-controls.js?v=640';
-import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=6532';
+import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=6551';
 import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=599';
 import {outliner,materialPanel} from './studio-panels.js?v=617';
 import {groups,defaults as extraPost,effective,capture,playerMotionKeys} from './post-settings.js?v=647';
 import {outdoorPerformance} from './outdoor-performance.js?v=650';
-import {generateOutdoor,outdoorLighting as buildSky,outdoorPlaceholder,terrainHeight,sculpt,settle,orientGround,updateGround,updateSkyBody,terrainTile} from './outdoor.js?v=6546';
+import {generateOutdoor,outdoorLighting as buildSky,outdoorPlaceholder,terrainHeight,sculpt,settle,orientGround,updateGround,updateSkyBody,terrainTile,releaseTerrainPaint,setTerrainQuality} from './outdoor.js?v=6551';
 import {themeRole,builtinThemes,applyTheme,captureThemeSlot,readThemes,saveThemes} from './themes.js?v=06234';
 import {readPrefabs,savePrefabs,capturePrefab,applyPrefab,detachPrefab} from './prefabs.js?v=1';
 import {registerAsset,registerAssets} from './asset-registry.js?v=1';
@@ -125,12 +125,12 @@ if(mode==='3d'&&!previewId&&!replacementPreview&&!colliderEditId&&!window.heReco
  list();inspector();refreshColliders(affected);return;
 }
 build()}const animatedLights=[];let modulePlacing=false;let replacementPreview=null,replacementToken=0;let blockView=false,blockShape='box';let designSnap=false,designLocal=false,designSurface=false;
-function build(){if($('brushPanel')?.dataset.ready&&$('landBrush').value==='paint')terrainPalette();clearReplacementPreview();if(selectionAnchor!==selected||!selected){selectionSet=new Set(selected?[selected]:[]);selectionAnchor=selected}
+function build(){try{setTerrainQuality(resolveProfile(localWorld().postGlobal?.gameGraphicsProfiles).id)}catch{}if($('brushPanel')?.dataset.ready&&$('landBrush').value==='paint')terrainPalette();clearReplacementPreview();if(selectionAnchor!==selected||!selected){selectionSet=new Set(selected?[selected]:[]);selectionAnchor=selected}
  particlePreview?.dispose();particlePreview=null;
  if(previewId!==selected||!data.some(d=>d.id===previewId)){audition.clear();previewId=null}
 if(window.heTimeline){window.heTimeline.pause();restorePreview();}const env=data.find(d=>d.type==='Entorno');perspective.far=env?Math.max(500,Math.hypot(env.w,env.depth)*5):250;perspective.updateProjectionMatrix();animatedLights.length=0;syncDoors(data);outdoorLighting(scene,data,$('lighting').checked);workLight.visible=sun.visible=!$('lighting').checked;gizmo.detach();pruneImages(data);
 for(const root of group.children)if(root.imageMesh){const m=root.imageMesh;m.geometry.dispose();m.material.dispose()}
-for(const root of group.children){const helper=root.userData.navSkeletonHelper;if(helper){scene.remove(helper);helper.geometry.dispose();helper.material.dispose()}if(!root.userData.hasVisualAsset){root.traverse(o=>{if(o.geometry&&!o.userData.sharedGeometry)o.geometry.dispose()})}else root.traverse(o=>{o.userData.animationController?.stop();if(o.userData.colliderOutline){o.geometry?.dispose();o.material?.dispose()}});}group.clear();meshes.clear();if(lastBudgetScene!==data){const currentSources=new Set(data.map(visualSource));for(const src of failedModels.keys())if(!currentSources.has(src))failedModels.delete(src);updateModelButtons();if(!failedModels.size&&!retryModels.hidden){retryModels.hidden=true;if(!gpuStopped)recovery.style.display='none'}trimModels(new Set(data.map(visualSource).filter(Boolean)));lastBudgetScene=data}for(const d of data){if(d.type==='Entorno')continue;if(mode==='plan'&&((d.level||'base')!==activeLevel||d.type==='Techo'&&d.id!==selected))continue;const root=new T.Group();root.position.set(d.x,d.y,d.z);root.rotation.y=d.rot*Math.PI/180;orientGround(d,root);root.userData.id=d.id;root.userData.hasVisualAsset=!!visualSource(d);root.userData.vpClass=vpCategory(d);group.add(root);meshes.set(d.id,root);
+for(const root of group.children){if(root.userData.terrainPaintData&&!data.includes(root.userData.terrainPaintData))releaseTerrainPaint(root);const helper=root.userData.navSkeletonHelper;if(helper){scene.remove(helper);helper.geometry.dispose();helper.material.dispose()}if(!root.userData.hasVisualAsset){root.traverse(o=>{if(o.geometry&&!o.userData.sharedGeometry)o.geometry.dispose()})}else root.traverse(o=>{o.userData.animationController?.stop();if(o.userData.colliderOutline){o.geometry?.dispose();o.material?.dispose()}});}group.clear();meshes.clear();if(lastBudgetScene!==data){const currentSources=new Set(data.map(visualSource));for(const src of failedModels.keys())if(!currentSources.has(src))failedModels.delete(src);updateModelButtons();if(!failedModels.size&&!retryModels.hidden){retryModels.hidden=true;if(!gpuStopped)recovery.style.display='none'}trimModels(new Set(data.map(visualSource).filter(Boolean)));lastBudgetScene=data}for(const d of data){if(d.type==='Entorno')continue;if(mode==='plan'&&((d.level||'base')!==activeLevel||d.type==='Techo'&&d.id!==selected))continue;const root=new T.Group();root.position.set(d.x,d.y,d.z);root.rotation.y=d.rot*Math.PI/180;orientGround(d,root);root.userData.id=d.id;root.userData.hasVisualAsset=!!visualSource(d);root.userData.vpClass=vpCategory(d);group.add(root);meshes.set(d.id,root);
 if(blockView&&blockEligible(d)){root.userData.hasVisualAsset=false;root.add(new T.Mesh(blockGeometry(T,d),new T.MeshStandardMaterial({color:d.color??0x929da5,roughness:1})));}else if(d.type==='Enfermera'||d.type==='NavPoint'||(d.type==='Personaje'&&!visualSource(d)))root.add(navMarker(d));
 else if(d.type==='Partículas'){const marker=new T.Mesh(new T.OctahedronGeometry(.23),new T.MeshBasicMaterial({color:0xb7a3ff,wireframe:true}));root.add(marker);}
 else if(d.type==='Sonido'){
@@ -464,7 +464,7 @@ window.heSaveProject=()=>save();function save(){
 $('export').onclick=async()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await portable({version:3,objects:data,levels,post}),null,2)],{type:'application/json'}));a.download='level.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){status(e.message)}};
 $('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const v=await portable(JSON.parse(await $('file').files[0].text()),true);if(!Array.isArray(v.objects)||v.objects.some(d=>!defs[d.type]||!['x','y','z','w','h','depth','rot','color'].every(k=>Number.isFinite(d[k]))))throw Error();checkpoint();data=v.objects;loadPost(v.post);levels=v.levels||[{id:'base',name:'Planta baja',height:0}];activeLevel=levels[0].id;refreshLevels();selected=null;build()}catch{status('JSON no válido')}};
 async function openGame(url){if(leavingEditor)return;leavingEditor=true;status('Liberando GPU del editor…');renderer.setAnimationLoop(null);shutdownShelf();await settleGPU(renderer,500);editorFX?.dispose?.();editorFX=null;releaseRenderer(renderer);location.href=url}window.addEventListener('pageshow',e=>{if(e.persisted&&leavingEditor)location.reload()});
-$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6550&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
+$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6551&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
 function refreshLevels(){$('level').replaceChildren();for(const l of levels){const o=document.createElement('option');o.value=l.id;o.textContent=l.name+' · '+l.height+' m';$('level').append(o)}$('level').value=activeLevel;const h=levels.find(l=>l.id===activeLevel)?.height||0;$('targetLevel').replaceChildren();for(const l of levels.filter(l=>l.height>h)){const o=document.createElement('option');o.value=l.id;o.textContent=l.name;$('targetLevel').append(o)}top.position.y=h+30;plane.constant=-h;scene.children.find(o=>o.type==='GridHelper').position.y=h}
 $('level').onchange=()=>{activeLevel=$('level').value;selected=null;chainEnd=null;refreshLevels();build()};$('addLevel').onclick=()=>{const name=prompt('Nombre de la planta','Planta '+levels.length);if(!name)return;const raw=prompt('Cota en metros',String(Math.max(...levels.map(l=>l.height))+3));if(raw===null||!Number.isFinite(Number(raw)))return;checkpoint();activeLevel=uid();levels.push({id:activeLevel,name,height:Number(raw)});selected=null;chainEnd=null;refreshLevels();build()};
 try{const m=localWorld().scenes[localStorage.getItem('horror-active-scene')];data=structuredClone(m?.objects??JSON.parse(localStorage.getItem('horror-level')||'[]'));levels=structuredClone(m?.levels??JSON.parse(localStorage.getItem('horror-levels')||'null')??levels);activeLevel=levels[0].id}catch{}
@@ -492,6 +492,7 @@ $('lighting').onchange=()=>{
  else{viewportStyle=full?'full':'texture';shadeUI();build()}
 };
 shadeUI();
+const terrainClayHidden=new T.MeshBasicMaterial({visible:false});
 function drawViewport(){
  if(mode!=='3d'||viewportStyle==='full'||viewportStyle==='texture'){renderer.render(scene,camera);return}
  const replacement=viewportStyle==='wire'?shadeWire:shadeClay;
@@ -499,6 +500,7 @@ function drawViewport(){
  try{
   renderer.shadowMap.enabled=false;
   group.traverseVisible(o=>{
+   if(o.userData.terrainPaint){shadeStack.push(o,o.material);o.material=terrainClayHidden;return}
    if(!o.isMesh||o.material?.visible===false||o.material?.opacity===0||o.material?.isMeshBasicMaterial&&!o.material.map)return;
    shadeStack.push(o,o.material);
    o.material=replacement;
@@ -620,7 +622,7 @@ function recoverGPU(error){
 window.heRecoverGPU=recoverGPU;
 const editorBudget=monitor($('profileMode').closest('section'),true);
 function editorFrame(){if(leavingEditor||gpuRetryPending||gpuStopped||document.hidden||!gate?.ready())return;const now=performance.now();profiler.begin(now);const dt=Math.min(.05,(now-navLast)/1000);navLast=now;padTick(now);tickAnimations(group,dt);profiler.mark('Animaciones e input');if(mode!=='3d'||editingText())navKeys.clear();else if(!transforming&&navKeys.size){perspective.getWorldDirection(navForward);if(!flyLook)navForward.y=0;if(navForward.lengthSq()<1e-8)navForward.set(0,0,-1);navForward.normalize();navRight.crossVectors(navForward,perspective.up).normalize();navDelta.set(0,0,0).addScaledVector(navForward,Number(navKeys.has('KeyW'))-Number(navKeys.has('KeyS'))).addScaledVector(navRight,Number(navKeys.has('KeyD'))-Number(navKeys.has('KeyA')));navDelta.y=Number(navKeys.has('KeyE'))-Number(navKeys.has('KeyQ'));if(navDelta.lengthSq()>0){navDelta.normalize().multiplyScalar(dt*(navKeys.has('ShiftLeft')||navKeys.has('ShiftRight')?15:5));perspective.position.add(navDelta);orbit.target.add(navDelta)}}if(orbit.enabled)orbit.update();for(const {d,l} of animatedLights)animateLight(T,l,d,now/1000);profiler.mark('Cámara y luces');try{vpDraw(dt);gate.submitted();profiler.mark('Envío render CPU');profiler.end();editorBudget(now,renderer,meshes,data,editorQuality.id);if(gpuAwaitFrame){gpuAwaitFrame=false;recovery.style.display='none';status('GPU: render recuperado en modo ligero (modelos visibles; sin efectos ni sombras).')}}catch(e){if(!recoverGPU(e)){renderer.setAnimationLoop(null);console.error('Render del editor',e);assetError((isGPUFault(e)?'GPU: ':'Editor: ')+String(e?.message||e)+' · Render detenido. Intenta modo seguro o guarda y recarga.')}}}watchDevice(renderer);renderer.setAnimationLoop(editorFrame);
-let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6550&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
+let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6551&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
 
 const customModels=[];try{customModels.push(...JSON.parse(localStorage.getItem('horror-custom-models')||'[]'))}catch{}
 const libraryModels=registerAssets([...(catalog.models||[]),...customModels]);let chosenAsset=null;
@@ -862,7 +864,7 @@ function worldUI(){window.heWorldReady=true;window.heLoadScene=id=>action(async(
 $('worldSave').onclick=()=>action(async()=>{const id=$('worldId').value.trim();if(!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('ID: letras minúsculas, números, guiones');const w=localWorld();if(w.scenes[id]&&!confirm('¿Actualizar mapa '+id+'?'))return;w.scenes[id]={name:$('worldName').value.trim()||id,objects:structuredClone(data),levels:structuredClone(levels),post:structuredClone(post)};w.initial ||=id;saveWorld(w);activeSceneId=id;localStorage.setItem('horror-active-scene',id);worldUI();$('worldMaps').value=id;status('Mapa local guardado')});
 $('worldOpen').onclick=()=>action(async()=>activateScene($('worldMaps').value));
 $('worldInitial').onclick=()=>action(async()=>{const w=localWorld();if(!w.scenes[$('worldMaps').value])return;w.initial=$('worldMaps').value;saveWorld(w);worldUI()});
-$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6550&world=local&level='+encodeURIComponent(id))}};
+$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6551&world=local&level='+encodeURIComponent(id))}};
 $('worldPortal').onclick=()=>{choose('Portal');status('Coloca portal en el visor')};worldUI();
 $('worldNew').onclick=()=>action(async()=>{const name=prompt('Nombre de la nueva escena');if(!name?.trim())return;if(!activeSceneId&&data.length&&!adoptDraft())return;persistActiveScene();const w=localWorld(),id=crypto.randomUUID();w.scenes[id]={name:name.trim(),objects:[],levels:[{id:'base',name:'Planta 0',height:0}],post:{player:{lampItem:'Linterna',lampStartOwned:false}}};w.initial ||=id;saveWorld(w);activateScene(id);showTab(3)});
 $('worldRename').onclick=()=>action(async()=>{const w=localWorld(),m=w.scenes[activeSceneId];if(!m)return;const n=prompt('Nombre de escena',m.name);if(!n?.trim())return;m.name=n.trim();saveWorld(w);$('worldName').value=m.name;worldUI()});
@@ -929,7 +931,7 @@ let profileDraft=normalizeProfiles(),editingProfile='standard';
 function renderProfileFields(){const p=profileDraft.profiles[editingProfile];for(const [key,value] of Object.entries(p))$('profile_'+key).value=String(value);$('profileDetected').textContent='Este dispositivo: '+profileNames[automaticProfile()];}
 function readProfileFields(){const p=profileDraft.profiles[editingProfile];for(const [key,value] of Object.entries(p)){const el=$('profile_'+key);p[key]=typeof value==='number'?Number(el.value):el.value;}profileDraft=normalizeProfiles(profileDraft);}
 function refreshProfiles(){profileDraft=normalizeProfiles(localWorld().postGlobal?.gameGraphicsProfiles);$('profileMode').value=profileDraft.mode;editingProfile=profileNames[profileDraft.mode]?profileDraft.mode:automaticProfile();$('profileEdit').value=editingProfile;renderProfileFields();}
-document.querySelector('[data-tab="13"]').addEventListener('click',refreshProfiles);$('profileEdit').onchange=()=>{readProfileFields();editingProfile=$('profileEdit').value;renderProfileFields()};$('profileMode').onchange=()=>{profileDraft.mode=$('profileMode').value};$('profileReset').onclick=()=>{profileDraft.profiles[editingProfile]={...profileDefaults[editingProfile]};renderProfileFields()};$('profileSave').onclick=()=>{try{readProfileFields();profileDraft.mode=$('profileMode').value;const w=localWorld();w.postGlobal??={};w.postGlobal.gameGraphicsProfiles=normalizeProfiles(profileDraft);saveWorld(w);editorQuality=resolveProfile(w.postGlobal.gameGraphicsProfiles);if(editorFX){setEffectQuality(editorFX,previewQualityPost(post));editorFX.setPost(previewQualityPost(post))}window.dispatchEvent(new Event('he-change'));status('Perfiles gráficos guardados en el proyecto');}catch(e){status('Error guardando perfiles: '+e.message)}};
+document.querySelector('[data-tab="13"]').addEventListener('click',refreshProfiles);$('profileEdit').onchange=()=>{readProfileFields();editingProfile=$('profileEdit').value;renderProfileFields()};$('profileMode').onchange=()=>{profileDraft.mode=$('profileMode').value};$('profileReset').onclick=()=>{profileDraft.profiles[editingProfile]={...profileDefaults[editingProfile]};renderProfileFields()};$('profileSave').onclick=()=>{try{readProfileFields();profileDraft.mode=$('profileMode').value;const w=localWorld();w.postGlobal??={};w.postGlobal.gameGraphicsProfiles=normalizeProfiles(profileDraft);saveWorld(w);editorQuality=resolveProfile(w.postGlobal.gameGraphicsProfiles);build();if(editorFX){setEffectQuality(editorFX,previewQualityPost(post));editorFX.setPost(previewQualityPost(post))}window.dispatchEvent(new Event('he-change'));status('Perfiles gráficos guardados en el proyecto');}catch(e){status('Error guardando perfiles: '+e.message)}};
 const gameGraphicsDefaults={"gi":true,"giQuality":"high","giResolution":1,"giSampling":"world","giRadius":4,"giIntensity":20,"giMultiplier":1,"aoIntensity":1,"giDenoise":true,"giTemporal":true,"giDenoiseRadius":2,"giDenoiseStrength":1,"ssr":true,"ssrQuality":"optimized","ssrMultiplier":1,"ssrOpacity":1,"renderScale":1};function refreshGameGraphics(){const g=localWorld().postGlobal?.gameGraphics;$('gameGraphicsEnabled').checked=!!g;for(const [k,v] of Object.entries(gameGraphicsDefaults)){const el=$('game_'+k),value=g?.[k]??v;if(el.type==='checkbox')el.checked=!!value;else el.value=value}}document.querySelector('[data-tab="13"]').addEventListener('click',refreshGameGraphics);$('gameGraphicsFields').addEventListener('change',()=>{$('gameGraphicsEnabled').checked=true});$('gameGraphicsSave').onclick=()=>{try{const w=localWorld();w.postGlobal??={};if($('gameGraphicsEnabled').checked){const g={};for(const [k,v] of Object.entries(gameGraphicsDefaults)){const el=$('game_'+k);g[k]=typeof v==='boolean'?el.checked:typeof v==='number'?Math.max(Number(el.min||0),Math.min(Number(el.max||Infinity),Number(el.value)||0)):el.value}w.postGlobal.gameGraphics=g}else delete w.postGlobal.gameGraphics;saveWorld(w);window.dispatchEvent(new Event('he-change'));status($('gameGraphicsEnabled').checked?'Configuración global del juego activa · pendiente de publicar':'Configuración global desactivada · se usan los ajustes de cada escena')}catch(e){status('Error guardando propiedades: '+e.message)}};document.querySelector('[data-tab="12"]').addEventListener('click',landscapeUI);$('landBrush').onchange=()=>{choose('Seleccionar',null,$('landBrush').value);$('landBrush').blur()};
 let flattenHeight;
 modeStyle.textContent+=`
@@ -985,9 +987,10 @@ modeStyle.textContent+=`
 #tileFiles[hidden],#removeTile[hidden],#roughPanel[hidden]{display:none}
 `;
 const tileSelect=$('paintTile');
+const editTile=document.createElement('button');editTile.type='button';editTile.textContent='Editar material importado';editTile.hidden=true;$('removeTile').before(editTile);
 function tileSelection(){
  for(const button of $('tileList').children)button.setAttribute('aria-pressed',String(button.dataset.tile===tileSelect.value));
- $('removeTile').hidden=brushMenu.value!=='paint'||!tileSelect.value.startsWith('user-')
+ $('removeTile').hidden=editTile.hidden=brushMenu.value!=='paint'||!tileSelect.value.startsWith('user-')
 }
 function terrainPalette(preferred=tileSelect.value){
  const t=data.find(d=>d.terrain);
@@ -999,6 +1002,7 @@ function terrainPalette(preferred=tileSelect.value){
   if(!o.value.startsWith(':')&&!o.value.startsWith('user-'))continue;
   const btn=document.createElement('button'),c=document.createElement('canvas');
   c.width=c.height=88;btn.type='button';btn.dataset.tile=o.value;btn.title=o.text;
+  const custom=t?.terrainTiles?.find(q=>q.id===o.value);if(custom)btn.title=o.text+' · '+[custom.map&&'Albedo',custom.normal&&'Normal',custom.roughnessMap&&'Roughness',custom.ao&&'AO',custom.height&&'Height'].filter(Boolean).join(' / ');
   const tile=terrainTile(o.value,()=>{if(btn.isConnected)c.getContext('2d').drawImage(tile,0,0,88,88)},t);
   c.getContext('2d').drawImage(tile,0,0,88,88);
   btn.append(c,o.text);btn.onclick=()=>{tileSelect.value=o.value;tileSelection()};
@@ -1007,27 +1011,63 @@ function terrainPalette(preferred=tileSelect.value){
  tileSelection()
 }
 tileSelect.onchange=tileSelection;
-$('addTile').onclick=()=>$('tileFiles').click();
+// Keep large PBR images out of localStorage and project undo snapshots.
+async function importTerrainMap(file,kind){
+ if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('Selecciona una imagen PNG, JPG o WebP');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;await img.decode();
+  const scale=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const type=kind==='map'?'image/webp':'image/png';
+  const blob=await new Promise(ok=>c.toBlob(ok,type,.93));
+  if(!blob)throw Error('No se pudo convertir '+file.name);
+  return {ref:await storeTexture(blob),aspect:c.width/c.height};
+ }finally{URL.revokeObjectURL(url)}
+}
+const pbrDialog=document.createElement('dialog');
+pbrDialog.style.cssText='max-width:min(460px,90vw);max-height:85vh;overflow:auto;background:#20242a;color:#eee;border:1px solid #667;padding:16px';
+pbrDialog.innerHTML='<form method="dialog" style="display:grid;gap:10px"><b>Importar material PBR del terreno</b><label>Nombre<input name="name" type="text" placeholder="Material"></label><label>Albedo / color (obligatorio)<input name="map" type="file" accept="image/png,image/jpeg,image/webp" required></label><label>Normal<input name="normal" type="file" accept="image/png,image/jpeg,image/webp"></label><label><input name="normalDX" type="checkbox"> Normal DirectX (invertir canal verde)</label><label>Roughness<input name="roughnessMap" type="file" accept="image/png,image/jpeg,image/webp"></label><label>Ambient occlusion<input name="ao" type="file" accept="image/png,image/jpeg,image/webp"></label><label>Height / desplazamiento<input name="height" type="file" accept="image/png,image/jpeg,image/webp"></label><small>Hasta 2048 px. Los mapas ausentes usan valores neutros; Height mejora las mezclas con calidad de escritorio.</small><output name="message"></output><div style="display:flex;gap:8px"><button type="button" name="cancel">Cancelar</button><button type="submit" class="primary">Importar material</button></div></form>';
+document.body.append(pbrDialog);
+const pbrForm=pbrDialog.querySelector('form'),pbrFields=pbrForm.elements;let editingTile=null;
+function showTerrainMaterial(id=null){
+ const t=data.find(d=>d.terrain);if(!t||visualSource(t))return status('Selecciona una escena con terreno generado');
+ pbrForm.reset();editingTile=t.terrainTiles?.find(q=>q.id===id)||null;
+ pbrFields.map.required=!editingTile;pbrFields.name.value=editingTile?.name||'';pbrFields.normalDX.checked=!!editingTile?.normalDX;
+ pbrFields.message.textContent=editingTile?'Selecciona solo los mapas que deseas sustituir. Se conservan los trazos.':'';
+ pbrDialog.showModal();
+}
+$('addTile').onclick=()=>showTerrainMaterial();
+editTile.onclick=()=>showTerrainMaterial(tileSelect.value);
+pbrFields.cancel.onclick=()=>pbrDialog.close();
+pbrForm.onsubmit=async e=>{
+ e.preventDefault();const t=data.find(d=>d.terrain);if(!t||visualSource(t))return status('Selecciona una escena con terreno generado');
+ const button=pbrForm.querySelector('[type=submit]');button.disabled=true;pbrFields.cancel.disabled=true;
+ try{
+  const map=pbrFields.map.files[0],item={...(editingTile||{id:'user-'+uid(),roughness:.9,normalStrength:.8}),name:pbrFields.name.value.trim()||editingTile?.name||map?.name.replace(/\.[^.]+$/,'')||'Material',normalDX:pbrFields.normalDX.checked};
+  for(const key of ['map','normal','roughnessMap','ao','height']){
+   const file=pbrFields[key].files[0];if(!file)continue;
+   pbrFields.message.textContent='Importando '+key+'…';const result=await importTerrainMap(file,key);
+   item[key]=result.ref;if(key==='map')item.aspect=result.aspect;
+  }
+  if(!data.includes(t))throw Error('La escena ha cambiado');
+  checkpoint();
+  t.terrainTiles=editingTile?t.terrainTiles.map(q=>q.id===item.id?item:q):[...(t.terrainTiles||[]),item];
+  if(editingTile&&meshes.has(t.id))updateGround(t,meshes.get(t.id),true);
+  terrainPalette(item.id);pbrDialog.close();
+  status('Material PBR añadido · Guarda el proyecto para conservarlo');
+ }catch(err){pbrFields.message.textContent=err.message}finally{button.disabled=false;pbrFields.cancel.disabled=false}
+};
 $('tileFiles').onchange=async e=>{
- const files=[...e.target.files];e.target.value='';
- const t=data.find(d=>d.terrain);
+ const files=[...e.target.files];e.target.value='';const t=data.find(d=>d.terrain);
  if(!t||visualSource(t))return status('Selecciona una escena con terreno generado');
- const incoming=[];
- for(const file of files){
-  const url=URL.createObjectURL(file);
-  try{
-   if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('Formato no admitido');
-   const img=new Image();img.src=url;await img.decode();
-   const c=document.createElement('canvas');c.width=c.height=Math.min(512,Math.max(img.naturalWidth,img.naturalHeight));
-   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-   let map=c.toDataURL('image/webp',.84);
-   if(!map.startsWith('data:image/webp'))map=c.toDataURL('image/jpeg',.87);
-   incoming.push({id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,''),map})
-  }catch{status('No se pudo importar '+file.name);return}finally{URL.revokeObjectURL(url)}
- }
- if(!incoming.length||!data.includes(t))return;
- checkpoint();(t.terrainTiles??=[]).push(...incoming);terrainPalette(incoming[0].id);
- status('Texturas añadidas · '+incoming.length+' · Guarda el proyecto para conservarlas')
+ try{
+  const incoming=[];
+  for(const file of files){const result=await importTerrainMap(file,'map');incoming.push({id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,''),map:result.ref,aspect:result.aspect})}
+  if(!incoming.length||!data.includes(t))return;
+  checkpoint();(t.terrainTiles??=[]).push(...incoming);terrainPalette(incoming[0].id);status('Texturas añadidas · '+incoming.length+' · Guarda el proyecto');
+ }catch(err){status(err.message)}
 };
 $('removeTile').onclick=()=>{
  const t=data.find(d=>d.terrain),id=tileSelect.value;
@@ -1054,13 +1094,13 @@ function brushUI(){
  $('normalPanel').hidden=!['trees','scatter'].includes(kind);
  $('paintPanel').hidden=kind!=='paint';
  $('roughPanel').hidden=kind!=='rough';
- if(kind==='paint')terrainPalette();else $('removeTile').hidden=true;
+ if(kind==='paint')terrainPalette();else $('removeTile').hidden=editTile.hidden=true;
  const opacity=['paint','unpaint','rough'].includes(kind);
  $('landStrength').max=opacity?1:5;
  if(opacity&&Number($('landStrength').value)>1)$('landStrength').value=1;
  $('landStrength').parentElement.hidden=kind==='erase';
  $('strengthLabel').textContent=distribution?'Densidad':opacity?'Opacidad (0–1)':'Fuerza';
- $('brushHelp').textContent=({flatten:'El primer toque fija la altura de todo el trazo.',smooth:'Pasa varias veces para reducir irregularidades.',crease:'Excava una hendidura con bordes elevados.',scatter:'Elige un objeto de la escena. El giro parte de su orientación.',paint:'Usa Texturas o Iluminación para ver la pintura. Los trazos se mezclan por opacidad.',rough:'Menos rugosidad da más brillo. Usa Iluminación completa y una luz lateral para ver el efecto.',unpaint:'Recupera la superficie original.'})[kind]||'Arrastra en planta o en 3D. Deshacer revierte el último trazo.'
+ $('brushHelp').textContent=({flatten:'El primer toque fija la altura de todo el trazo.',smooth:'Pasa varias veces para reducir irregularidades.',crease:'Excava una hendidura con bordes elevados.',scatter:'Elige un objeto de la escena. El giro parte de su orientación.',paint:'Pinta materiales PBR repetibles. Ajusta la repetición en metros; la humedad se pinta por separado.',rough:'Menos rugosidad da más brillo. Usa Iluminación completa y una luz lateral para ver el efecto.',unpaint:'Recupera la superficie original.'})[kind]||'Arrastra en planta o en 3D. Deshacer revierte el último trazo.'
 }
 for(const [id,m] of Object.entries(catalog.materials))if(typeof m.map==='string')$('paintTile').add(new Option(m.name||id.replaceAll('_',' '),id));
 $('brushStop').onclick=exitMode;

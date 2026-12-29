@@ -42,6 +42,29 @@ export async function modelURL(src){
  if(!urls.has(src))urls.set(src,modelBlob(src).then(b=>URL.createObjectURL(b)).catch(e=>{urls.delete(src);throw e}));
  return urls.get(src);
 }
+// Terrain maps use the same content-addressed IndexedDB store, with a
+// separate namespace so no texture can be mistaken for a GLB.
+const texturePrefix='hetex:',texturePattern=/^hetex:[a-f0-9]{64}$/;
+export function isTextureRef(value){return typeof value==='string'&&texturePattern.test(value)}
+export async function storeTexture(blob){
+ if(!(blob instanceof Blob)||!blob.size||!/^image\/(png|jpeg|webp)$/.test(blob.type))throw Error('Mapa de textura inválido');
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+ const ref=texturePrefix+hash;
+ if(!await transaction('readonly',s=>s.getKey(ref)))await transaction('readwrite',s=>s.put(blob,ref));
+ return ref;
+}
+export async function textureBlob(ref){
+ if(!isTextureRef(ref))throw Error('Referencia de textura inválida');
+ const blob=await transaction('readonly',s=>s.get(ref));
+ if(!blob)throw Error('Textura local no encontrada. Importa una copia del proyecto o el material: '+ref.slice(0,22));
+ return blob;
+}
+const textureURLs=new Map();
+export async function textureURL(src){
+ if(!isTextureRef(src))return src;
+ if(!textureURLs.has(src))textureURLs.set(src,textureBlob(src).then(b=>URL.createObjectURL(b)).catch(e=>{textureURLs.delete(src);throw e}));
+ return textureURLs.get(src);
+}
 function dataURL(blob){return new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>no(reader.error);reader.readAsDataURL(blob)})}
 function isEmbeddedModel(value,key){
  return typeof value==='string'&&['src','path'].includes(key)&&/^data:(?:model\/gltf-binary|application\/(?:octet-stream|gltf-buffer)|);base64,/i.test(value);
@@ -50,8 +73,16 @@ function isEmbeddedModel(value,key){
 // A remote URL remains untouched. Non-GLB binary strings are preserved.
 export async function portableModels(value,importing=false,{keepRefs=false}={}){
  const seen=new Map();
- async function visit(v,key){
+ async function visit(v,key,inTerrain=false){
   if(typeof v==='string'){
+   if(isTextureRef(v)){
+    if(!seen.has(v))seen.set(v,textureBlob(v).then(b=>importing||keepRefs?v:dataURL(b)));
+    return seen.get(v);
+   }
+   if(importing&&inTerrain&&['map','normal','roughnessMap','ao','height'].includes(key)&&/^data:image\/(png|jpeg|webp);base64,/i.test(v)){
+    if(!seen.has(v))seen.set(v,fetch(v).then(r=>r.blob()).then(storeTexture));
+    return seen.get(v);
+   }
    if(isModelRef(v)){
     if(!seen.has(v))seen.set(v,modelBlob(v).then(b=>importing||keepRefs?v:dataURL(b)));
     return seen.get(v);
@@ -66,7 +97,7 @@ export async function portableModels(value,importing=false,{keepRefs=false}={}){
    }
    return v;
   }
-  if(v&&typeof v==='object')for(const k of Object.keys(v))v[k]=await visit(v[k],k);
+  if(v&&typeof v==='object')for(const k of Object.keys(v))v[k]=await visit(v[k],k,inTerrain||k==='terrainTiles');
   return v;
  }
  return visit(value,'');
