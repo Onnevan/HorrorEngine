@@ -75,3 +75,30 @@ const replayed=layer();paintWeights([replayed],replayed,JSON.parse(JSON.stringif
 assert.deepEqual(stamped.weights,replayed.weights);
 paintWeights([stamped],null,shape,w,h,w,h,custom);assert.equal(stamped.weights[5*w+4],0);
 console.log('Imported and procedural masks, rotation, erase, wetness and deterministic replay: OK');
+
+// A completed directional stroke has a constant-width mask and longitudinal
+// UVs. Replaying a curve must not erase unrelated material coverage.
+const {paintPath,unpackPathUV,pathExtent}=await import('../terrain-path.js');
+const pw=48,ph=48,n=pw*ph;
+const pathLayer=()=>({weights:new Float32Array(n),pixels:new Uint8Array(n*4),stride:4,total:0,direction:{pixels:new Uint8Array(n*4)}});
+const plain=()=>({weights:new Float32Array(n),pixels:new Uint8Array(n),total:0});
+const background=plain(),route=pathLayer(),all=[background,route];
+const oldDab={x:-15,z:-15,r:3,hard:1,alpha:1};
+writeAlphas(all,paintWeights(all,background,oldDab,pw,ph,pw,ph),pw);
+const oldPixels=background.pixels.slice();
+const routeStroke={path:[{x:0,z:-10},{x:0,z:0},{x:10,z:0}],r:3,alpha:1,hard:1};
+const region2=paintPath(all,route,routeStroke,pw,ph,pw,ph);assert.ok(region2);writeAlphas(all,region2,pw);
+assert.deepEqual(background.pixels,oldPixels);
+const at=(x,z)=>Math.floor(z+ph/2)*pw+Math.floor(x+pw/2);
+const p1=at(.5,-8.5),p2=at(.5,-2.5),p3=at(8.5,.5);
+assert.ok(route.pixels[p1*4]>240&&route.pixels[p2*4]>240&&route.pixels[p3*4]>240);
+assert.equal(route.pixels[at(5,5)*4],0);
+const e=pathExtent(pw,ph),uv1=unpackPathUV(route.direction.pixels,p1*4,e),uv2=unpackPathUV(route.direction.pixels,p2*4,e),uv3=unpackPathUV(route.direction.pixels,p3*4,e);
+assert.ok(Math.abs(uv2[1]-uv1[1]-6)<.02);assert.ok(uv3[1]>uv2[1]);assert.ok(Math.abs(Math.abs(uv1[0])-.5)<.01);
+assert.ok(route.pixels[p1*4+1]<5&&Math.abs(route.pixels[p1*4+2]-128)<2);
+assert.ok(Math.abs(route.pixels[p3*4+1]-128)<2&&route.pixels[p3*4+2]<5);
+const again=pathLayer();writeAlphas([again],paintPath([again],again,JSON.parse(JSON.stringify(routeStroke)),pw,ph,pw,ph),pw);
+assert.deepEqual(again.pixels,route.pixels);assert.deepEqual(again.direction.pixels,route.direction.pixels);
+writeAlphas(all,paintWeights(all,null,{x:.5,z:-8.5,r:1,hard:1,alpha:1},pw,ph,pw,ph),pw);
+assert.equal(route.pixels[p1*4],0);assert.ok(route.pixels[p3*4]>240);
+console.log('Directional path coverage, continuous UVs, curved tangents, preservation, erase and replay: OK');

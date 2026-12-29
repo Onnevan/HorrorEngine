@@ -1,4 +1,4 @@
-import {stampSampler} from './terrain-brush.js?v=6553';
+import {stampSampler} from './terrain-brush.js?v=6554';
 // Coverage is independent of texture pixels. Source-over painting preserves the base,
 // even when different materials and tile scales are painted over one another.
 export function dabBounds(dab,w,h,metersW,metersH){
@@ -34,7 +34,7 @@ export function writeAlphas(layers,b,w){
   for(let l=layers.length-1;l>=0;l--){
    const layer=layers[l],weight=Math.max(0,Math.min(remaining,layer.weights[i]));
    const alpha=remaining>1e-6?Math.round(255*weight/remaining):0,d=layer.pixels;
-   if(d[i]!==alpha){d[i]=alpha;changed.add(layer)}
+   const k=i*(layer.stride||1);if(d[k]!==alpha){d[k]=alpha;changed.add(layer)}
    remaining-=weight;
   }
  }
