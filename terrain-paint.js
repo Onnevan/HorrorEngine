@@ -1,11 +1,12 @@
 import * as T from 'three';
 import {texture,uv,vec2,vec3,vec4,float,normalMap} from 'three/tsl';
-import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6554';
-import {paintWeights,writeAlphas,mergeBounds,paintWet} from './terrain-mask.js?v=6554';
+import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6555';
+import {paintWeights,writeAlphas,mergeBounds,paintWet,dabBounds} from './terrain-mask.js?v=6555';
 
-import {terrainSampler,terrainRotation} from './terrain-variation.js?v=6554';
+import {terrainSampler,terrainRotation} from './terrain-variation.js?v=6555';
 
-import {paintPath,pathExtent,PATH_U_RANGE} from './terrain-path.js?v=6554';
+import {paintPath,pathExtent,PATH_U_RANGE} from './terrain-path.js?v=6555';
+import {compositeTerrain} from './terrain-preview.js?v=6555';
 const states=new WeakMap();
 // Keep coverage in CPU-owned bytes. Safari may discard a Canvas2D backing
 // store after GPU pressure; a dirty rect would then restore only the last dab.
@@ -46,7 +47,7 @@ function makeLayer(state,id,meters,rotation,directional){
   const normal=get(spec.normal,'normal'),strength=spec.normalStrength??.8;
   mat.normalNode=normalMap(sample.normal(normal,spec.normalDX),vec2(strength));
  }
- const rough=spec.roughnessMap?sample.sample(get(spec.roughnessMap,'roughness')).g:float(spec.roughness??.9);
+ const roughMap=spec.roughnessMap?get(spec.roughnessMap,'roughness'):null,rough=roughMap?sample.sample(roughMap).g:float(spec.roughness??.9);
  mat.roughnessNode=wetRoughness(state,rough);
  if(spec.ao&&!state.mobile)mat.aoNode=sample.sample(get(spec.ao,'ao')).r;
  const alpha=maskNode.r;
@@ -55,12 +56,12 @@ function makeLayer(state,id,meters,rotation,directional){
   const height=sample.sample(get(spec.height,'height')).r;
   mat.opacityNode=alpha.add(height.sub(.5).mul(alpha).mul(float(1).sub(alpha)).mul(.85)).clamp(0,1);
  }else mat.opacityNode=alpha;
- const layer={id,meters,mat,mask,direction,stride:directional?4:1,preview:null,previewColor:mat.colorNode,previewAlpha:alpha,pixels:mask.pixels,weights:new Float32Array(state.w*state.h),total:0,refs};
+ const layer={id,meters,mat,mask,direction,stride:directional?4:1,albedo,roughMap,rotation,aspect:spec.aspect||1,color:spec.color,roughness:spec.roughness,pixels:mask.pixels,weights:new Float32Array(state.w*state.h),total:0,refs};
  state.layers.push(layer);return layer;
 }
 function releaseState(state){
- for(const l of state.layers){l.mat.dispose();l.preview?.dispose();l.mask.map.dispose();l.direction?.map.dispose();for(const ref of l.refs)ref.release()}
- state.wet.map.dispose();state.baseWet?.dispose();state.basePreview?.dispose();
+ for(const l of state.layers){l.mat.dispose();l.mask.map.dispose();l.direction?.map.dispose();for(const ref of l.refs)ref.release()}
+ state.wet.map.dispose();state.baseWet?.dispose();state.preview?.color.map.dispose();state.preview?.rough.map.dispose();state.preview?.flat.dispose();state.preview?.lit.dispose();
 }
 export function releaseTerrainPaint(root){
  const d=root.userData.terrainPaintData,state=states.get(d);
@@ -80,7 +81,7 @@ function attach(state,root,base){
 function applyWet(state,base){
  const d=state.d,strokes=d.roughStrokes||[];let changed=false;
  while(state.roughCount<strokes.length){
-  if(paintWet(state.wet.pixels,strokes[state.roughCount++],state.w,state.h,d.w,d.depth,d.brushMasks))changed=true;
+  const dab=strokes[state.roughCount++];if(paintWet(state.wet.pixels,dab,state.w,state.h,d.w,d.depth,d.brushMasks)){changed=true;state.previewDirty=mergeBounds(state.previewDirty,dabBounds(dab,state.w,state.h,d.w,d.depth))}
  }
  if(changed)state.wet.map.needsUpdate=true;
  if(!strokes.length)return;
@@ -128,6 +129,7 @@ export function updateTerrainPaint(d,root,base){
   // Full immutable-size buffers stay valid across a device reset. Only masks
   // whose quantized coverage actually changed need another GPU upload.
   for(const l of writeAlphas(state.layers,dirty,state.w))l.mask.map.needsUpdate=true;
+  state.previewDirty=mergeBounds(state.previewDirty,dirty);
  }
  attach(state,root,base);
  if(base.material!==state.baseWet)state.baseOriginal=base.material;
@@ -140,28 +142,58 @@ export function refreshTerrainPaint(root){
  if(!state)return;
  state.wet.map.needsUpdate=true;
  for(const layer of state.layers){
-  layer.mask.map.needsUpdate=true;if(layer.direction)layer.direction.map.needsUpdate=true;layer.mat.needsUpdate=true;if(layer.preview)layer.preview.needsUpdate=true;
+  layer.mask.map.needsUpdate=true;if(layer.direction)layer.direction.map.needsUpdate=true;layer.mat.needsUpdate=true;
   for(const ref of layer.refs)ref.tex.needsUpdate=true;
  }
  if(state.baseWet)state.baseWet.needsUpdate=true;
+ if(state.preview){state.preview.color.map.needsUpdate=true;state.preview.rough.map.needsUpdate=true}
 }
 
-// A surface painting viewport draws with stable albedo-only materials and
-// no MRT/shadow passes. Full PBR materials are restored immediately afterwards.
-export function terrainPaintPreview(root,stack){
- const state=states.get(root?.userData.terrainPaintData);if(!state)return;
- const base=root.children.find(o=>o.userData.terrainBase);
- if(base){
-  if(state.basePreviewSource!==base.material){state.basePreview?.dispose();const m=base.material;state.basePreview=new T.MeshBasicMaterial({color:m.color,map:m.map,vertexColors:m.vertexColors,fog:false});state.basePreviewSource=m}
-  stack.push(base,base.material);base.material=state.basePreview;
+// Paint in one opaque surface using a complete CPU-owned composite. Do not
+// submit any of the coplanar transparent PBR meshes during the paint pass.
+function compositeMap(state,name,srgb=false){
+ const result=dataMap(state.w,state.h,4,name);
+ result.map.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
+ result.map.repeat.set(1/state.metersW,-1/state.metersH);result.map.offset.set(0,1);
+ return result;
+}
+function ensureComposite(state,base){
+ const full={left:0,top:0,right:state.w,bottom:state.h};
+ if(!state.preview){
+  const color=compositeMap(state,'Vista pintura · color',true),rough=compositeMap(state,'Vista pintura · rugosidad');
+  const flat=new T.MeshBasicMaterial({map:color.map,fog:false,toneMapped:false,depthWrite:true});
+  const lit=new T.MeshStandardMaterial({map:color.map,roughnessMap:rough.map,roughness:1,metalness:0,fog:false,depthWrite:true});
+  state.preview={color,rough,flat,lit,versions:new Map(),base:null};state.previewDirty=full;
  }
- for(const mesh of root.children){
-  if(!mesh.userData.terrainPaint)continue;const l=state.layers[mesh.userData.terrainLayer];if(!l)continue;
-  if(!l.preview){l.preview=new T.MeshBasicNodeMaterial({fog:false,transparent:true,depthWrite:false,alphaTest:.003,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});l.preview.colorNode=l.previewColor;l.preview.opacityNode=l.previewAlpha;l.preview.name=l.mat.name+' · vista de pintura'}
-  stack.push(mesh,mesh.material);mesh.material=l.preview;
+ const p=state.preview,m=base.material;
+ if(p.base!==m){p.base=m;state.previewDirty=full}
+ for(const l of state.layers)for(const tex of [l.albedo,l.roughMap]){
+  if(tex&&p.versions.get(tex)!==tex.version){p.versions.set(tex,tex.version);state.previewDirty=full}
  }
+ if(!state.previewDirty)return p;
+ const generated=!!m.vertexColors&&!state.d.material,baseColor=generated?0x596347:m.color?.getHex()??state.d.color??0x596347;
+ const baseImage=m.map?.image?.data?m.map.image:null;
+ const transform=baseImage?(u,v)=>{const matrix=m.map.matrix.elements;return [matrix[0]*u+matrix[3]*v+matrix[6],matrix[1]*u+matrix[4]*v+matrix[7]]}:null;
+ m.map?.updateMatrix?.();
+ compositeTerrain({w:state.w,h:state.h,mw:state.metersW,mh:state.metersH,layers:state.layers,wet:state.wet.pixels,baseColor,baseRoughness:m.roughness??1,baseImage,baseTransform:transform,generated},p.color.pixels,p.rough.pixels,state.previewDirty);
+ p.color.map.needsUpdate=true;p.rough.map.needsUpdate=true;state.previewDirty=null;return p;
+}
+export function terrainPaintPreview(root,stack,hidden,lit=false){
+ const state=states.get(root?.userData.terrainPaintData),base=root?.children.find(o=>o.userData.terrainBase);if(!state||!base)return;
+ const p=ensureComposite(state,base);
+ stack.push(base,base.material);base.material=lit?p.lit:p.flat;
+ for(const mesh of root.children)if(mesh.userData.terrainPaint&&mesh.visible){hidden.push(mesh);mesh.visible=false}
 }
 export function refreshTerrainPaintMasks(root,all=false){
  const state=states.get(root?.userData.terrainPaintData);if(!state||!all&&!state.mobile)return;
  for(const l of state.layers){l.mask.map.needsUpdate=true;if(all&&l.direction)l.direction.map.needsUpdate=true}
+}
+
+// Small non-sensitive report for diagnosing a device-specific paint failure.
+export function terrainPaintDiagnostics(root){
+ const state=states.get(root?.userData.terrainPaintData);if(!state)return null;
+ const p=state.preview,buf=p?.color.pixels;let hash=2166136261,black=0,opaque=0;
+ if(buf)for(let k=0;k<buf.length;k+=4){hash=Math.imul(hash^(buf[k]|buf[k+1]<<8|buf[k+2]<<16|buf[k+3]<<24),16777619)>>>0;if(buf[k]+buf[k+1]+buf[k+2]===0)black++;if(buf[k+3]===255)opaque++}
+ return {size:[state.w,state.h],mobile:state.mobile,dabs:state.count,wetDabs:state.roughCount,preview:p?{version:p.color.map.version,checksum:hash.toString(16),black,opaque,pixels:buf.length/4}:null,
+ layers:state.layers.map(l=>({material:l.id,coverage:Math.round(l.total),directional:!!l.direction,albedoSize:[l.albedo.image.width,l.albedo.image.height],albedoVersion:l.albedo.version,maskVersion:l.mask.map.version}))};
 }
