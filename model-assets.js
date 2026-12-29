@@ -1,3 +1,4 @@
+import {readWithDrive} from './drive-demo.js?v=6549';
 import {modelURL,modelBlob,storeModel} from './model-storage.js?v=1';
 import {visualBounds,hideHelpers,inspectSockets,socketPosition} from './sockets.js?v=3';
 import {visualSource} from './entities.js?v=06234';
@@ -10,14 +11,17 @@ const loader=new GLTFLoader(),cache=globalThis.__heModelCache??=new Map();let ac
 const blockSize=4*1024*1024;
 async function readBlock(url,start,end){
  for(let attempt=0;;attempt++){
+  let privateRead=false;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);
   try{
    const plain=attempt===2&&start===0;
-   const r=await fetch(url,{headers:plain?{}:{Range:'bytes='+start+'-'+end},signal:controller.signal,
-    credentials:'omit',referrerPolicy:'origin',cache:'no-store'});
+   const signed=readWithDrive(url,plain?null:'bytes='+start+'-'+end,controller.signal);
+   privateRead=!!signed;
+   const r=await (signed||fetch(url.split('#')[0],{headers:plain?{}:{Range:'bytes='+start+'-'+end},signal:controller.signal,
+    credentials:'omit',referrerPolicy:'origin',cache:'no-store'}));
    if(r.status!==200&&r.status!==206){
     const reason=(await r.json().catch(()=>null))?.error?.errors?.[0]?.reason;
-    const err=Error('Drive HTTP '+r.status+(reason&&/^[\w-]+$/.test(reason)?' · '+reason:'')+' · bloque '+(1+Math.floor(start/blockSize)));
+    const err=Error((privateRead?'Drive con cuenta':'Drive público')+' HTTP '+r.status+(reason&&/^[\w-]+$/.test(reason)?' · '+reason:'')+' · bloque '+(1+Math.floor(start/blockSize)));
     err.permanent=r.status<500&&![400,408,416,429].includes(r.status)&&!['rateLimitExceeded','userRateLimitExceeded'].includes(reason);
     throw err;
    }
@@ -26,7 +30,7 @@ async function readBlock(url,start,end){
    return {full:r.status===200,data};
   }catch(e){
    if(e.permanent)throw e;
-   if(attempt===2)throw Error('Drive · '+(controller.signal.aborted?'Tiempo agotado':e instanceof TypeError?'Fallo de red o acceso web':e.message)+' · '+(start/1048576).toFixed(1)+' MiB recibidos');
+   if(attempt===2)throw Error((privateRead?'Drive con cuenta · ':'Drive público · ')+(controller.signal.aborted?'Tiempo agotado':e instanceof TypeError?'Fallo de red o acceso web':e.message)+' · '+(start/1048576).toFixed(1)+' MiB recibidos');
   }finally{clearTimeout(timer)}
   await new Promise(ok=>setTimeout(ok,800*(attempt+1)));
  }
@@ -49,7 +53,7 @@ async function driveBytes(src,hash){
   const local=await (await modelBlob(ref)).arrayBuffer();
   if(await matches(local,hash))return local;
  }catch{} // Missing or disabled browser storage must not block network loading.
- const url=src.split('#')[0];
+ const url=src;
  let {data,full}=await readBlock(url,0,blockSize-1);
  const length=glbLength(data);
  if(!full&&data.byteLength<length){
