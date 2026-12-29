@@ -1,11 +1,81 @@
-import {modelURL} from './model-storage.js?v=1';
+import {modelURL,modelBlob,storeModel} from './model-storage.js?v=1';
 import {visualBounds,hideHelpers,inspectSockets,socketPosition} from './sockets.js?v=3';
 import {visualSource} from './entities.js?v=06234';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 // Shared by storage, editor previews and runtime imports, even across module URLs.
-const loader=new GLTFLoader(),cache=globalThis.__heModelCache??=new Map();let activeLoads=0;const queue=[];const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const loadLimit=appleTouch?1:2;async function runLoad(src){
+const loader=new GLTFLoader(),cache=globalThis.__heModelCache??=new Map();let activeLoads=0;const queue=[];const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const loadLimit=appleTouch?1:2;
+// Drive stores immutable, self-contained GLBs. Read one range at a time on Safari.
+const blockSize=4*1024*1024;
+async function readBlock(url,start,end){
+ for(let attempt=0;;attempt++){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);
+  try{
+   const plain=attempt===2&&start===0;
+   const r=await fetch(url,{headers:plain?{}:{Range:'bytes='+start+'-'+end},signal:controller.signal,
+    credentials:'omit',referrerPolicy:'origin',cache:'no-store'});
+   if(r.status!==200&&r.status!==206){
+    const reason=(await r.json().catch(()=>null))?.error?.errors?.[0]?.reason;
+    const err=Error('Drive HTTP '+r.status+(reason&&/^[\w-]+$/.test(reason)?' · '+reason:'')+' · bloque '+(1+Math.floor(start/blockSize)));
+    err.permanent=r.status<500&&![400,408,416,429].includes(r.status)&&!['rateLimitExceeded','userRateLimitExceeded'].includes(reason);
+    throw err;
+   }
+   const data=await r.arrayBuffer();
+   if(!data.byteLength)throw Error('Drive devolvió un bloque vacío');
+   return {full:r.status===200,data};
+  }catch(e){
+   if(e.permanent)throw e;
+   if(attempt===2)throw Error('Drive · '+(controller.signal.aborted?'Tiempo agotado':e instanceof TypeError?'Fallo de red o acceso web':e.message)+' · '+(start/1048576).toFixed(1)+' MiB recibidos');
+  }finally{clearTimeout(timer)}
+  await new Promise(ok=>setTimeout(ok,800*(attempt+1)));
+ }
+}
+function glbLength(data){
+ if(data.byteLength<20)throw Error('Drive · GLB incompleto');
+ const view=new DataView(data);
+ if(view.getUint32(0,true)!==0x46546c67||view.getUint32(4,true)!==2)throw Error('Drive · respuesta distinta de un GLB');
+ const size=view.getUint32(8,true);
+ if(size<20||size<data.byteLength)throw Error('Drive · longitud GLB incorrecta');
+ return size;
+}
+async function matches(data,hash){
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+ return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')===hash;
+}
+async function driveBytes(src,hash){
+ const ref='heglb:'+hash;
+ try{
+  const local=await (await modelBlob(ref)).arrayBuffer();
+  if(await matches(local,hash))return local;
+ }catch{} // Missing or disabled browser storage must not block network loading.
+ const url=src.split('#')[0];
+ let {data,full}=await readBlock(url,0,blockSize-1);
+ const length=glbLength(data);
+ if(!full&&data.byteLength<length){
+  if(data.byteLength!==blockSize)throw Error('Drive · primer bloque incompleto');
+  const bytes=new Uint8Array(length);
+  bytes.set(new Uint8Array(data));
+  for(let offset=blockSize;offset<length;offset+=blockSize){
+   const end=Math.min(offset+blockSize,length)-1;
+   const part=await readBlock(url,offset,end);
+   if(part.full&&part.data.byteLength===length){bytes.set(new Uint8Array(part.data));break}
+   if(part.data.byteLength!==end-offset+1)throw Error('Drive · bloque incompleto en '+offset);
+   bytes.set(new Uint8Array(part.data),offset);
+  }
+  data=bytes.buffer;
+ }
+ if(data.byteLength!==length||!await matches(data,hash))throw Error('Drive · datos incompletos o modificados');
+ try{await storeModel(new Blob([data],{type:'model/gltf-binary'}))}catch{} // Cache is optional.
+ return data;
+}
+async function runLoad(src){
+ const hash=typeof src==='string'&&src.startsWith('https://www.googleapis.com/drive/v3/files/')&&/#([a-f0-9]{64})\.glb$/i.exec(src)?.[1];
+ if(hash){
+  const bytes=await driveBytes(src,hash);
+  try{return await loader.parseAsync(bytes,'')}
+  catch(e){throw Error('GLB descargado · error al procesar '+(bytes.byteLength/1048576).toFixed(1)+' MiB · '+String(e.message||'texturas o geometría').split('https:')[0].slice(0,120))}
+ }
  let timer;
  try{
   return await Promise.race([
