@@ -109,12 +109,28 @@ export function driveWriter(key){
 }
 
 export function setupDrive(){
+ const defaults={enabled:true,client:'176763305090-jajp5t404uvaqjqell6e12o1f15ek0qu.apps.googleusercontent.com',key:'AIzaSyApd4LltPtqu9TcFDO_VT8-TYK6EZcJTeE'};
  const el=id=>document.getElementById(id);
- let config={};
- try{config=JSON.parse(localStorage.getItem(pref)||'{}')||{}}catch{}
+ let config=defaults;
+ try{config=JSON.parse(localStorage.getItem(pref)||'null')||defaults}catch{}
+ if(config.enabled)google().catch(()=>{});
+ function resume(){
+  return new Promise((resolve,reject)=>{
+   const dialog=document.createElement('dialog');
+   dialog.innerHTML='<form method="dialog">Autoriza Google Drive para continuar el guardado.<br><button type="button">Continuar con Google</button><button>Cancelar</button></form>';
+   document.body.append(dialog);
+   dialog.onclose=()=>{dialog.remove();reject(Error('Guardado cancelado. Cambios locales conservados.'))};
+   dialog.querySelector('button').onclick=()=>{
+    dialog.onclose=()=>dialog.remove();
+    dialog.close();
+    resolve(authorize(config.client))
+   };
+   dialog.showModal()
+  })
+ }
  const ready=()=>auth?.client_id===config.client&&auth?.expires>Date.now();
  function refresh(){
-  el('heStorage').textContent=config.enabled?'GitHub + Drive · '+(ready()?'Conectado':'Conectar antes de guardar'):'Solo GitHub';
+  el('heStorage').textContent=config.enabled?'GitHub + Drive · '+(ready()?'Conectado':'Se autorizará al guardar'):'Solo GitHub';
   el('heDrive').textContent=config.enabled?'Gestionar Google Drive':'Configurar Google Drive'
  }
  function open(){
@@ -138,7 +154,7 @@ export function setupDrive(){
   d.addEventListener('input',e=>e.stopPropagation());
   d.onclose=()=>d.remove();
   d.querySelector('[data-close]').onclick=()=>d.close();
-  d.querySelector('[data-off]').onclick=()=>{auth=null;config={};localStorage.removeItem(pref);refresh();d.close()};
+  d.querySelector('[data-off]').onclick=()=>{auth=null;config={...config,enabled:false};localStorage.setItem(pref,JSON.stringify(config));refresh();d.close()};
   f.onsubmit=async e=>{
    e.preventDefault();const client=fields.client.value.trim(),key=fields.key.value.trim();
    if(!/^[0-9]+-[\w-]+\.apps\.googleusercontent\.com$/.test(client)||!/^AIza[\w-]{35}$/.test(key)){note.textContent='Revisa el ID OAuth web y la clave de navegador.';return}
@@ -155,9 +171,21 @@ export function setupDrive(){
  }
  el('heDrive').onclick=open;refresh();
  return {logout(){auth=null;refresh()},writer(){
-  refresh();
   if(!config.enabled)return null;
   if(!ready()){open();return false}
+  return driveWriter(config.key)
+ },async prepareWriter(){
+  refresh();
+  if(!config.enabled)return null;
+  if(!ready()){
+   el('heStorage').textContent='Esperando autorización de Google…';
+   try{
+    if(!window.google?.accounts?.oauth2)await google();
+    if(navigator.userActivation?.isActive===false)await resume();
+    else await authorize(config.client);
+    if(!ready())throw Error('Google no ha autorizado el guardado.');
+   }finally{refresh()}
+  }
   return driveWriter(config.key)
  }}
 }
