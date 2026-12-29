@@ -1,3 +1,4 @@
+import {driveRef,verifyPublic} from './drive-demo.js?v=6538';
 import {isModelRef,modelBlob} from './model-storage.js?v=1';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
@@ -29,20 +30,23 @@ async function mapStrings(v,fn){
 async function digest(bytes){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 }
-async function bytesOf(url){
- if(isModelRef(url)){const blob=await modelBlob(url);if(blob.size>=100*1024*1024)throw Error('Recurso de 100 MiB o más');return [new Uint8Array(await blob.arrayBuffer()),blob.type]}
+async function bytesOf(url,large=false){
+ if(isModelRef(url)){const blob=await modelBlob(url);if(!large&&blob.size>=100*1024*1024)throw Error('Recurso de 100 MiB o más');return [new Uint8Array(await blob.arrayBuffer()),blob.type]}
  const r=await fetch(url);
+ if(!r.ok&&driveRef(url))throw Error('Recurso inaccesible en Drive '+r.status);
  if(!r.ok)throw Error('Recurso inaccesible '+r.status+' '+url.slice(-75));
  const bytes=new Uint8Array(await r.arrayBuffer());
- if(!bytes.length||bytes.length>=100*1024*1024)throw Error('Recurso vacío o de 100 MiB o más');
+ if(!bytes.length||!large&&bytes.length>=100*1024*1024)throw Error('Recurso vacío o de 100 MiB o más');
  return [bytes,r.headers.get('content-type')||'application/octet-stream'];
 }
 export async function embed(p,linked=false){
  const cache=new Map();
  return mapStrings(structuredClone(p),async url=>{
-  if(!url.startsWith(prefix)&&!url.startsWith('blob:')&&!isModelRef(url))return url;
+  const drive=driveRef(url);if(!drive&&!url.startsWith(prefix)&&!url.startsWith('blob:')&&!isModelRef(url))return url;
   if(!cache.has(url)){
-   const [bytes,type]=await bytesOf(url);
+   if(drive&&linked&&!p.media?.[url]?.startsWith('audio/')){await verifyPublic(url);cache.set(url,url);return url}
+   const [bytes,type]=await bytesOf(url,!!drive||isModelRef(url));
+   if(drive&&drive.hash!==await digest(bytes))throw Error('Archivo de Drive modificado');
    if(url.startsWith(prefix)&&url.slice(prefix.length, prefix.length+64)!==await digest(bytes))throw Error('Hash incorrecto '+url);
    cache.set(url,linked&&url.startsWith(prefix)&&!(p.media?.[url]||type).startsWith('audio/')?url:'data:'+(p.media?.[url]||type)+';base64,'+b64(bytes));
   }
@@ -108,13 +112,18 @@ export async function remote(token,state){
  }
  return normalize(path===manifest?p:{version:1,storage:{'horror-world':p}});
 }
-export async function upload(project,token,progress,expected){
+export async function upload(project,token,progress,expected,drive=null){
  if(!token||!expected)throw Error('Falta autenticación o versión base');
  const req=client(token),{head,base,files,version}=await inspect(token);
  if(expected!==version)throw Error('La nube cambió. Exporta una copia y revisa las escenas.');
  const p=normalize(structuredClone(project)),seen=new Map(),pending=new Map(),tree=[];
  p.media={};
  await mapStrings(p.storage,async url=>{
+  if(driveRef(url)){
+   if(!seen.has(url)){await verifyPublic(url);seen.set(url,url)}
+   if(project.media?.[url])p.media[url]=project.media[url];
+   return url
+  }
   if(url.startsWith(prefix)){
    if(!p.media[url]&&!files.has('projects/assets/'+url.slice(prefix.length)))throw Error('Recurso ausente '+url);
    if(project.media?.[url])p.media[url]=project.media[url];
@@ -122,9 +131,14 @@ export async function upload(project,token,progress,expected){
   }
   if(!/^(blob|data):/.test(url)&&!isModelRef(url))return url;
   if(seen.has(url))return seen.get(url);
-  const [bytes,type]=await bytesOf(url),hash=await digest(bytes);
+  const [bytes,type]=await bytesOf(url,!!drive),hash=await digest(bytes);
   const ext=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','model/gltf+json':'gltf','audio/wav':'wav','audio/ogg':'ogg','audio/mpeg':'mp3','audio/mp4':'m4a','audio/flac':'flac','audio/aac':'aac'})[type.split(';')[0]]||'glb';
   const name=hash+'.'+ext,path='projects/assets/'+name;
+  if(drive&&!files.has(path)){
+   progress('Drive · '+name.slice(0,10)+' · '+(bytes.length/1048576).toFixed(1)+' MiB');
+   const ref=await drive(name,bytes,type,progress);
+   seen.set(url,ref);seen.set(ref,ref);p.media[ref]=type;return ref;
+  }
   if(!files.has(path))pending.set(path,bytes);
   seen.set(url,prefix+name);
   p.media[prefix+name]=type;
