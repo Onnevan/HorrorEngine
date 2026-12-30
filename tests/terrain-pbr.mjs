@@ -103,29 +103,17 @@ writeAlphas(all,paintWeights(all,null,{x:.5,z:-8.5,r:1,hard:1,alpha:1},pw,ph,pw,
 assert.equal(route.pixels[p1*4],0);assert.ok(route.pixels[p3*4]>240);
 console.log('Directional path coverage, continuous UVs, curved tangents, preservation, erase and replay: OK');
 
-// Painting preview has a single opaque composite. All material coverages
-// contribute independently of GPU bindings, and partial updates cannot
-// erase a previously painted region.
-const {compositeTerrain}=await import('../terrain-preview.js');
-const cw=12,ch=12,cn=cw*ch;
-const image=color=>({image:{width:1,height:1,data:Uint8Array.from([...color,255])}});
-const red={weights:new Float32Array(cn),pixels:new Uint8Array(cn),total:0,meters:2,albedo:image([255,0,0]),roughness:.7},green={weights:new Float32Array(cn),pixels:new Uint8Array(cn),total:0,meters:2,albedo:image([0,255,0]),roughness:.3};
-const config={w:cw,h:ch,mw:cw,mh:ch,layers:[red,green],wet:new Uint8Array(cn*2),baseColor:0x101010,generated:false},full={left:0,top:0,right:cw,bottom:ch};
-const composite=new Uint8Array(cn*4),roughMap=new Uint8Array(cn*4);
-const rd={x:-3,z:0,r:2,hard:1,alpha:1},gd={x:3,z:0,r:2,hard:1,alpha:1};
-paintWeights(config.layers,red,rd,cw,ch,cw,ch);compositeTerrain(config,composite,roughMap,full);
-const oldColor=composite.slice(),leftPixel=(6*cw+3)*4,rightPixel=(6*cw+9)*4;
-const dirty3=paintWeights(config.layers,green,gd,cw,ch,cw,ch);
-compositeTerrain(config,composite,roughMap,dirty3);
-assert.deepEqual(composite.slice(leftPixel,leftPixel+4),oldColor.slice(leftPixel,leftPixel+4));
-assert.deepEqual([...composite.slice(leftPixel,leftPixel+4)],[255,0,0,255]);
-assert.deepEqual([...composite.slice(rightPixel,rightPixel+4)],[0,255,0,255]);
-const rebuiltColor=new Uint8Array(cn*4),rebuiltRough=new Uint8Array(cn*4);
-compositeTerrain(config,rebuiltColor,rebuiltRough,full);
-assert.deepEqual(composite,rebuiltColor);assert.deepEqual(roughMap,rebuiltRough);
-assert.ok(composite.every((v,i)=>i%4!==3||v===255));
-paintWet(config.wet,{...gd,value:.1},cw,ch,cw,ch);compositeTerrain(config,composite,roughMap,dirty3);
-assert.ok(roughMap[rightPixel+1]<30);assert.ok(roughMap[leftPixel+1]>175);
-const mixed=(6*cw+6)*4;red.weights[mixed/4]=.5;green.weights[mixed/4]=.5;
-compositeTerrain(config,composite,roughMap,full);assert.ok(composite[mixed]>180&&composite[mixed+1]>180&&composite[mixed+3]===255);
-console.log('Single-surface composite, opaque paint, unaffected regions, incremental replay and wetness: OK');
+
+// GPU banks share RGBA channels, preserving old material masks when a new
+// channel is painted. Width is aligned to a 256 byte RGBA row on all devices.
+const {alignedMaskSize,copyMaskChannel}=await import('../terrain-mask-bank.js');
+const size=alignedMaskSize(140,90,true);assert.equal(size.w,1024);assert.equal(size.w*4%256,0);assert.equal(size.h*4%256,0);
+const bank={pixels:new Uint8Array(4*w*h)},firstBank=layer(),secondBank=layer();
+Object.assign(firstBank,{bank,channel:0});Object.assign(secondBank,{bank,channel:1});
+const pair=[firstBank,secondBank];
+const aRegion=paintWeights(pair,firstBank,first,w,h,w,h);for(const l of writeAlphas(pair,aRegion,w))copyMaskChannel(l,aRegion,w);
+const bankOld=bank.pixels.slice();
+const bRegion=paintWeights(pair,secondBank,last,w,h,w,h);for(const l of writeAlphas(pair,bRegion,w))copyMaskChannel(l,bRegion,w);
+for(let i=0;i<w*h;i++)assert.equal(bank.pixels[i*4],bankOld[i*4]);
+assert.equal(bank.pixels[leftIndex*4],255);assert.equal(bank.pixels[rightIndex*4+1],255);
+assert.equal(bank.pixels[rightIndex*4],0);console.log('RGBA mask banks: aligned storage and independent intact channels: OK');
