@@ -1,5 +1,5 @@
 // HorrorEngine Studio — on-demand CPU previews and project shelf
-import {renderThumbnailCPU} from './thumbnail-raster.js?v=6559';
+import {renderThumbnailCPU} from './thumbnail-raster.js?v=6562';
 export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,canRemove=()=>false,remove=()=>{},afterPreview=()=>{},releasePreview=()=>{},previewOnly=false,previewsEnabled=()=>true}){
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');

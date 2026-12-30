@@ -1,3 +1,4 @@
+import {cpuTexturePreview} from './ktx2-preview.js?v=6562';
 // Small CPU-only orthographic renderer. No WebGL/WebGPU context or resource
 // mutation: the scene's PBR textures and geometry remain owned by the editor.
 export function makeFrame(width,height){
@@ -51,9 +52,10 @@ export function rasterTriangle(f,a,b,c,mat,scale=1,sampled=false){
  }
 }
 function mapPixels(tex,memo){
- if(!tex?.image||tex.isCompressedTexture)return null;
+ if(!tex?.image)return null;
+ const preview=tex.isCompressedTexture?cpuTexturePreview(tex):null;if(tex.isCompressedTexture&&!preview)return null;
  if(memo.has(tex))return memo.get(tex);
- const image=tex.image,iw=image.width||image.naturalWidth,ih=image.height||image.naturalHeight;
+ const image=preview||tex.image,iw=image.width||image.naturalWidth,ih=image.height||image.naturalHeight;
  let result=null,canvas;
  try{
   if(!iw||!ih)throw Error('Mapa sin imagen');

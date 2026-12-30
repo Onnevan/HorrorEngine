@@ -4,10 +4,26 @@ import {visualBounds,hideHelpers,inspectSockets,socketPosition} from './sockets.
 import {visualSource} from './entities.js?v=06234';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {prepareCPUTexturePreviews} from './ktx2-preview.js?v=6562';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {createModelPool,modelCost,resizeModelTextures} from './model-resources.js?v=6561';
+import {createModelPool,modelCost,resizeModelTextures} from './model-resources.js?v=6562';
 // Shared by storage, editor previews and runtime imports, even across module URLs.
 const loader=new GLTFLoader();let activeLoads=0;const queue=[];const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const loadLimit=appleTouch?1:2;
+let ktxLoader,compressionSignature=null,compressedLoaded=false;
+// Must run after renderer.init(), before loading any GLB. The transcoder
+// selects ASTC/BC/ETC for the actual backend, not a user-agent guess.
+export async function configureModelRenderer(renderer){
+ const keys=['texture-compression-astc','texture-compression-etc2','texture-compression-etc1','texture-compression-s3tc','texture-compression-bc','texture-compression-pvrtc'];
+ const features=keys.map(k=>{try{return !!renderer.hasFeature(k)}catch{return false}}),signature=JSON.stringify(features);
+ if(compressionSignature===signature)return;
+ if(compressionSignature!==null&&(compressedLoaded||activeLoads))throw Error('La GPU cambió sus formatos de textura; recarga HorrorEngine para volver a transcodificar los GLB.');
+ try{if(features.some(Boolean)){
+  const {KTX2Loader}=await import('three/addons/loaders/KTX2Loader.js');
+  ktxLoader??=new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.183.0/examples/jsm/libs/basis/').setWorkerLimit(appleTouch?1:2);
+  ktxLoader.detectSupport(renderer);loader.setKTX2Loader(ktxLoader);
+ }else loader.setKTX2Loader(null)}catch(e){loader.setKTX2Loader(null);console.warn('KTX2 no disponible, usando mapas de respaldo',e)}
+ compressionSignature=signature;
+}
 // Drive stores immutable, self-contained GLBs. Read one range at a time on Safari.
 const blockSize=4*1024*1024;
 async function readBlock(url,start,end){
@@ -74,6 +90,12 @@ async function driveBytes(src,hash){
  try{await storeModel(new Blob([data],{type:'model/gltf-binary'}))}catch{} // Cache is optional.
  return data;
 }
+export async function readModelBinary(src){
+ const hash=typeof src==='string'&&src.startsWith('https://www.googleapis.com/drive/v3/files/')&&/#([a-f0-9]{64})\.glb$/i.exec(src)?.[1];
+ if(hash)return new Blob([await driveBytes(src,hash)],{type:'model/gltf-binary'});
+ if(src.startsWith('heglb:'))return modelBlob(src);
+ const url=await modelURL(src),r=await fetch(url);if(!r.ok)throw Error('HTTP '+r.status);return r.blob();
+}
 async function runLoad(src){
  const hash=typeof src==='string'&&src.startsWith('https://www.googleapis.com/drive/v3/files/')&&/#([a-f0-9]{64})\.glb$/i.exec(src)?.[1];
  if(hash){
@@ -101,7 +123,7 @@ const mobileDevice=appleTouch||/Android/.test(navigator.userAgent);
 const modelTextureLimit=mobileDevice?(location.pathname.endsWith('/play-016.html')?1024:2048):Infinity;
 async function prepareAssetResource(src){
  const g=await queuedLoad(src);
- g.heOriginalCost=modelCost(g.scene);
+ g.heOriginalCost=modelCost(g.scene);if(g.heOriginalCost.compressedTextures)compressedLoaded=true;
  if(g.heOriginalCost.triangles>1500000||g.heOriginalCost.maxTexture>8192)throw new Error('Modelo demasiado pesado: '+g.heOriginalCost.triangles+' triángulos, textura máxima '+g.heOriginalCost.maxTexture+' px');
  if(Number.isFinite(modelTextureLimit))resizeModelTextures(g.scene,modelTextureLimit);
  return g;
@@ -117,6 +139,11 @@ export async function assetStats(src){const g=await pool.get(src);return {...mod
 export async function assetSize(src){const g=await pool.get(src);return visualBounds(g.scene).getSize(new T.Vector3())}
 export async function fittedAsset(d,isCurrent=()=>true){if(!isCurrent())return null;const src=visualSource(d),g=await pool.get(src);if(!isCurrent())return null;const model=clone(g.scene);const wrapper=new T.Group(),orientation=new T.Group();wrapper.add(orientation);orientation.add(model);const angles=d.visual?.rotation||[0,0,0];orientation.rotation.set(...[0,1,2].map(i=>T.MathUtils.degToRad(Number(angles[i])||0)));const bounds=visualBounds(orientation),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());orientation.position.sub(center);const visualScale=Math.max(.01,Math.min(10,Number(d.visualScale)||1));const sx=d.w/Math.max(.001,size.x),sy=d.h/Math.max(.001,size.y),sz=d.depth/Math.max(.001,size.z),fit=d.visual?.fit||'stretch';if(fit==='contain'||fit==='original'){const k=fit==='original'?1:Math.min(sx,sy,sz);wrapper.scale.setScalar(k*visualScale);wrapper.position.y=(size.y*k*visualScale-d.h)/2}else wrapper.scale.set(sx,sy,sz).multiplyScalar(visualScale);hideHelpers(model);model.traverse(n=>{if(n.isSkinnedMesh)n.frustumCulled=false});if(d.navMode&&d.navMode!=='off')wrapper.position.y=d.navVisualOffset??0;if(g.animations.length){const controller=makeController(model,g.animations);wrapper.userData.animationController=controller;if(d.navInPlace!==false&&(d.type==='Personaje'||d.type==='Enfermera'||['idle','wander','patrol'].includes(d.navMode))){let bone=d.navBone?model.getObjectByName(d.navBone):null;if(!bone?.isBone)model.traverse(o=>{if(!bone&&o.isBone&&/^(root|rootmotion|root_motion|motion|hips|pelvis|mixamorighips)$/i.test(o.name.replace(/[:_ ]/g,'')))bone=o});if(bone?.isBone){const v=new T.Vector3(),base=model.position.clone();wrapper.updateWorldMatrix(true,true);const anchor=orientation.worldToLocal(bone.getWorldPosition(v)).clone();const tick=controller.tick.bind(controller);controller.tick=dt=>{model.position.copy(base);tick(dt);model.position.x=base.x;model.position.z=base.z;wrapper.updateWorldMatrix(true,true);const p=orientation.worldToLocal(bone.getWorldPosition(v));model.position.x=base.x+anchor.x-p.x;model.position.z=base.z+anchor.z-p.z}}}}pool.retain(src,wrapper);return wrapper}
 
+export async function fittedPreviewAsset(d,isCurrent=()=>true){
+ const model=await fittedAsset(d,isCurrent);if(!model)return null;
+ try{const g=await pool.get(visualSource(d));await prepareCPUTexturePreviews(g)}catch(e){console.warn('Miniatura de textura comprimida',e)}
+ if(!isCurrent()){releaseAssetTree(model);return null}return model;
+}
 export async function attachVisual(d,parent,fallback,dimensions={},isCurrent=()=>true){if(!visualSource(d))return false;const model=await fittedAsset({...d,...dimensions},isCurrent);if(!model)return false;if(!isCurrent()){releaseAssetTree(model);return false}model.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});parent.add(model);if(d.type==='Luz'){const p=socketPosition(model,'SOCKET_LIGHT');if(p){const local=parent.worldToLocal(model.localToWorld(p));for(const l of parent.children)if(l.isLight){l.userData.socketOffset=local.clone();l.position.copy(local)}}}for(const m of fallback)m.visible=false;return true}
 
 export async function assetSockets(src){return inspectSockets((await pool.get(src)).scene)}

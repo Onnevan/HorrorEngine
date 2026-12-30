@@ -27,7 +27,7 @@ export function modelCost(root){
  }
  root?.traverse(o=>{if(o.isMesh){meshes++;triangles+=Math.floor((o.geometry?.index?.count??o.geometry?.attributes?.position?.count??0)/3)}});
  let textureMemory=0;for(const t of r.textures){textureMemory+=textureBytes(t);maxTexture=Math.max(maxTexture,t.image?.width||0,t.image?.height||0)}
- return {triangles,meshes,materials:r.materials.size,textures:r.textures.size,maxTexture,geometryBytes,textureBytes:textureMemory,bytes:geometryBytes+textureMemory};
+ return {triangles,meshes,materials:r.materials.size,textures:r.textures.size,compressedTextures:[...r.textures].filter(t=>t.isCompressedTexture).length,maxTexture,geometryBytes,textureBytes:textureMemory,bytes:geometryBytes+textureMemory};
 }
 export function createModelPool({limitBytes=256*MiB,load,dispose=r=>r.dispose?.(),schedule=fn=>setTimeout(fn,0)}){
  const entries=new Map(),instances=new WeakMap(),owners=new WeakMap(),imageOwners=new WeakMap(),managed=new WeakSet();let clock=0,queued=false,evictions=0;
@@ -91,4 +91,4 @@ export function resizeModelTextures(root,maxSize,makeCanvas=()=>document.createE
  for(const image of replaced)if(!stillUsed.has(image))try{image.close?.()}catch{}
 }
 export const formatMiB=bytes=>(bytes/MiB).toLocaleString('es-ES',{maximumFractionDigits:1})+' MiB';
-export function modelCostLabel(s){return s.triangles.toLocaleString('es-ES')+' triángulos · '+s.textures+' mapas · '+s.maxTexture+' px · '+formatMiB(s.bytes)+' estimados'+(s.original?.bytes>s.bytes?' (original '+s.original.maxTexture+' px, '+formatMiB(s.original.bytes)+')':'')}
+export function modelCostLabel(s){return s.triangles.toLocaleString('es-ES')+' triángulos · '+s.textures+' mapas'+(s.compressedTextures?' ('+s.compressedTextures+' KTX2)':'')+' · '+s.maxTexture+' px · '+formatMiB(s.bytes)+' estimados'+(s.original?.bytes>s.bytes?' (original '+s.original.maxTexture+' px, '+formatMiB(s.original.bytes)+')':'')}
