@@ -1,8 +1,9 @@
+import {isOpening,editOpening} from './architecture-openings.js?v=6565';
 // Planar, transactional architectural edits. Coordinates follow Three's yaw:
 // local +X = (cos,-sin), +Z = (sin,cos). No renderer or scene mutation.
 const EPS=.055,MIN=.3;
 const TYPES=new Set(['Pared','Suelo','Techo','Escalera','Rampa']);
-export const editableStructure=d=>!!d&&TYPES.has(d.type)&&!d.terrain&&!d.structure?.locked;
+export const editableStructure=d=>!!d&&(TYPES.has(d.type)||(isOpening(d)&&!!d.wallId))&&!d.terrain&&!d.structure?.locked;
 const add=(a,b)=>({x:a.x+b.x,z:a.z+b.z}),sub=(a,b)=>({x:a.x-b.x,z:a.z-b.z}),mul=(a,n)=>({x:a.x*n,z:a.z*n}),dot=(a,b)=>a.x*b.x+a.z*b.z,cross=(a,b)=>a.x*b.z-a.z*b.x,norm=a=>Math.hypot(a.x,a.z),distance=(a,b)=>norm(sub(a,b)),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const center=d=>({x:d.x,z:d.z}),level=d=>d.level||'base',isWall=d=>d.type==='Pared',isSlab=d=>['Suelo','Techo'].includes(d.type),isStair=d=>['Escalera','Rampa'].includes(d.type);
 const axes=d=>{const a=(d.rot||0)*Math.PI/180;return {u:{x:Math.cos(a),z:-Math.sin(a)},v:{x:Math.sin(a),z:Math.cos(a)}}};
@@ -87,6 +88,7 @@ function moved(a,b){return ['x','z','w','depth','rot','offset'].some(k=>Math.abs
 export function editArchitecture(objects,id,handle,delta,{snap=true,connected=true,tolerance=.3,grid=0}={}){
  const before=objects.find(d=>d.id===id);if(!editableStructure(before))throw Error('Selecciona una estructura que no esté bloqueada');
  if(!Number.isFinite(delta.x)||!Number.isFinite(delta.z))throw Error('Desplazamiento no válido');
+ if(isOpening(before))return editOpening(objects,before,handle,delta,{snap,tolerance,grid});
  const tol=clamp(tolerance,.03,.8),others=objects.filter(d=>neighbor(before,d)&&!(connected&&isSlab(before)&&isSlab(d)&&d.type!==before.type&&sameFootprint(before,d)));
  const axes0=axes(before);let next={...before},magnet=null;
  if(handle==='move'){

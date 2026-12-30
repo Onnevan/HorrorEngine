@@ -1,11 +1,12 @@
-import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6563';
+import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6565';
+import {isOpening} from './architecture-openings.js?v=6565';
 const handles=[['move','✥','Mover elemento'],['u-','●','Ajustar extremo inicial'],['u+','●','Ajustar extremo final'],['v-','■','Ajustar borde lateral'],['v+','■','Ajustar borde lateral']];
 function heightAt(d,key){
  if(d.type==='Escalera'||d.type==='Rampa')return (d.base??d.y-d.h/2)+(key==='u-'?0:key==='u+'?d.rise??d.h:(d.rise??d.h)/2)+.04;
  return d.y+d.h/2+.03;
 }
 function handlePoint(d,key){if(key==='move')return worldPoint(d);const side=key.endsWith('+')?1:-1;return key[0]==='u'?worldPoint(d,side*d.w/2):worldPoint(d,0,side*d.depth/2)}
-export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getSelection,isActive,getRoot,getGrid,commit,status}){
+export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getSelection,isActive,getRoot,getGrid,commit,status,previewWall}){
  const overlay=document.createElement('div');overlay.className='heEdgeOverlay';host.append(overlay);
  const styles=document.createElement('style');styles.textContent=`
  .heEdgeOverlay{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
@@ -24,7 +25,7 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
  const checkbox=(name,value)=>{const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=value;label.append(input,document.createTextNode(name));panel.append(label);return input};
  const snap=checkbox('Snap a bordes',true),connected=checkbox('Reajustar conexiones',true),hint=document.createElement('span');hint.textContent='Selecciona una estructura';panel.prepend(hint);
  const gripButtons=new Map(),guide=document.createElement('div');guide.className='heEdgeGuide';guide.hidden=true;overlay.append(guide,panel);
- const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0)),point=new T.Vector3();let drag=null,scheduled=0,sceneBefore=new Map();
+ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0)),point=new T.Vector3();let drag=null,scheduled=0,sceneBefore=new Map(),wallCleanup=null;
  function actualSelection(){const ids=getSelection();return ids.length===1?getObjects().find(d=>d.id===ids[0]):null}
  function project(p,y){
   const c=getCanvas(),r=c.getBoundingClientRect(),h=host.getBoundingClientRect(),camera=getCamera();
@@ -32,16 +33,22 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   if(![v.x,v.y,v.z].every(Number.isFinite)||v.z< -1||v.z>1)return null;
   return {x:r.left-h.left+(v.x+1)*r.width/2,y:r.top-h.top+(1-v.y)*r.height/2};
  }
- function world(e,y){
+ function world(e,y,wall=null){
   const r=getCanvas().getBoundingClientRect();if(!r.width||!r.height)return null;
-  const camera=getCamera();camera.updateMatrixWorld();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);plane.constant=-y;
+  const camera=getCamera();camera.updateMatrixWorld();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);if(wall){
+   const a=(wall.rot||0)*Math.PI/180,n=new T.Vector3(Math.sin(a),0,Math.cos(a));
+   // In a frontal 3D view, intersect the vertical wall plane instead
+   // of a nearly edge-on horizontal plane. The plane choice is fixed per drag.
+   plane.setFromNormalAndCoplanarPoint(n,new T.Vector3(wall.x,wall.y,wall.z));
+  }else{plane.normal.set(0,1,0);plane.constant=-y}
   return ray.ray.intersectPlane(plane,point)?{x:point.x,z:point.z}:null;
  }
- function tolerance(e,y,p){
-  const offset=matchMedia('(pointer:coarse)').matches?19:14,q=world({clientX:e.clientX+offset,clientY:e.clientY},y),r=world({clientX:e.clientX,clientY:e.clientY+offset},y);
+ function tolerance(e,y,p,wall=null){
+  const offset=matchMedia('(pointer:coarse)').matches?19:14,q=world({clientX:e.clientX+offset,clientY:e.clientY},y,wall),r=world({clientX:e.clientX,clientY:e.clientY+offset},y,wall);
   return Math.max(.07,Math.min(.7,Math.max(q?Math.hypot(q.x-p.x,q.z-p.z):0,r?Math.hypot(r.x-p.x,r.z-p.z):0)||.25));
  }
  function restore(){
+  wallCleanup?.();wallCleanup=null;
   for(const [root,b] of sceneBefore){root.position.copy(b.position);root.rotation.copy(b.rotation);root.scale.copy(b.scale);root.updateMatrixWorld(true)}
   sceneBefore.clear();
  }
@@ -52,8 +59,9 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   // openings are rebuilt exactly once after committing.
   for(const id of result.changed){const d=result.objects.find(v=>v.id===id),b=drag.snapshot.find(v=>v.id===id),root=getRoot(id);if(!root||!d||!b)continue;
    sceneBefore.set(root,{position:root.position.clone(),rotation:root.rotation.clone(),scale:root.scale.clone()});
-   root.position.x+=d.x-b.x;root.position.z+=d.z-b.z;root.rotation.y+=(d.rot-b.rot)*Math.PI/180;
+   root.position.x+=d.x-b.x;root.position.y+=d.y-b.y;root.position.z+=d.z-b.z;root.rotation.y+=(d.rot-b.rot)*Math.PI/180;
    root.scale.x*=d.w/b.w;root.scale.z*=d.depth/b.depth;root.updateMatrixWorld(true);
+   if(isOpening(d)&&d.wallId&&id===drag.id)wallCleanup=previewWall?.(d.wallId,result.objects);
   }
  }
  function update(){
@@ -65,9 +73,9 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   getCamera().updateMatrixWorld();
   const d=drag?.result?.objects.find(v=>v.id===drag.id)||actual;
   const visible=editableStructure(d)&&!!getRoot(d.id);
-  hint.hidden=visible;hint.textContent=d?.structure?.locked?'Elemento bloqueado':'Selecciona una estructura';panel.title=visible?'Arrastra el centro para mover o los tiradores para reajustar los bordes':'Selecciona una pared, suelo, techo, escalera o rampa sin bloquear';
+  hint.hidden=visible&&!isOpening(d);hint.textContent=d?.structure?.locked?'Elemento bloqueado':visible&&isOpening(d)?'Deslizar por el muro':'Selecciona una estructura o vano';panel.title=visible?'Arrastra el centro para mover o los tiradores para reajustar los bordes':'Selecciona una pared, suelo, techo, escalera o rampa sin bloquear';
   for(const [key,b] of gripButtons){
-   b.hidden=!visible;if(!visible)continue;
+   b.hidden=!visible||(isOpening(d)&&key[0]==='v');if(b.hidden)continue;
    const p=project(handlePoint(d,key),heightAt(d,key)),c=project(handlePoint(d,'move'),heightAt(d,key));
    if(!p||!c){b.hidden=true;continue}
    // Thin walls still have individually touchable side grips.
@@ -82,14 +90,14 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
  function calculate(e){
   if(!drag)return;
   if(!drag.moved&&Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)<4)return;drag.moved=true;
-  const p=world(e,drag.y);if(!p){drag.result=null;preview(null);return}
+  const p=world(e,drag.y,drag.wall);if(!p){drag.result=null;preview(null);return}
   const delta={x:p.x-drag.start.x,z:p.z-drag.start.z};
   try{
    const selected=drag.snapshot.find(d=>d.id===drag.id);
    if(Math.hypot(delta.x,delta.z)>Math.max(100,selected.w*8,selected.depth*8))throw Error("Desplazamiento excesivo; prueba desde vista Planta");
    const r=editArchitecture(drag.snapshot,drag.id,drag.key,delta,{snap:snap.checked,connected:connected.checked,tolerance:drag.tolerance,grid:getGrid()});
    drag.result=r;preview(r);
-   const d=r.objects.find(v=>v.id===drag.id),dims=d.w.toFixed(2)+' × '+d.depth.toFixed(2)+' m';
+   const d=r.objects.find(v=>v.id===drag.id),dims=isOpening(d)?'Ancho '+d.w.toFixed(2)+' m · Posición '+d.offset.toFixed(2)+' m':d.w.toFixed(2)+' × '+d.depth.toFixed(2)+' m';
    status(dims+(r.magnet?' · Snap: '+r.magnet.name:'')+(r.skipped?' · '+r.skipped+' conexiones bloqueadas':''));
   }catch(err){drag.result=null;preview(null);status(err.message)}
   update();
@@ -98,9 +106,11 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   if(drag||!isActive()||e.button!==0)return;
   const d=actualSelection();if(!editableStructure(d)||!getRoot(d.id))return;
   e.preventDefault();e.stopPropagation();
-  const y=heightAt(d,key),start=world(e,y);if(!start){status('Cambia a vista Planta para arrastrar este borde');return}
+  const y=heightAt(d,key);
+  let wall=null;if(isOpening(d)){const w=getObjects().find(o=>o.id===d.wallId);if(w){world(e,y);const a=(w.rot||0)*Math.PI/180;if(Math.abs(ray.ray.direction.x*Math.sin(a)+ray.ray.direction.z*Math.cos(a))>.25)wall=w}}
+  const start=world(e,y,wall);if(!start){status('Cambia a vista Planta para arrastrar este borde');return}
   const source=getObjects(),snapshot=source.map(o=>({...o}));
-  drag={id:d.id,key,button,pointer:e.pointerId,source,snapshot,y,start,camera:getCamera(),tolerance:tolerance(e,y,start),result:null,last:null,clientX:e.clientX,clientY:e.clientY,moved:false};
+  drag={id:d.id,key,button,pointer:e.pointerId,source,snapshot,y,wall,start,camera:getCamera(),tolerance:tolerance(e,y,start,wall),result:null,last:null,clientX:e.clientX,clientY:e.clientY,moved:false};
   button.dataset.dragging='true';try{button.setPointerCapture(e.pointerId)}catch{}
  }
  function move(e){if(!drag||e.pointerId!==drag.pointer)return;e.preventDefault();drag.last=e;if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;if(drag?.last)calculate(drag.last)})}
@@ -115,7 +125,7 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
    // Merge only structural fields, preserving other inspector changes.
    const changed=new Set(result.changed),rows=new Map(result.objects.map(d=>[d.id,d]));
    if(getObjects().some(d=>changed.has(d.id)&&d.structure?.locked)){status('Una estructura se ha bloqueado; operación cancelada');update();return}
-   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,...(n.wallId?{offset:n.offset,level:n.level}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
+   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,...(n.wallId?{offset:n.offset,level:n.level,y:n.y,h:n.h}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
   update();
  }
  function cancel(){cancelAnimationFrame(scheduled);scheduled=0;if(!drag)return;const {button,pointer}=drag;restore();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}}
