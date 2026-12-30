@@ -1,4 +1,4 @@
-import {readWithDrive} from './drive-demo.js?v=6549';
+import {readWithDrive} from './drive-demo.js?v=6569';
 import {modelURL,modelBlob,storeModel} from './model-storage.js?v=1';
 import {visualBounds,hideHelpers,inspectSockets,socketPosition} from './sockets.js?v=3';
 import {visualSource} from './entities.js?v=06234';

@@ -1,7 +1,15 @@
-// Drive files are immutable by content. The OAuth token never leaves this module except in Google Authorization headers.
+// Drive files are immutable by content. OAuth is kept only for the browser session.
+import {restoreDrive,rememberDrive,forgetDrive} from './cloud-credentials.js?v=6569';
 const root='https://www.googleapis.com/drive/v3/files',scope='https://www.googleapis.com/auth/drive.file';
 const pref='he-drive-demo-v1',marker='heDemoV1';
-let auth,loading;
+let auth,loading,configuredClient;
+function clearAuth(){auth=null;forgetDrive()}
+function activeAuth(client=configuredClient){
+ if(!client)return null;
+ if(auth?.client_id===client&&auth.expires>Date.now())return auth;
+ auth=restoreDrive(client);
+ return auth
+}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 export function driveRef(url){
  if(typeof url!=='string'||!url.startsWith(root+'/'))return null;
@@ -15,21 +23,21 @@ function google(){
   script.onload=resolve;script.onerror=()=>{loading=null;reject(Error('No se pudo cargar Google Identity Services'))};document.head.append(script)
  })
 }
-function authorize(client_id){
+function authorize(client_id,chooseAccount=false){
  return new Promise((resolve,reject)=>{
   const fail=()=>reject(Error('Google Drive no conectado. Comprueba el origen web y permite la ventana emergente.'));
   window.google.accounts.oauth2.initTokenClient({client_id,scope,include_granted_scopes:false,error_callback:fail,callback:r=>{
    if(!r.access_token||r.error)return fail();
-   auth={token:r.access_token,expires:Date.now()+1000*(Number(r.expires_in||3600)-45),client_id};resolve()
-  }}).requestAccessToken({prompt:'select_account'})
+   auth={token:r.access_token,expires:Date.now()+1000*(Number(r.expires_in||3600)-45),client_id};rememberDrive(auth);resolve()
+  }}).requestAccessToken({prompt:chooseAccount?'select_account':''})
  })
 }
 async function request(url,opts={}){
- if(!auth||Date.now()>=auth.expires)throw Error('Conecta Google Drive de nuevo y repite el guardado.');
+ if(!activeAuth())throw Error('Conecta Google Drive de nuevo y repite el guardado.');
  const u=new URL(url);
  if(u.origin!=='https://www.googleapis.com'||!/^\/(upload\/)?drive\/v3\/files(\/|$)/.test(u.pathname))throw Error('Destino de Drive inválido');
  const res=await fetch(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+auth.token},redirect:'error',cache:'no-store'});
- if(res.status===401)auth=null;
+ if(res.status===401)clearAuth();
  if(!res.ok){
   const error=await res.json().catch(()=>({}));
   throw Error('Drive '+res.status+' · '+(error.error?.errors?.[0]?.reason||'Comprueba permisos, cuota y conexión'))
@@ -111,20 +119,21 @@ export function driveWriter(key){
 // The editor can retry a public download using the owner's active session.
 // Build the endpoint from a validated file id and never forward arbitrary query parameters.
 export function readWithDrive(url,range,signal){
- if(!auth||auth.expires<=Date.now())return null;
+ if(!activeAuth())return null;
  const file=driveRef(url);
  if(!file)return null;
  return fetch(root+'/'+file.id+'?alt=media',{
   headers:{Authorization:'Bearer '+auth.token,...(range?{Range:range}:{})},
   signal,cache:'no-store',credentials:'omit',redirect:'error'
- });
+ }).then(res=>{if(res.status===401)clearAuth();return res});
 }
 export function setupDrive(){
  const defaults={enabled:true,client:'176763305090-jajp5t404uvaqjqell6e12o1f15ek0qu.apps.googleusercontent.com',key:'AIzaSyApd4LltPtqu9TcFDO_VT8-TYK6EZcJTeE'};
  const el=id=>document.getElementById(id);
  let config=defaults;
  try{config=JSON.parse(localStorage.getItem(pref)||'null')||defaults}catch{}
- if(config.enabled)google().catch(()=>{});
+ configuredClient=config.enabled?config.client:null;
+ if(config.enabled){activeAuth();google().catch(()=>{})}
  function resume(){
   return new Promise((resolve,reject)=>{
    const dialog=document.createElement('dialog');
@@ -139,9 +148,9 @@ export function setupDrive(){
    dialog.showModal()
   })
  }
- const ready=()=>auth?.client_id===config.client&&auth?.expires>Date.now();
+ const ready=()=>!!activeAuth(config.client);
  function refresh(){
-  el('heStorage').textContent=config.enabled?'GitHub + Drive · '+(ready()?'Conectado':'Se autorizará al guardar'):'Solo GitHub';
+  el('heStorage').textContent=config.enabled?'GitHub + Drive · '+(ready()?'Conectado':'Se autorizará si hay recursos nuevos'):'Solo GitHub';
   el('heDrive').textContent=config.enabled?'Gestionar Google Drive':'Configurar Google Drive'
  }
  function open(){
@@ -156,7 +165,7 @@ export function setupDrive(){
   <li>Crea una clave de navegador exclusiva. Restringe a Google Drive API y a este sitio web <code></code>.</li></ol></details>
   <label style="display:grid">ID de cliente OAuth web<input required name="client" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
   <label style="display:grid">Clave pública de navegador restringida<input required name="key" autocomplete="off" placeholder="AIza…"></label>
-  <small>Nunca introduzcas el secreto OAuth ni una clave de servidor. La clave de navegador será visible en las URL públicas. El permiso de escritura caduca y solo se conserva en memoria.</small>
+  <small>Nunca introduzcas el secreto OAuth ni una clave de servidor. La clave de navegador será visible en las URL públicas. El permiso de escritura caduca y se conserva durante esta sesión del navegador, incluso si recargas el editor.</small>
   <label style="display:flex;gap:9px"><input type="checkbox" required name="share">He restringido la clave y acepto que los recursos subidos sean legibles por cualquiera con el enlace.</label>
   <div role="status"></div><button type="submit">Conectar y usar Drive</button><button type="button" data-off>Usar solo GitHub</button><button type="button" data-close>Cancelar</button></form>`;
   const f=d.querySelector('form'),fields=f.elements,note=d.querySelector('[role=status]'),connect=d.querySelector('[type=submit]');
@@ -165,17 +174,18 @@ export function setupDrive(){
   d.addEventListener('input',e=>e.stopPropagation());
   d.onclose=()=>d.remove();
   d.querySelector('[data-close]').onclick=()=>d.close();
-  d.querySelector('[data-off]').onclick=()=>{auth=null;config={...config,enabled:false};localStorage.setItem(pref,JSON.stringify(config));refresh();d.close()};
+  d.querySelector('[data-off]').onclick=()=>{clearAuth();configuredClient=null;config={...config,enabled:false};localStorage.setItem(pref,JSON.stringify(config));refresh();d.close()};
   f.onsubmit=async e=>{
    e.preventDefault();const client=fields.client.value.trim(),key=fields.key.value.trim();
    if(!/^[0-9]+-[\w-]+\.apps\.googleusercontent\.com$/.test(client)||!/^AIza[\w-]{35}$/.test(key)){note.textContent='Revisa el ID OAuth web y la clave de navegador.';return}
    connect.disabled=true;
    try{
     if(!window.google?.accounts?.oauth2){await google();note.textContent='Google listo. Pulsa Conectar de nuevo.';return}
-    await authorize(client);if(!d.open){auth=null;return}
+    const previousClient=configuredClient;configuredClient=client;
+    try{await authorize(client,true);if(!d.open){clearAuth();configuredClient=previousClient;return}
     await find("mimeType='application/vnd.google-apps.folder'");
-    if(!d.open){auth=null;return}
-    config={enabled:true,client,key};localStorage.setItem(pref,JSON.stringify(config));refresh();d.close()
+    if(!d.open){clearAuth();configuredClient=previousClient;return}
+    config={enabled:true,client,key};localStorage.setItem(pref,JSON.stringify(config));refresh();d.close()}catch(error){clearAuth();configuredClient=previousClient;throw error}
    }catch(error){note.textContent=error.message}finally{connect.disabled=false}
   };
   document.body.append(d);d.showModal();google().catch(e=>note.textContent=e.message)
@@ -183,25 +193,29 @@ export function setupDrive(){
  el('heDrive').onclick=open;refresh();
  return {async connectReader(){
   if(!config.enabled){open();throw Error('Activa Google Drive y pulsa Reintentar modelos.')}
+  if(ready())return;
   if(!window.google?.accounts?.oauth2){await google();throw Error('Google listo. Pulsa Conectar Drive y reintentar otra vez.')}
   try{await authorize(config.client);if(!ready())throw Error('Autorización no disponible.')}
   finally{refresh()}
- },logout(){auth=null;refresh()},writer(){
+ },logout(){clearAuth();refresh()},writer(){
   if(!config.enabled)return null;
   if(!ready()){open();return false}
   return driveWriter(config.key)
- },async prepareWriter(){
+ },prepareWriter(){
   refresh();
   if(!config.enabled)return null;
+  let put;
+  return async (...args)=>{
   if(!ready()){
    el('heStorage').textContent='Esperando autorización de Google…';
    try{
     if(!window.google?.accounts?.oauth2)await google();
-    if(navigator.userActivation?.isActive===false)await resume();
+    if(navigator.userActivation?.isActive!==true)await resume();
     else await authorize(config.client);
     if(!ready())throw Error('Google no ha autorizado el guardado.');
    }finally{refresh()}
   }
-  return driveWriter(config.key)
+  try{return await (put??=driveWriter(config.key))(...args)}finally{refresh()}
+  }
  }}
 }

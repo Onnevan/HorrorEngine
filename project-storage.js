@@ -1,4 +1,4 @@
-import {driveRef,verifyPublic} from './drive-demo.js?v=6538';
+import {driveRef,verifyPublic} from './drive-demo.js?v=6569';
 import {isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6551';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
@@ -112,12 +112,17 @@ export async function remote(token,state){
  }
  return normalize(path===manifest?p:{version:1,storage:{'horror-world':p}});
 }
-export async function upload(project,token,progress,expected,drive=null){
+export async function upload(project,token,progress,expected,drive=null,previous=null){
  if(!token||!expected)throw Error('Falta autenticación o versión base');
  const req=client(token),{head,base,files,version}=await inspect(token);
  if(expected!==version)throw Error('La nube cambió. Exporta una copia y revisa las escenas.');
  const p=normalize(structuredClone(project)),seen=new Map(),pending=new Map(),tree=[];
  p.media={};
+ const published=new Map();
+ for(const url of Object.keys(previous?.media||{})){
+  const ref=driveRef(url);
+  if(ref)published.set(url.slice(url.lastIndexOf('#')+1),url)
+ }
  await mapStrings(p.storage,async url=>{
   if(driveRef(url)){
    if(!seen.has(url)){await verifyPublic(url);seen.set(url,url)}
@@ -135,6 +140,13 @@ export async function upload(project,token,progress,expected,drive=null){
   const ext=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','model/gltf+json':'gltf','audio/wav':'wav','audio/ogg':'ogg','audio/mpeg':'mp3','audio/mp4':'m4a','audio/flac':'flac','audio/aac':'aac'})[type.split(';')[0]]||'glb';
   const name=hash+'.'+ext,path='projects/assets/'+name;
   if(drive&&!files.has(path)){
+   const existing=published.get(name);
+   if(existing){
+    try{
+     await verifyPublic(existing);
+     seen.set(url,existing);seen.set(existing,existing);p.media[existing]=type;return existing;
+    }catch{/* An inaccessible published resource must be uploaded again. */}
+   }
    progress('Drive · '+name.slice(0,10)+' · '+(bytes.length/1048576).toFixed(1)+' MiB');
    const ref=await drive(name,bytes,type,progress);
    seen.set(url,ref);seen.set(ref,ref);p.media[ref]=type;return ref;
