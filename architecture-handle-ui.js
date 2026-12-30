@@ -1,0 +1,125 @@
+import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6563';
+const handles=[['move','✥','Mover elemento'],['u-','●','Ajustar extremo inicial'],['u+','●','Ajustar extremo final'],['v-','■','Ajustar borde lateral'],['v+','■','Ajustar borde lateral']];
+function heightAt(d,key){
+ if(d.type==='Escalera'||d.type==='Rampa')return (d.base??d.y-d.h/2)+(key==='u-'?0:key==='u+'?d.rise??d.h:(d.rise??d.h)/2)+.04;
+ return d.y+d.h/2+.03;
+}
+function handlePoint(d,key){if(key==='move')return worldPoint(d);const side=key.endsWith('+')?1:-1;return key[0]==='u'?worldPoint(d,side*d.w/2):worldPoint(d,0,side*d.depth/2)}
+export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getSelection,isActive,getRoot,getGrid,commit,status}){
+ const overlay=document.createElement('div');overlay.className='heEdgeOverlay';host.append(overlay);
+ const styles=document.createElement('style');styles.textContent=`
+ .heEdgeOverlay{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+ .heEdgeOverlay[hidden]{display:none}
+ .heEdgeGrip{position:absolute;pointer-events:auto;touch-action:none;transform:translate(-50%,-50%);width:34px;height:34px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;border:1px solid #aaf8ea;border-radius:8px;background:#133c3aec;color:#b8fff0;box-shadow:0 2px 6px #000b;font:14px system-ui;cursor:grab}
+ .heEdgeGrip[data-key="move"]{border-radius:50%;background:#16746a;font-size:23px;border:2px solid #caffef}
+ .heEdgeGrip[data-key^="u"]{border-radius:50%;font-size:13px}
+ .heEdgeGrip:active,.heEdgeGrip[data-dragging="true"]{background:#aaf8ea;color:#14322f;cursor:grabbing}
+ .heEdgePanel{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;pointer-events:auto;color:#e4eeef;background:#111820f2;border:1px solid #536474;border-radius:10px;padding:8px 12px;font:12px system-ui;max-width:95%;box-shadow:0 3px 14px #0005}
+ .heEdgePanel label{display:flex;align-items:center;margin:0;white-space:nowrap;gap:5px;font:inherit}.heEdgePanel input{width:16px;height:16px;margin:0;accent-color:#58d4bd}
+ .heEdgeGuide{position:absolute;transform:translate(-50%,-50%);border:2px solid #aaff61;border-radius:50%;width:21px;height:21px;box-shadow:0 0 0 4px #aaff6144;pointer-events:none}
+ .heEdgeGuide[hidden],.heEdgeGrip[hidden]{display:none}
+ @media(pointer:coarse){.heEdgeGrip{width:42px;height:42px}.heEdgePanel{font-size:12px;gap:9px;padding:9px}.heEdgePanel input{width:20px;height:20px}}
+ `;document.head.append(styles);
+ const panel=document.createElement('div');panel.className='heEdgePanel';
+ const checkbox=(name,value)=>{const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=value;label.append(input,document.createTextNode(name));panel.append(label);return input};
+ const snap=checkbox('Snap a bordes',true),connected=checkbox('Reajustar conexiones',true),hint=document.createElement('span');hint.textContent='Selecciona una estructura';panel.prepend(hint);
+ const gripButtons=new Map(),guide=document.createElement('div');guide.className='heEdgeGuide';guide.hidden=true;overlay.append(guide,panel);
+ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0)),point=new T.Vector3();let drag=null,scheduled=0,sceneBefore=new Map();
+ function actualSelection(){const ids=getSelection();return ids.length===1?getObjects().find(d=>d.id===ids[0]):null}
+ function project(p,y){
+  const c=getCanvas(),r=c.getBoundingClientRect(),h=host.getBoundingClientRect(),camera=getCamera();
+  const v=new T.Vector3(p.x,y,p.z).project(camera);
+  if(![v.x,v.y,v.z].every(Number.isFinite)||v.z< -1||v.z>1)return null;
+  return {x:r.left-h.left+(v.x+1)*r.width/2,y:r.top-h.top+(1-v.y)*r.height/2};
+ }
+ function world(e,y){
+  const r=getCanvas().getBoundingClientRect();if(!r.width||!r.height)return null;
+  const camera=getCamera();camera.updateMatrixWorld();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);plane.constant=-y;
+  return ray.ray.intersectPlane(plane,point)?{x:point.x,z:point.z}:null;
+ }
+ function tolerance(e,y,p){
+  const offset=matchMedia('(pointer:coarse)').matches?19:14,q=world({clientX:e.clientX+offset,clientY:e.clientY},y),r=world({clientX:e.clientX,clientY:e.clientY+offset},y);
+  return Math.max(.07,Math.min(.7,Math.max(q?Math.hypot(q.x-p.x,q.z-p.z):0,r?Math.hypot(r.x-p.x,r.z-p.z):0)||.25));
+ }
+ function restore(){
+  for(const [root,b] of sceneBefore){root.position.copy(b.position);root.rotation.copy(b.rotation);root.scale.copy(b.scale);root.updateMatrixWorld(true)}
+  sceneBefore.clear();
+ }
+ function preview(result){
+  restore();
+  if(!result)return;
+  // Live root transforms are temporary. Actual wall parts, vanos and stair
+  // openings are rebuilt exactly once after committing.
+  for(const id of result.changed){const d=result.objects.find(v=>v.id===id),b=drag.snapshot.find(v=>v.id===id),root=getRoot(id);if(!root||!d||!b)continue;
+   sceneBefore.set(root,{position:root.position.clone(),rotation:root.rotation.clone(),scale:root.scale.clone()});
+   root.position.x+=d.x-b.x;root.position.z+=d.z-b.z;root.rotation.y+=(d.rot-b.rot)*Math.PI/180;
+   root.scale.x*=d.w/b.w;root.scale.z*=d.depth/b.depth;root.updateMatrixWorld(true);
+  }
+ }
+ function update(){
+  const active=isActive();
+  if(!active){if(drag)cancel();if(!overlay.hidden)overlay.hidden=true;if(!panel.hidden)panel.hidden=true;return}
+  const actual=actualSelection();
+  if(drag&&(!active||!actual||actual.id!==drag.id||getObjects()!==drag.source||getCamera()!==drag.camera)){cancel();return}
+  if(overlay.hidden)overlay.hidden=false;if(panel.hidden)panel.hidden=false;
+  getCamera().updateMatrixWorld();
+  const d=drag?.result?.objects.find(v=>v.id===drag.id)||actual;
+  const visible=editableStructure(d)&&!!getRoot(d.id);
+  hint.hidden=visible;hint.textContent=d?.structure?.locked?'Elemento bloqueado':'Selecciona una estructura';panel.title=visible?'Arrastra el centro para mover o los tiradores para reajustar los bordes':'Selecciona una pared, suelo, techo, escalera o rampa sin bloquear';
+  for(const [key,b] of gripButtons){
+   b.hidden=!visible;if(!visible)continue;
+   const p=project(handlePoint(d,key),heightAt(d,key)),c=project(handlePoint(d,'move'),heightAt(d,key));
+   if(!p||!c){b.hidden=true;continue}
+   // Thin walls still have individually touchable side grips.
+   if(key!=='move'){
+    let dx=p.x-c.x,dy=p.y-c.y,dist=Math.hypot(dx,dy),min=matchMedia('(pointer:coarse)').matches?47:38;
+    if(dist<min){if(dist<.01){const axis=key[0],sign=key.endsWith('+')?1:-1,q=project(axis==='u'?worldPoint(d,sign,0):worldPoint(d,0,sign),heightAt(d,key));dx=(q?.x??p.x)-c.x;dy=(q?.y??p.y)-c.y;dist=Math.hypot(dx,dy)}if(dist>.01){p.x=c.x+dx/dist*min;p.y=c.y+dy/dist*min}}
+   }
+   b.style.left=p.x+'px';b.style.top=p.y+'px';b.hidden=p.x<-25||p.y<-25||p.x>host.clientWidth+25||p.y>host.clientHeight+25;
+  }
+  const hit=drag?.result?.magnet,p=hit&&visible?project(hit.p,heightAt(d,drag.key)):null;guide.hidden=!p;if(p){guide.style.left=p.x+'px';guide.style.top=p.y+'px'}
+ }
+ function calculate(e){
+  if(!drag)return;
+  if(!drag.moved&&Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)<4)return;drag.moved=true;
+  const p=world(e,drag.y);if(!p){drag.result=null;preview(null);return}
+  const delta={x:p.x-drag.start.x,z:p.z-drag.start.z};
+  try{
+   const selected=drag.snapshot.find(d=>d.id===drag.id);
+   if(Math.hypot(delta.x,delta.z)>Math.max(100,selected.w*8,selected.depth*8))throw Error("Desplazamiento excesivo; prueba desde vista Planta");
+   const r=editArchitecture(drag.snapshot,drag.id,drag.key,delta,{snap:snap.checked,connected:connected.checked,tolerance:drag.tolerance,grid:getGrid()});
+   drag.result=r;preview(r);
+   const d=r.objects.find(v=>v.id===drag.id),dims=d.w.toFixed(2)+' × '+d.depth.toFixed(2)+' m';
+   status(dims+(r.magnet?' · Snap: '+r.magnet.name:'')+(r.skipped?' · '+r.skipped+' conexiones bloqueadas':''));
+  }catch(err){drag.result=null;preview(null);status(err.message)}
+  update();
+ }
+ function start(e,key,button){
+  if(drag||!isActive()||e.button!==0)return;
+  const d=actualSelection();if(!editableStructure(d)||!getRoot(d.id))return;
+  e.preventDefault();e.stopPropagation();
+  const y=heightAt(d,key),start=world(e,y);if(!start){status('Cambia a vista Planta para arrastrar este borde');return}
+  const source=getObjects(),snapshot=source.map(o=>({...o}));
+  drag={id:d.id,key,button,pointer:e.pointerId,source,snapshot,y,start,camera:getCamera(),tolerance:tolerance(e,y,start),result:null,last:null,clientX:e.clientX,clientY:e.clientY,moved:false};
+  button.dataset.dragging='true';try{button.setPointerCapture(e.pointerId)}catch{}
+ }
+ function move(e){if(!drag||e.pointerId!==drag.pointer)return;e.preventDefault();drag.last=e;if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;if(drag?.last)calculate(drag.last)})}
+ function finish(e){
+  if(!drag||e.pointerId!==drag.pointer)return;
+  e.preventDefault();cancelAnimationFrame(scheduled);scheduled=0;
+  if(getObjects()!==drag.source||actualSelection()?.id!==drag.id||getCamera()!==drag.camera){cancel();return}
+  calculate(e);if(!drag)return;
+  const {result,button,pointer}=drag;
+  restore();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}
+  if(result?.changed.length){
+   // Merge only structural fields, preserving other inspector changes.
+   const changed=new Set(result.changed),rows=new Map(result.objects.map(d=>[d.id,d]));
+   if(getObjects().some(d=>changed.has(d.id)&&d.structure?.locked)){status('Una estructura se ha bloqueado; operación cancelada');update();return}
+   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,...(n.wallId?{offset:n.offset,level:n.level}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
+  update();
+ }
+ function cancel(){cancelAnimationFrame(scheduled);scheduled=0;if(!drag)return;const {button,pointer}=drag;restore();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}}
+ for(const [key,symbol,title] of handles){const b=document.createElement('button');b.type='button';b.className='heEdgeGrip';b.dataset.key=key;b.textContent=symbol;b.title=title;b.setAttribute('aria-label',title);overlay.append(b);gripButtons.set(key,b);b.onpointerdown=e=>start(e,key,b);b.onpointermove=move;b.onpointerup=finish;b.onpointercancel=e=>{if(drag?.pointer===e.pointerId)cancel()};b.onlostpointercapture=e=>{if(drag?.pointer===e.pointerId)cancel()}}
+ window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
+ overlay.hidden=true;return {update,cancel};
+}
