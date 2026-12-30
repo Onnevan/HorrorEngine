@@ -1,4 +1,4 @@
-import {updateLOD,processLODJobs} from './auto-lod.js?v=650';
+import {updateLOD,processLODJobs} from './auto-lod.js?v=6566';
 // Spread distance checks across frames. Visible architecture may span many metres from its pivot.
 export function outdoorPerformance(T,dualSky=false,wideSky=dualSky){
  let last=-Infinity,sweep=null,lastX=Infinity,lastZ=Infinity,lastLimit=null,lastRoots=null,lastSize=-1,initial=true,instanceSync=-Infinity;

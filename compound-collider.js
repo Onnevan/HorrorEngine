@@ -149,21 +149,22 @@ export function worldBoxes(d,boxes){
  x:d.x+b.x*c+b.z*s,z:d.z-b.x*s+b.z*c,y:d.y+b.y}));
 }
 const cache=new Map();
-export function proxyBoxes(T,d,g,src){
+// Keep the existing bake key byte-for-byte compatible with saved scenes.
+export function proxyBakeKey(d,src){
  const step=d.proxyStep||.3,tolerance=d.proxyTolerance??defaultTolerance(step);
- const source=String(src);
- let hash=0;for(let i=0;i<source.length;i++)hash=(Math.imul(hash,31)+source.charCodeAt(i))|0;
- const key=JSON.stringify([653,hash,source.length,d.visual?.assetId,tolerance,d.w,d.h,d.depth,d.visualScale,d.visual?.rotation,d.visual?.fit,d.proxyStep,d.proxyOpening]);
+ const source=String(src);let hash=0;for(let i=0;i<source.length;i++)hash=(Math.imul(hash,31)+source.charCodeAt(i))|0;
+ return JSON.stringify([653,hash,source.length,d.visual?.assetId,tolerance,d.w,d.h,d.depth,d.visualScale,d.visual?.rotation,d.visual?.fit,d.proxyStep,d.proxyOpening]);
+}
+export function readProxyBake(d,src){
  const packed=d.proxyBake?.boxes;
+ if(d.proxyBake?.key!==proxyBakeKey(d,src)||!Array.isArray(packed)||!packed.length||packed.length%6||packed.length>72000||!packed.every(Number.isFinite))return null;
+ const boxes=[];for(let i=0;i<packed.length;i+=6){const [x,y,z,w,h,depth]=packed.slice(i,i+6).map(v=>v/10000);if(w<=0||h<=0||depth<=0)return null;boxes.push({x,y,z,w,h,depth})}
+ return boxes;
+}
+export function proxyBoxes(T,d,g,src){
+ const step=d.proxyStep||.3,tolerance=d.proxyTolerance??defaultTolerance(step),key=proxyBakeKey(d,src);
  if(cache.has(key))return remember(d,key,cache.get(key));
- if(d.proxyBake?.key===key&&Array.isArray(packed)&&packed.length&&packed.length%6===0&&packed.every(Number.isFinite)){
-  const boxes=[];
-  for(let i=0;i<packed.length;i+=6){
-   const [x,y,z,w,h,depth]=packed.slice(i,i+6).map(v=>v/10000);
-   boxes.push({x,y,z,w,h,depth});
-  }
-  return remember(d,key,boxes);
- }
+ const baked=readProxyBake(d,src);if(baked)return remember(d,key,baked);
  g.updateWorldMatrix(true,true);
  const inv=g.parent?g.parent.matrixWorld.clone().invert():new T.Matrix4(),parts=[],bounds=new T.Box3();
  g.traverseVisible(o=>{

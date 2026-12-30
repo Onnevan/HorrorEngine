@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {lodGeometry,updateLOD,processLODJobs} from '../auto-lod.js';
+const g=new T.PlaneGeometry(10,10,40,40),reduced=lodGeometry(T,g,2);
+assert.notEqual(reduced,g);
+let disposed=0;reduced.addEventListener('dispose',()=>disposed++);
+g.dispose();assert.equal(disposed,1);
+const g2=new T.PlaneGeometry(20,20,80,80),mesh=new T.Mesh(g2,new T.MeshBasicMaterial());
+updateLOD(T,mesh,100);g2.dispose();
+assert.equal(processLODJobs(10),0);
+mesh.material.dispose();
+console.log('LOD: derived GPU geometry and pending jobs released with source geometry OK');
