@@ -8,24 +8,34 @@ const releasedRenderers=new WeakSet();
 export function releaseRenderer(renderer){if(!renderer||releasedRenderers.has(renderer))return;releasedRenderers.add(renderer);const device=renderer.backend?.device;try{renderer.setAnimationLoop(null)?.catch?.(()=>{})}catch{}disposeGPUResources([renderer]);try{device?.destroy?.()}catch(e){console.warn('Liberando dispositivo GPU',e)}}
 export function startupRetryURL(href){const url=new URL(href);if(url.searchParams.get('safe')==='1'||url.searchParams.get('bootRetry')==='1')return null;url.searchParams.set('bootRetry','1');return url}
 
-// Keep at most two submissions outstanding on touch devices. Late callbacks
-// from a replaced device cannot release slots or stop the new renderer.
-export function frameGate(renderer,onFailure,enabled){
+// A stalled device cannot be fixed by submitting more work to the same queue.
+export function isStalledGPU(error){return /device[\s_-]*lost|GPU device.*lost|context lost|cola no (?:responde|se recuperó)|tiempo de espera agotado|queue.*(?:timeout|not responding|lost)/i.test(String(error?.message||error||''))}
+export function gameRestartURL(href,{alreadyRetried=false,preferWebGL=false}={}){
+ const url=new URL(href);
+ if(url.searchParams.get('safe')==='1')return null;
+ if(preferWebGL||alreadyRetried||url.searchParams.get('bootRetry')==='1'){
+  url.searchParams.delete('bootRetry');url.searchParams.set('safe','1');
+ }else url.searchParams.set('bootRetry','1');
+ return url;
+}
+// Bound submissions and ignore callbacks from a closed renderer. Safari may
+// suspend the GPU while its document is in the background.
+export function frameGate(renderer,onFailure,enabled,{maxOutstanding=2,timeoutMs=8000,paused=()=>false}={}){
  const queue=renderer.backend?.device?.queue;
- let outstanding=0,closed=false;
+ const pending=new Set();let closed=false;
  return {
-  ready:()=>!closed&&outstanding<2,
-  close(){closed=true},
+  ready:()=>!closed&&pending.size<maxOutstanding&&!paused(),
+  close(){closed=true;for(const job of pending)clearTimeout(job.timer);pending.clear()},
   submitted(){
-   if(closed||!enabled||!queue?.onSubmittedWorkDone)return;
-   outstanding++;
-   let timer;
+   if(closed||!enabled||!queue?.onSubmittedWorkDone||pending.size>=maxOutstanding)return;
+   const job={timer:null};pending.add(job);
    const done=error=>{
-    if(!timer)return;
-    clearTimeout(timer);timer=null;outstanding--;
+    if(!pending.delete(job))return;
+    clearTimeout(job.timer);
     if(error&&!closed)onFailure(new Error('GPUDevice: '+(error.message||error)));
    };
-   timer=setTimeout(()=>done('La cola no responde'),8000);
+   const watch=()=>{job.timer=setTimeout(()=>{if(paused())watch();else done('La cola no responde')},timeoutMs)};
+   watch();
    try{queue.onSubmittedWorkDone().then(()=>done(),done)}catch(e){done(e)}
   }
  };
