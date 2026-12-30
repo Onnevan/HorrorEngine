@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {WINDOW_FRAME_COLOR,normalizeWindowFrame,windowGlassSettings,opaqueWindowFrame,windowPaneMaterial,createWindowFallback} from '../window-material.js';
+const window={type:'Ventana',color:0x739da9,windowGlass:true};
+normalizeWindowFrame(window);assert.equal(window.color,WINDOW_FRAME_COLOR);
+const custom={type:'Ventana',color:0x739da9,materialTint:0x4488ee};
+normalizeWindowFrame(custom);assert.equal(custom.color,0x739da9);
+const oldFrame=new T.MeshStandardMaterial({color:0x70472e,transparent:true,opacity:.5,depthWrite:false,roughness:.7,metalness:.1});
+const frame=opaqueWindowFrame(oldFrame);
+assert.notEqual(frame,oldFrame);assert.equal(frame.transparent,false);assert.equal(frame.opacity,1);assert.equal(frame.depthWrite,true);
+assert.equal(frame.color.getHex(),oldFrame.color.getHex());assert.equal(frame.roughness,.7);assert.equal(frame.metalness,.1);
+assert.equal(oldFrame.opacity,.5);assert.equal(opaqueWindowFrame(oldFrame),frame);assert.equal(opaqueWindowFrame(frame),frame);
+const glass=windowPaneMaterial(T,window);
+assert.ok(glass.isMeshPhysicalMaterial);assert.equal(glass.transparent,true);assert.equal(glass.depthWrite,true);assert.equal(glass.side,T.DoubleSide);assert.equal(glass.forceSinglePass,true);
+assert.equal(glass.opacity,.12);assert.equal(glass.roughness,.06);assert.equal(glass.metalness,0);assert.equal(glass.transmission,0);
+assert.ok(Math.abs(glass.reflectivity-.5)<1e-6);
+assert.equal(windowPaneMaterial(T,{...window}),glass);
+const tinted=windowPaneMaterial(T,{...window,windowGlassTint:0xc2e4ff,windowGlassOpacity:.3,windowGlassReflectivity:.8,windowGlassRoughness:.2});
+assert.notEqual(tinted,glass);assert.equal(tinted.color.getHex(),0xc2e4ff);assert.equal(tinted.opacity,.3);assert.equal(tinted.roughness,.2);assert.ok(Math.abs(tinted.reflectivity-.8)<1e-6);
+assert.equal(glass.opacity,.12);assert.equal(frame.opacity,1);
+assert.deepEqual(windowGlassSettings({windowGlassTint:-1,windowGlassOpacity:5,windowGlassRoughness:-1,windowGlassReflectivity:7}),{windowGlassTint:0,windowGlassOpacity:1,windowGlassRoughness:.02,windowGlassReflectivity:1});
+console.log('Window material: opaque PBR frame, legacy migration, independent tint/roughness/specular, SSR depth, single-pass alpha and cache: OK');
+
+const root=new T.Group();
+const parts=createWindowFallback(T,root,{...window,w:1.2,h:1,depth:.2},oldFrame);
+assert.equal(parts.length,5);
+for(const mesh of parts.slice(0,4)){assert.equal(mesh.material,frame);assert.equal(mesh.material.transparent,false)}
+const pane=parts[4];assert.equal(pane.material,glass);assert.equal(pane.geometry.type,'PlaneGeometry');assert.ok(pane.userData.windowGlass);assert.equal(pane.castShadow,false);
+assert.equal(createWindowFallback(T,new T.Group(),{...window,windowGlass:false,w:1.2,h:1,depth:.2},oldFrame).length,4);
+console.log('Window assembly: four solid frame pieces, one reflective pane, optional glazing: OK');
