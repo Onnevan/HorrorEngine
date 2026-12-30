@@ -117,3 +117,12 @@ const bRegion=paintWeights(pair,secondBank,last,w,h,w,h);for(const l of writeAlp
 for(let i=0;i<w*h;i++)assert.equal(bank.pixels[i*4],bankOld[i*4]);
 assert.equal(bank.pixels[leftIndex*4],255);assert.equal(bank.pixels[rightIndex*4+1],255);
 assert.equal(bank.pixels[rightIndex*4],0);console.log('RGBA mask banks: aligned storage and independent intact channels: OK');
+
+import {cellRotation,stampMaterialRotation} from '../terrain-orientation.js';
+assert.equal(stampMaterialRotation(-4,4,10,10,1,0),0);
+assert.equal(stampMaterialRotation(-4.9,4.9,10,10,1,90),cellRotation(0,0,90));
+assert.equal(stampMaterialRotation(-3.1,3.1,10,10,1,90),cellRotation(1,1,90));
+assert.equal(stampMaterialRotation(-3.1,4.9,10,10,1,45),cellRotation(1,0,45));
+assert.equal(stampMaterialRotation(-4.9,3.1,10,10,1,180),cellRotation(0,1,180));
+for(let j=0;j<20;j++)for(let i=0;i<20;i++){const v=cellRotation(i,j,90);assert.ok(v>=-90&&v<=90);assert.equal(v,cellRotation(i,j,90))}
+console.log('Synchronized alpha: dominant triangular orientation and deterministic angle: OK');

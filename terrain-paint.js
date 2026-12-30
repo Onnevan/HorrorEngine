@@ -1,12 +1,12 @@
 import * as T from 'three';
 import {texture,uv,vec2,vec3,vec4,float,normalMap} from 'three/tsl';
-import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6556';
-import {paintWeights,writeAlphas,mergeBounds,paintWet} from './terrain-mask.js?v=6556';
+import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6557';
+import {paintWeights,writeAlphas,mergeBounds,paintWet} from './terrain-mask.js?v=6557';
 
-import {terrainSampler,terrainRotation} from './terrain-variation.js?v=6556';
+import {terrainSampler,terrainRotation} from './terrain-variation.js?v=6557';
 
-import {paintPath,pathExtent,PATH_U_RANGE} from './terrain-path.js?v=6556';
-import {alignedMaskSize,copyMaskChannel} from './terrain-mask-bank.js?v=6556';
+import {paintPath,pathExtent,PATH_U_RANGE} from './terrain-path.js?v=6557';
+import {alignedMaskSize,copyMaskChannel} from './terrain-mask-bank.js?v=6557';
 const states=new WeakMap();
 // Keep coverage in CPU-owned bytes. Safari may discard a Canvas2D backing
 // store after GPU pressure; a dirty rect would then restore only the last dab.
@@ -24,7 +24,7 @@ function newState(d){
  return {d,w,h,metersW:d.w,metersH:d.depth,wet,maskUV,wetNode:texture(wet.map,maskUV),layers:[],banks:[],uploaded:new WeakMap(),byKey:new Map(),count:0,roughCount:0,paintList:d.paintLayers,roughList:d.roughStrokes,tileList:d.terrainTiles,mobile:terrainMobile()};
 }
 function wetRoughness(state,rough){return rough.mul(float(1).sub(state.wetNode.g)).add(state.wetNode.r)}
-function makeLayer(state,id,meters,rotation,directional){
+function makeLayer(state,id,meters,rotation,directional,synced){
  const spec=terrainSpec(id,state.d);
  let bank=null,channel=0,mask;
  if(directional)mask=dataMap(state.w,state.h,4,'Terreno · máscara direccional '+id);
@@ -47,7 +47,7 @@ function makeLayer(state,id,meters,rotation,directional){
    const n=texture(tex,coord).rgb,x=n.x.mul(2).sub(1),y=n.y.mul(2).sub(1).mul(dx?-1:1);
    return vec3(x.mul(unit.x).sub(y.mul(unit.y)),x.mul(unit.y).add(y.mul(unit.x)),n.z.mul(2).sub(1)).mul(.5).add(.5);
   }};
- }else sample=terrainSampler(uv(),meters,spec.aspect||1,rotation);
+ }else sample=terrainSampler(uv(),meters,spec.aspect||1,rotation,synced);
  const albedo=get(spec.map,'map');mat.map=albedo;
  mat.colorNode=vec4(sample.sample(albedo).rgb,1);
  if(spec.normal){
@@ -125,9 +125,9 @@ export function updateTerrainPaint(d,root,base){
  while(state.count<strokes.length){
   const stroke=strokes[state.count++];let layer=null;
   if(stroke.id!==':clear'){
-   const meters=Math.max(.25,Math.min(40,Number(stroke.meters)||3)),directional=Array.isArray(stroke.path)&&stroke.path.length>=2,rotation=directional?0:terrainRotation(stroke.rotation),key=JSON.stringify([stroke.id,meters,rotation,directional]);
+   const meters=Math.max(.25,Math.min(40,Number(stroke.meters)||3)),directional=Array.isArray(stroke.path)&&stroke.path.length>=2,rotation=directional?0:terrainRotation(stroke.rotation),synced=!!stroke.rotationSync&&rotation!==0,key=JSON.stringify([stroke.id,meters,rotation,directional,synced]);
    layer=state.byKey.get(key);
-   if(!layer){layer=makeLayer(state,stroke.id,meters,rotation,directional);state.byKey.set(key,layer)}
+   if(!layer){layer=makeLayer(state,stroke.id,meters,rotation,directional,synced);state.byKey.set(key,layer)}
   }
   const b=layer?.direction?paintPath(state.layers,layer,stroke,state.w,state.h,d.w,d.depth):paintWeights(state.layers,layer,stroke,state.w,state.h,d.w,d.depth,d.brushMasks);
   if(b){dirty=mergeBounds(dirty,b);if(layer?.direction){layer.direction.map.needsUpdate=true;layer.mask.map.needsUpdate=true}}

@@ -33,3 +33,7 @@ While painting, erasing or adjusting wetness, only the base terrain mesh is rend
 ## Full-resolution paint viewport (Studio 0.65.56)
 
 Replaces the 0.65.55 CPU composite preview: the painting viewport uses the same original PBR materials, shaders and draw path as the ordinary 3D viewport. Only coverage is rasterized; the repeating albedo, normal and roughness maps retain their own resolution. Regular masks share RGBA8 banks (four independent layers per bank), with complete CPU-backed uploads and 256-byte-aligned rows. Directional masks keep their separate orientation and UV data. Mask dimensions scale with terrain size, capped at 1024 mobile / 1536 desktop. The editor offers **Probar editor WebGL 2**, a reversible same-origin alternate backend; it saves the active scene locally before switching. The diagnostic reports CPU coverage and texture versions submitted to the renderer.
+
+## Synchronized alpha rotation (Studio 0.65.57)
+
+New brush strokes with material rotation enabled also turn their alpha stamp by the dominant sample orientation at the stamp center, using a shared deterministic CPU/GPU hash. The brush angle and optional random brush rotation are additive offsets. The actual alpha angle is stored in each dab for deterministic replay; old rotated materials retain their original sampling. Directional strokes remain unchanged.
