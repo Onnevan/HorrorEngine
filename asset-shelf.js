@@ -1,6 +1,6 @@
 // HorrorEngine Studio — on-demand CPU previews and project shelf
 import {renderThumbnailCPU} from './thumbnail-raster.js?v=6559';
-export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,canRemove=()=>false,remove=()=>{},afterPreview=()=>{},previewOnly=false,previewsEnabled=()=>true}){
+export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,canRemove=()=>false,remove=()=>{},afterPreview=()=>{},releasePreview=()=>{},previewOnly=false,previewsEnabled=()=>true}){
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');
  const cache=new Map(),jobs=new Map();
@@ -14,7 +14,7 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
    for(const d of entries){
     const holder=new T.Group();holder.position.set(d.x||0,d.y||0,d.z||0);holder.rotation.y=(d.rot||0)*Math.PI/180;
     if(cancelled())throw Error('Miniatura cancelada');
-    if(source(d)){const model=await fit(d,()=>!cancelled());if(!model||cancelled())throw Error('Miniatura cancelada');holder.add(model)}
+    if(source(d)){const model=await fit(d,()=>!cancelled());if(!model)throw Error('Miniatura cancelada');if(cancelled()){releasePreview(model);throw Error('Miniatura cancelada')}holder.add(model)}
     else{
      const g=geometry(T,d),m=new T.MeshStandardMaterial({color:d.color??0x81949e,roughness:.72});
      owned.push(g,m);holder.add(new T.Mesh(g,m));
@@ -38,7 +38,7 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
    const size=bounds.getSize(new T.Vector3()),aspect=256/176,h=Math.max(size.y,size.x/aspect)*.56;
    Object.assign(cam,{left:-h*aspect,right:h*aspect,top:h,bottom:-h});cam.updateProjectionMatrix();
    return await renderThumbnailCPU(T,group,cam,{cancelled});
-  }finally{for(const r of owned)r.dispose();group.traverse(o=>o.userData.animationController?.stop?.());group.clear();try{afterPreview(item)}catch(e){console.warn('Miniatura',e)}}
+  }finally{for(const r of owned)r.dispose();releasePreview(group);group.traverse(o=>o.userData.animationController?.stop?.());group.clear();try{afterPreview(item)}catch(e){console.warn('Miniatura',e)}}
  }
  // Share transparent thumbnails between the shelf and the play page in this tab.
  function thumbKey(path){return 'he.thumb.cpu.6559:'+path}

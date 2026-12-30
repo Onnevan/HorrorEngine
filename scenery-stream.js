@@ -35,8 +35,8 @@ export function scenery(objects,origin,source,fit,shadows,release,blocked){
    }
    if(!next||busy)return;
    busy=next.pending=true;
-   fit(next.d).then(g=>{
-    if(closed)return;
+   fit(next.d,()=>!closed).then(g=>{
+    if(closed||!g){if(g)release(next.src,g);return;}
     shadows(g);next.root.add(g);next.model=g;next.root.userData.heFar=false;loaded++;invalidate();
    }).catch(e=>{next.retry=performance.now()+15000;console.warn('Carga de decorado',next.d.name,e)}).finally(()=>{busy=next.pending=false});
   }
