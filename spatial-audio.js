@@ -1,3 +1,4 @@
+import {createAudioCache} from './audio-preload.js?v=6558';
 import {portableModels} from './model-storage.js?v=6551';
 // Store imported audio separately so scene history only contains lightweight references.
 let db;
@@ -69,14 +70,18 @@ export function spatialAudio(report){
  const fade=v=>Math.max(0,Math.min(15,Number(v.d.audioFade)||0));
  function release(v){if(!v.source)return;v.source.onended=null;try{v.source.stop()}catch{}v.source.disconnect();v.pan?.disconnect();v.gain.disconnect();v.source=v.pan=v.gain=null;v.loading=false;v.volume=undefined;}
  const maxSpatial=8;
- const voices=new Map(),buffers=new Map();
- function unlock(){
-  if(!context){
-   context=new AudioContext();
-   master=context.createGain();master.gain.value=muted?0:1;master.connect(context.destination);
-  }
-  if(context.state!=='running')context.resume().catch(()=>report('Toca para activar el sonido'));
+ const voices=new Map();
+ const nav=globalThis.navigator||{},mobile=/iPad|iPhone|Android|iPod/.test(nav.userAgent||'')||(/Mac/.test(nav.platform||'')&&nav.maxTouchPoints>1);
+ function ensureContext(){
+  if(!context){const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C)throw Error('Web Audio no disponible');context=new C();master=context.createGain();master.gain.value=muted?0:1;master.connect(context.destination)}
+  return context
  }
+ const buffers=createAudioCache(async clip=>{const ctx=ensureContext(),blob=await readClip(clip);return ctx.decodeAudioData(await blob.arrayBuffer())},{limit:(mobile?96:192)*1024*1024,protectedKey:k=>[...voices.values()].some(v=>v.key===k&&(v.source||v.loading||!spatial(v)))});
+ function unlock(){
+  try{const ctx=ensureContext();if(ctx.state==='running')return Promise.resolve(true);return ctx.resume().then(()=>ctx.state==='running',()=>false)}catch(e){return Promise.resolve(false)}
+ }
+ function preload(clips,options){return buffers.warm(clips,options)}
+
  function stop(id,immediate=false){
   const voice=voices.get(id);if(!voice)return;
   voices.delete(id);
@@ -85,7 +90,7 @@ export function spatialAudio(report){
    if(seconds&&context.state==='running'){const now=context.currentTime;voice.gain.gain.cancelScheduledValues(now);voice.gain.gain.setTargetAtTime(0,now,seconds/5);setTimeout(()=>release(voice),seconds*1000+50)}
    else release(voice);
   }
-  if(![...voices.values()].some(v=>v.key===voice.key))buffers.delete(voice.key);
+  buffers.trim();
  }
  function play(d){
   stop(d.id,true);
@@ -95,8 +100,7 @@ export function spatialAudio(report){
   v.loading=true;
   const {d,key}=v;
   try{
-   if(!buffers.has(key))buffers.set(key,readClip(d).then(blob=>blob.arrayBuffer()).then(bytes=>context.decodeAudioData(bytes)));
-   const buffer=await buffers.get(key);
+   const buffer=await buffers.get(d);
    if(voices.get(d.id)!==v)return;
    const source=context.createBufferSource(),pan=spatial(v)?context.createPanner():null,gain=context.createGain();
    source.buffer=buffer;source.loop=d.audioLoop!==false;
@@ -147,7 +151,7 @@ export function spatialAudio(report){
     v.outSince??=context.currentTime;
     if(context.currentTime-v.outSince>.4){
      release(v);
-     if(![...voices.values()].some(other=>other.key===v.key&&(other.source||other.loading)))buffers.delete(v.key);
+     buffers.trim();
      continue;
     }
    }else v.outSince=null;
@@ -163,33 +167,29 @@ export function spatialAudio(report){
   }
  }
  // Player-local clips bypass 3D emitters but share the mute control.
- const steps=new Map(),playing=new Set();
+ const playing=new Set();let generation=0;
  async function oneShot(clip,volume,rate=1){
   if(!context||muted||volume<=0)return;
-  const key=clip.audioKey||clip.audioData;
+  const token=generation;
   try{
-   if(!steps.has(key)){
-    if(steps.size>=24)steps.delete(steps.keys().next().value);
-    steps.set(key,readClip(clip).then(b=>b.arrayBuffer()).then(bytes=>context.decodeAudioData(bytes)));
-   }
-   const buffer=await steps.get(key);
-   if(context.state!=='running'||muted||!steps.has(key))return;
+   const buffer=await buffers.get(clip);
+   if(context.state!=='running'||muted||token!==generation)return;
    if(playing.size>=4)playing.values().next().value.stop();
    const source=context.createBufferSource(),gain=context.createGain();
    source.buffer=buffer;source.playbackRate.value=Math.max(.5,Math.min(2,Number(rate)||1));gain.gain.value=volume;
    source.connect(gain).connect(master);playing.add(source);
    source.onended=()=>{playing.delete(source);source.disconnect();gain.disconnect()};
    source.start();
-  }catch(e){steps.delete(key);report('Error de pisada · '+e.message)}
+  }catch(e){report('Error de pisada · '+e.message)}
  }
- function clear(){for(const source of playing)source.stop();playing.clear();steps.clear();for(const id of voices.keys())stop(id,true);buffers.clear()}
+ function clear(purge=false){generation++;for(const source of playing)try{source.stop()}catch{}playing.clear();for(const id of [...voices.keys()])stop(id,true);if(purge)buffers.clear();else buffers.trim()}
  document.addEventListener('visibilitychange',()=>{
   if(!context)return;
   if(document.hidden)context.suspend().catch(()=>{});
   else unlock();
  });
- window.addEventListener('pagehide',e=>{if(!e.persisted){clear();context?.close()}});
- return {play,oneShot,stop,clear,unlock,update,mute(value){muted=value;if(master)master.gain.setTargetAtTime(value?0:1,context.currentTime,.02)}};
+ window.addEventListener('pagehide',e=>{if(!e.persisted){clear(true);context?.close()}});
+ return {play,oneShot,stop,clear,unlock,update,preload,ready:()=>context?.state==='running',mute(value){muted=value;if(master)master.gain.setTargetAtTime(value?0:1,context.currentTime,.02)}};
 }
 
 // Object audio bindings are indexed once, not scanned every frame.

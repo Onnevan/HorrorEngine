@@ -1,5 +1,5 @@
 // HorrorEngine Studio — on-demand previews and project shelf
-export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,previewOnly=false,previewsEnabled=()=>true}){
+export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,canRemove=()=>false,remove=()=>{},previewOnly=false,previewsEnabled=()=>true}){
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');
  const cache=new Map(),jobs=new Map();
@@ -128,7 +128,12 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
     b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('application/x-he-asset',item.id);e.dataTransfer.effectAllowed='copy'};
     b.onclick=()=>place(item);
    }else b.onclick=()=>placeModule(item);
-   grid.append(b);thumbnail(b,item);
+   const card=document.createElement('div');card.className='shelfItem';card.append(b);
+   if(item.path&&canRemove(item)){
+    const del=document.createElement('button');del.type='button';del.className='shelfDelete';del.textContent='×';del.title='Quitar de la biblioteca: '+item.name;del.setAttribute('aria-label',del.title);
+    del.onclick=e=>{e.stopPropagation();remove(item)};card.append(del);
+   }
+   grid.append(card);thumbnail(b,item);
   }
   if(!grid.children.length)grid.textContent=q?'Sin coincidencias':'Añade modelos o guarda una selección en Custom.';
  }
@@ -144,3 +149,4 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
  fold(closed);
  return {refresh,thumbnail,clear,suspend(){suspended=true;observer.disconnect();jobs.clear();clearTimeout(disposeTimer);if(renderer){try{renderer.dispose()}catch(e){console.warn('Miniaturas',e)}renderer=null}}};
 }
+

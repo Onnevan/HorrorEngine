@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {sameShelfAsset,shelfRemovalImpact} from '../shelf-removal.js';
+const church={id:'church',path:'heglb:one'},copy={id:'other',path:'heglb:two'},alias={id:'alias',path:'heglb:one'};
+const scopes=[{name:'Bosque',value:{objects:[{visual:{assetId:'church',src:'heglb:one'}}]}},{name:'Prefab',value:[{entity:{src:'heglb:two'}}]}];
+assert.deepEqual(shelfRemovalImpact(church,[],scopes),['Bosque']);
+assert.deepEqual(shelfRemovalImpact(copy,[],scopes),['Prefab']);
+assert.deepEqual(shelfRemovalImpact(church,[church],scopes),[]);
+assert.deepEqual(shelfRemovalImpact(church,[alias],scopes),['Bosque']);
+assert.deepEqual(shelfRemovalImpact(alias,[church],scopes),[]);
+assert.deepEqual(shelfRemovalImpact({id:'unused',path:'heglb:three'},[],scopes),[]);
+assert.ok(sameShelfAsset({...church,name:'Church'},church));
+console.log('Shelf removal: in-use scene and prefab references protected, aliases removable: OK');
