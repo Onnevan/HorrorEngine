@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {makeFrame,rasterTriangle} from '../thumbnail-raster.js';
+const frame=makeFrame(16,16);
+const a=[1,1,-2,0,0],b=[14,1,-2,1,0],c=[1,14,-2,0,1];
+const red={r:255,g:0,b:0},blue={r:0,g:0,b:255},green={r:0,g:255,b:0};
+rasterTriangle(frame,a,b,c,red);assert.ok(frame.covered>40);
+const offset=(3*16+3)*4;
+assert.ok(frame.pixels[offset]>0);assert.equal(frame.pixels[offset+2],0);
+const shift=z=>[a,b,c].map(p=>[p[0],p[1],z,p[3],p[4]]);
+rasterTriangle(frame,...shift(-3),green);assert.equal(frame.pixels[offset+1],0);
+rasterTriangle(frame,...shift(-1),blue);assert.ok(frame.pixels[offset+2]>0);assert.equal(frame.pixels[offset],0);
+const tex={w:1,h:1,wrapS:1001,wrapT:1001,data:new Uint8Array([255,200,40,0])};
+rasterTriangle(frame,...shift(0),{r:255,g:255,b:255,map:tex,alphaTest:.5});assert.deepEqual([...frame.pixels.slice(offset,offset+4)],[0,0,frame.pixels[offset+2],255]);assert.equal(frame.depth[3*16+3],-1);
+tex.data[3]=255;rasterTriangle(frame,...shift(0),{r:255,g:255,b:255,map:tex});
+assert.ok(frame.pixels[offset]>frame.pixels[offset+1]);assert.ok(frame.pixels[offset+1]>frame.pixels[offset+2]);
+assert.equal(frame.pixels[15*16*4+15*4+3],0);
+const tiny=makeFrame(8,8);rasterTriangle(tiny,[2,2,0,0,0],[2.5,2,0,0,0],[2,2.5,0,0,0],red);assert.equal(tiny.covered,1);
+console.log('Thumbnail CPU raster: projection pixels, depth, texture color, cutout alpha, transparency and subpixel triangles: OK');

@@ -141,6 +141,7 @@ export function releaseScenery(src,model){
  });
  for(const r of resources)r?.dispose?.();
 }
-export function trimModels(sources){
- for(const src of cache.keys())if(!sources.has(src))cache.delete(src);
+export function trimModels(sources,candidates=null){
+ for(const src of candidates||cache.keys())if(!sources.has(src))cache.delete(src);
 }
+
