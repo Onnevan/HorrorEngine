@@ -6,7 +6,8 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {prepareCPUTexturePreviews} from './ktx2-preview.js?v=6562';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {createModelPool,modelCost,resizeModelTextures} from './model-resources.js?v=6562';
+import {createModelPool,modelCost,modelResources,resizeModelTextures} from './model-resources.js?v=6564';
+import {createImageDecodeQueue,installImageDecodeLimit,originalImageSize} from './model-decode.js?v=6564';
 // Shared by storage, editor previews and runtime imports, even across module URLs.
 const loader=new GLTFLoader();let activeLoads=0;const queue=[];const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);const loadLimit=appleTouch?1:2;
 let ktxLoader,compressionSignature=null,compressedLoaded=false;
@@ -121,10 +122,21 @@ function pump(){
 function queuedLoad(src){return new Promise((resolve,reject)=>{queue.push({src,resolve,reject});pump()})}
 const mobileDevice=appleTouch||/Android/.test(navigator.userAgent);
 const modelTextureLimit=mobileDevice?(location.pathname.endsWith('/play-016.html')?1024:2048):Infinity;
+const imageDecodeQueue=createImageDecodeQueue(1);
+if(mobileDevice)loader.register(parser=>{
+ installImageDecodeLimit(parser,{queue:imageDecodeQueue,maxSize:modelTextureLimit,closeBitmap:!T.Cache.enabled});
+ return {name:'HE_mobile_image_decode'};
+});
+function disposeRejectedAsset(g){
+ const resources=modelResources(g.scene);
+ const images=new Set([...resources.textures].map(t=>t.image));
+ for(const r of resources.all)try{r.dispose?.()}catch{}
+ if(!T.Cache.enabled)for(const im of images)try{im?.close?.()}catch{}
+}
 async function prepareAssetResource(src){
  const g=await queuedLoad(src);
- g.heOriginalCost=modelCost(g.scene);if(g.heOriginalCost.compressedTextures)compressedLoaded=true;
- if(g.heOriginalCost.triangles>1500000||g.heOriginalCost.maxTexture>8192)throw new Error('Modelo demasiado pesado: '+g.heOriginalCost.triangles+' triángulos, textura máxima '+g.heOriginalCost.maxTexture+' px');
+ g.heOriginalCost=modelCost(g.scene,originalImageSize);if(g.heOriginalCost.compressedTextures)compressedLoaded=true;
+ if(g.heOriginalCost.triangles>1500000||g.heOriginalCost.maxTexture>8192){disposeRejectedAsset(g);throw new Error('Modelo demasiado pesado: '+g.heOriginalCost.triangles+' triángulos, textura máxima '+g.heOriginalCost.maxTexture+' px')}
  if(Number.isFinite(modelTextureLimit))resizeModelTextures(g.scene,modelTextureLimit);
  return g;
 }
@@ -132,7 +144,7 @@ const pool=globalThis.__heModelResourcePool??=createModelPool({limitBytes:(mobil
 // Raw access is retained for consumers (e.g. weapons) which manage their own clones.
 export function loadAsset(src){return pool.get(src,{pin:true})}
 export function warmAsset(src){return pool.get(src)}
-export function modelMemoryReport(){return pool.report()}
+export function modelMemoryReport(){return {...pool.report(),decode:mobileDevice?imageDecodeQueue.stats():null}}
 export function releaseAssetTree(root,discard=false){root?.traverse(o=>o.userData.animationController?.stop());pool.releaseTree(root,{discard})}
 export function isManagedResource(r){return pool.isManaged(r)}
 export async function assetStats(src){const g=await pool.get(src);return {...modelCost(g.scene),original:g.heOriginalCost,clips:g.animations.map(a=>a.name)}}

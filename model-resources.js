@@ -10,15 +10,15 @@ export function modelResources(root){
  });
  return {geometries,materials,textures,all:new Set([...geometries,...materials,...textures])};
 }
-export function textureBytes(t){
- const im=t.image;if(t.isCompressedTexture&&t.mipmaps?.length)return t.mipmaps.reduce((n,m)=>n+(m.data?.byteLength||0),0);
+export function textureBytes(t,originalSize){
+ const im=originalSize||t.image;if(t.isCompressedTexture&&t.mipmaps?.length)return t.mipmaps.reduce((n,m)=>n+(m.data?.byteLength||0),0);
  if(!im?.width||!im?.height)return 0;
  // glTF textures are usually uploaded in 4-channel 8-bit formats.
  let w=im.width,h=im.height,n=0;const bpp=t.isDataTexture&&im.data?im.data.byteLength/(w*h):4;
  do{n+=w*h*bpp;if(t.generateMipmaps===false||(w===1&&h===1))break;w=Math.max(1,w>>1);h=Math.max(1,h>>1)}while(true);
  return n;
 }
-export function modelCost(root){
+export function modelCost(root,originalSize=()=>null){
  const r=modelResources(root),arrays=new Set();let geometryBytes=0,triangles=0,meshes=0,maxTexture=0;
  for(const g of r.geometries){
   for(const a of [g.index,...Object.values(g.attributes||{}),...Object.values(g.morphAttributes||{}).flat()]){
@@ -26,7 +26,7 @@ export function modelCost(root){
   }
  }
  root?.traverse(o=>{if(o.isMesh){meshes++;triangles+=Math.floor((o.geometry?.index?.count??o.geometry?.attributes?.position?.count??0)/3)}});
- let textureMemory=0;for(const t of r.textures){textureMemory+=textureBytes(t);maxTexture=Math.max(maxTexture,t.image?.width||0,t.image?.height||0)}
+ let textureMemory=0;for(const t of r.textures){const im=originalSize(t.image)||t.image;textureMemory+=textureBytes(t,im);maxTexture=Math.max(maxTexture,im?.width||0,im?.height||0)}
  return {triangles,meshes,materials:r.materials.size,textures:r.textures.size,compressedTextures:[...r.textures].filter(t=>t.isCompressedTexture).length,maxTexture,geometryBytes,textureBytes:textureMemory,bytes:geometryBytes+textureMemory};
 }
 export function createModelPool({limitBytes=256*MiB,load,dispose=r=>r.dispose?.(),schedule=fn=>setTimeout(fn,0)}){
