@@ -1,3 +1,4 @@
+import {worldBox} from './entity-transform.js?v=6567';
 // Static GLB surface proxy. Work in fitted entity-local metres, Y up.
 export function compound(d){
  if(d.physicsDynamic||d.terrain||d.idleClip||d.navMode&&d.navMode!=='off'||!['GLB','Mesa','Caja'].includes(d.type))return false;
@@ -144,9 +145,7 @@ export function voxelize(bounds,triangles,step=.2,opening=null,tolerance=0.75){
  return boxes;
 }
 export function worldBoxes(d,boxes){
- const a=(d.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
- return boxes.map(b=>({...b,id:d.id,type:'GLB',level:d.level,rot:d.rot||0,colliderShape:'box',
- x:d.x+b.x*c+b.z*s,z:d.z-b.x*s+b.z*c,y:d.y+b.y}));
+ return boxes.map(b=>({...worldBox(d,b),id:d.id,type:'GLB',level:d.level,rot:d.rot||0,colliderShape:'box'}));
 }
 const cache=new Map();
 // Keep the existing bake key byte-for-byte compatible with saved scenes.

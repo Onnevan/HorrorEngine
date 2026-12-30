@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {createPlacementSession,createPlacedGLB} from '../asset-placement.js';
+const p=createPlacementSession(),A={src:'bed.glb',name:'Bed',w:2,h:.7,depth:1.2},B={...A,src:'other.glb'};
+const point={x:3,z:4,base:2,level:'first'};
+const a=p.begin(A);assert.equal(p.tap(point),null);
+const b=p.begin(B);assert.equal(p.ready(a,A),null);
+assert.equal(p.tap(point),null);const ready=p.ready(b,B);assert.equal(ready.prepared,B);
+const d=createPlacedGLB(ready.prepared,ready.point,'1');assert.equal(d.src,'other.glb');assert.equal(d.y,2.35);assert.equal(d.type,'GLB');assert.equal(d.level,'first');
+assert.equal(p.tap({...point,x:5}).prepared,B);assert.equal(p.ready(b,B),null);
+p.cancel();assert.equal(p.current(b),false);assert.equal(p.tap(point),null);assert.equal(p.ready(b,B),null);
+assert.throws(()=>createPlacedGLB({...A,w:0},point,'bad'),/dimensiones/);
+assert.equal(createPlacedGLB(A,{...point,surfaceY:6},'2').y,6.35);
+console.log('Asset placement: immediate arming, early tap, stale request cancellation, native scale and repeated placement OK');

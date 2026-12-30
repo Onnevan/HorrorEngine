@@ -1,3 +1,4 @@
+import {applyEntityRotation} from './entity-transform.js?v=6567';
 // HorrorEngine Studio — on-demand CPU previews and project shelf
 import {renderThumbnailCPU} from './thumbnail-raster.js?v=6562';
 export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,canRemove=()=>false,remove=()=>{},afterPreview=()=>{},releasePreview=()=>{},previewOnly=false,previewsEnabled=()=>true}){
@@ -12,7 +13,7 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
   try{
    const entries=item.entities||[{src:item.path,w:1,h:1,depth:1,visual:{src:item.path,fit:'original'}}];
    for(const d of entries){
-    const holder=new T.Group();holder.position.set(d.x||0,d.y||0,d.z||0);holder.rotation.y=(d.rot||0)*Math.PI/180;
+    const holder=new T.Group();holder.position.set(d.x||0,d.y||0,d.z||0);applyEntityRotation(holder,d);
     if(cancelled())throw Error('Miniatura cancelada');
     if(source(d)){const model=await fit(d,()=>!cancelled());if(!model)throw Error('Miniatura cancelada');if(cancelled()){releasePreview(model);throw Error('Miniatura cancelada')}holder.add(model)}
     else{
@@ -42,7 +43,7 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
  }
  // Share transparent thumbnails between the shelf and the play page in this tab.
  function thumbKey(path){return 'he.thumb.cpu.6559:'+path}
- function itemKey(item){return item.path||JSON.stringify([item.id,item.entities.map(d=>[source(d),d.color,d.blockShape,d.w,d.h,d.depth,d.rot,d.x,d.y,d.z,d.visualScale])])}
+ function itemKey(item){return item.path||JSON.stringify([item.id,item.entities.map(d=>[source(d),d.color,d.blockShape,d.w,d.h,d.depth,d.rot,d.rotX,d.rotZ,d.x,d.y,d.z,d.visualScale])])}
  // Discard cached GPU thumbnails (including any black captures) from older builds.
  try{for(let i=sessionStorage.length-1;i>=0;i--){const k=sessionStorage.key(i);if(k?.startsWith('he.thumb.6528:'))sessionStorage.removeItem(k)}}catch{}
  function read(path){
