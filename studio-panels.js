@@ -1,6 +1,6 @@
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName} from './visuals.js?v=6578';
-import {procedural} from './pbr.js?v=6578';
+import {catalog,materialId,materialName} from './visuals.js?v=6579';
+import {procedural} from './pbr.js?v=6579';
 
 const node=(tag,text,cls)=>{
  const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;
@@ -78,6 +78,8 @@ export function materialPanel(el,d,change,users=1){
  const label=node('label','Tinte');label.append(tint);panel.append(label);
  for(const [key,name,def,min,max,step] of [
   ['textureMeters','Escala (m)',m.meters??1,.1,null,.1],
+  ['textureTileU','Tiling U · horizontal',1,.05,16,.05],
+  ['textureTileV','Tiling V · vertical',1,.05,16,.05],
   ['materialRoughness','Rugosidad',m.roughnessMap||m.procedural?1:m.roughness??.85,0,1,.01],
   ['materialNormal','Relieve',m.normalStrength??.65,0,3,.05],
   ['materialMetalness','Metalizado',m.metalness??0,0,1,.01]
