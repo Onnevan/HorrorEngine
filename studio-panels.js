@@ -1,12 +1,12 @@
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName} from './visuals.js?v=6577';
-import {procedural} from './pbr.js?v=4';
+import {catalog,materialId,materialName} from './visuals.js?v=6578';
+import {procedural} from './pbr.js?v=6578';
 
 const node=(tag,text,cls)=>{
  const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;
 };
 const categories={Jugador:['Player'],Personajes:['Personaje','Enfermera'],Navegación:['NavPoint'],
- Luces:['Luz'],Objetos:['Objeto','Mesa','Caja','GLB'],Imágenes:['Imagen'],
+ Luces:['Luz'],Objetos:['Objeto','Mesa','Silla','Armario','Cama','Caja','GLB'],Imágenes:['Imagen'],
  Partículas:['Partículas'],Sonidos:['Sonido','Audio','Sound'],Arquitectura:['Pared','Suelo','Techo','Escalera','Rampa','Puerta','Ventana'],
  Entorno:['Entorno'],Vegetación:[],Animales:[],Lógica:['Trigger','Portal','Inicio'],Otros:[]
 };
