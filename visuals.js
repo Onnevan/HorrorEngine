@@ -6,8 +6,30 @@ export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).the
 try{const r=await fetch('./assets/texture-pack-v2.json',{cache:'no-cache'});if(r.ok){const pack=await r.json();for(const [id,m] of Object.entries(pack.materials||{}))catalog.materials[id]={...catalog.materials[id],...m}}}catch(e){console.warn('Texture pack unavailable',e)}
 catalog.materials.sanatorium={procedural:true,roughness:.82,normalStrength:.65,metalness:0};
 for(const [id,asset,meters] of [['suelo_bosque','forest_floor',2.1],['hierba_natural','leafy_grass',2],['tierra_vegetacion','sparse_grass',2]]){const url=kind=>'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/'+asset+'/'+asset+'_'+kind+'_1k.jpg';catalog.materials[id]={map:url('diff'),normal:url('nor_gl'),roughnessMap:url('rough'),meters,normalStrength:.65,metalness:0,roughness:1,source:'https://polyhaven.com/a/'+asset,license:'CC0'}}
+// Apply after legacy packs so saved material IDs also use the photographic set.
+const photoFallbacks=new Map();
+const photoSize=globalThis.matchMedia?.('(pointer: coarse)').matches?'1k':'2k';
+for(const [id,asset,meters,normalStrength] of [
+ ['wood','worn_planks',1.4,.75],
+ ['concrete','concrete_wall_001',1.5,.85],
+ ['parquet','herringbone_parquet',3.4,.55],
+ ['carpet','dirty_carpet',.6,.7]
+]){
+ const url=(kind,slot,size=photoSize)=>{
+  const path='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/'+size+'/'+asset+'/'+asset+'_'+kind+'_'+size+'.jpg';
+  photoFallbacks.set(path,()=>procedural(id)[slot]?.image);
+  return path;
+ };
+ catalog.materials[id]={map:url('diff','map'),normal:url('nor_gl','normalMap'),
+  roughnessMap:url('rough','roughnessMap','1k'),meters,normalStrength,metalness:0,
+  roughness:1,source:'https://polyhaven.com/a/'+asset,license:'CC0'};
+}
 const loader=new T.TextureLoader(),cache=new Map();
-function tex(path,color,meters=1,stochastic=false,normal=false){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal]);if(!cache.has(k)){const t=loader.load(path,loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(1/(meters*4),1/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}},undefined,e=>console.warn('Textura no disponible',path,e));t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(1/meters,1/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
+function tex(path,color,meters=1,stochastic=false,normal=false){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal]);if(!cache.has(k)){const t=loader.load(path,loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(1/(meters*4),1/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}},undefined,e=>{
+ console.warn('Textura no disponible',path,e);
+ const image=photoFallbacks.get(path)?.();
+ if(image){t.image=image;t.needsUpdate=true}
+});t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(1/meters,1/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
 export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
 export const materialKeys=['materialTint','textureMeters','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
