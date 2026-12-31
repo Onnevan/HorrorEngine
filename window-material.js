@@ -1,3 +1,4 @@
+import {arched,archFrame,archPanel} from './opening-profiles.js?v=6589';
 // The frame and glazing are independent materials; glass settings are instance-specific.
 export const WINDOW_FRAME_COLOR=0x594e43;
 export const WINDOW_GLASS_DEFAULTS=Object.freeze({
@@ -46,10 +47,13 @@ export function createWindowFallback(T,root,d,mat){
  const w=d.w,h=d.h,f=Math.min(.055,w*.12,h*.12),depth=Math.max(.035,d.depth+.018),fallback=[];
  const frame=opaqueWindowFrame(mat);
  function part(x,y,a,b,c,material){const m=new T.Mesh(new T.BoxGeometry(a,b,c),material);m.position.set(x,y,0);m.userData.windowFallback=true;root.add(m);fallback.push(m);return m}
- for(const s of [-1,1]){part(s*(w-f)/2,0,f,h,depth,frame);part(0,s*(h-f)/2,w-2*f,f,depth,frame)}
+ if(arched(d)){
+  const rim=new T.Mesh(archFrame(T,d,f,depth),frame);
+  rim.userData.windowFallback=true;root.add(rim);fallback.push(rim);
+ }else for(const s of [-1,1]){part(s*(w-f)/2,0,f,h,depth,frame);part(0,s*(h-f)/2,w-2*f,f,depth,frame)}
  if(d.windowGlass){
   // One two-sided polygon, not a box: avoid double-blending front/back glass.
-  const pane=new T.Mesh(new T.PlaneGeometry(w-2*f,h-2*f),windowPaneMaterial(T,d));
+  const pane=new T.Mesh(arched(d)?archPanel(T,d,f,f,0):new T.PlaneGeometry(w-2*f,h-2*f),windowPaneMaterial(T,d));
   pane.userData.windowFallback=true;pane.userData.windowGlass=true;pane.castShadow=false;pane.receiveShadow=true;root.add(pane);fallback.push(pane);
  }
  return fallback;
