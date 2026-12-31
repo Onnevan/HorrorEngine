@@ -1,11 +1,14 @@
 import {stochasticAtlas} from './stochastic-texture.js?v=1';
 import {configureShadow,spotAngle} from './shadow-quality.js?v=1';
 import * as T from 'three';
-import {procedural,woodProfiles} from './pbr.js?v=6579';
+import {procedural,woodProfiles,finishes} from './pbr.js?v=6580';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
 try{const r=await fetch('./assets/texture-pack-v2.json',{cache:'no-cache'});if(r.ok){const pack=await r.json();for(const [id,m] of Object.entries(pack.materials||{}))catalog.materials[id]={...catalog.materials[id],...m}}}catch(e){console.warn('Texture pack unavailable',e)}
 for(const name of Object.keys(woodProfiles))for(const finish of ['madera','listones']){
  catalog.materials[finish+'_'+name]={procedural:true,normalStrength:.65,meters:1.6,metalness:0};
+}
+for(const [id,p] of Object.entries(finishes)){
+ catalog.materials[id]={procedural:true,meters:p[4],normalStrength:.65,metalness:0};
 }
 catalog.materials.sanatorium={procedural:true,roughness:.82,normalStrength:.65,metalness:0};
 for(const [id,asset,meters] of [['suelo_bosque','forest_floor',2.1],['hierba_natural','leafy_grass',2],['tierra_vegetacion','sparse_grass',2]]){const url=kind=>'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/'+asset+'/'+asset+'_'+kind+'_1k.jpg';catalog.materials[id]={map:url('diff'),normal:url('nor_gl'),roughnessMap:url('rough'),meters,normalStrength:.65,metalness:0,roughness:1,source:'https://polyhaven.com/a/'+asset,license:'CC0'}}
@@ -35,9 +38,15 @@ function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path
 });t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u/meters,v/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
 export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Silla:'madera_haya',Armario:'madera_roble',Cama:'madera_pino',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
-export const materialKeys=['materialTint','textureMeters','textureTileU','textureTileV','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
+export const materialKeys=['materialTint','boardStagger','textureMeters','textureTileU','textureTileV','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
 export function materialName(d){return d.materialName||materialId(d)}
-export function material(d){const id=materialId(d),m=catalog.materials[id],source=m?.procedural?procedural(id):{};const meters=Math.max(.1,d.textureMeters??m?.meters??1);const stochastic=d.textureStochastic===true;const key=JSON.stringify([materialName(d),id,d.type==='Ventana',m?null:d.color,...materialKeys.map(k=>d[k]??null)]);if(sharedMaterials.has(key))return sharedMaterials.get(key);const factor=x=>Number.isFinite(x)?Math.max(.05,Math.min(16,x)):1;
+export function surfaceSpec(d){
+ const id=materialId(d);
+ if(id?.startsWith('custom_')&&typeof d.textureImage==='string'&&/^(data:image\/(png|jpeg|webp);base64,|https:\/\/)/i.test(d.textureImage))
+  return {map:d.textureImage,roughness:.72,meters:1};
+ return catalog.materials[id]
+}
+export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.procedural?procedural(id,d.boardStagger):{};const meters=Math.max(.1,d.textureMeters??m?.meters??1);const stochastic=d.textureStochastic===true;const key=JSON.stringify([materialName(d),id,d.type==='Ventana',m?null:d.color,...materialKeys.map(k=>d[k]??null)]);if(sharedMaterials.has(key))return sharedMaterials.get(key);const factor=x=>Number.isFinite(x)?Math.max(.05,Math.min(16,x)):1;
  const u=factor(d.textureTileU),v=factor(d.textureTileV);
  const photo=(path,color=false,normal=false)=>tex(path,color,meters,stochastic,normal,u,v);
  const p={};
