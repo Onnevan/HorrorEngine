@@ -20,7 +20,7 @@ import {hierarchyInspector,moveChildren} from './hierarchy.js?v=6567';
 import {prefabInspector,componentInspector,changeComponent,syncPrefabProperties,readPrefabs as readModules,storeModule,instantiatePrefab,publishPrefabProperties} from './components.js?v=6';
 import {structureUI} from './structure-groups.js?v=1';
 import {structuralPanel} from './structural-edit.js?v=2';
-import {architectureHandleUI} from './architecture-handle-ui.js?v=6592';
+import {architectureHandleUI} from './architecture-handle-ui.js?v=6593';
 import {storeModel,modelURL,migrateLegacyModels,storeTexture} from './model-storage.js?v=6551';
 import {particleInspector,createParticles} from './particles.js?v=8';
 let particlePreview=null;
@@ -1208,7 +1208,9 @@ function previewOpeningWall(wallId,rows){
  originals.forEach(o=>o.visible=false);root.add(preview);
  return ()=>{root.remove(preview);preview.traverse(o=>o.geometry?.dispose());originals.forEach((o,i)=>o.visible=visibility[i])}
 }
-edgeController=architectureHandleUI({T,host,previewWall:previewOpeningWall,getCanvas:()=>canvas,getCamera:()=>camera,getObjects:()=>data,getSelection:selectionIds,isActive:()=>edgeEdit&&tool==='Seleccionar'&&$('landBrush').value==='none'&&!modulePlacing&&!panMode&&!spacePan&&touchNav==='edit'&&!transforming&&!window.heRecordTarget&&!leavingEditor&&!gpuStopped&&!document.querySelector('dialog[open]'),getRoot:id=>meshes.get(id),getGrid:()=>designSnap?(Number($('gridSize').value)||.5):0,commit:next=>{checkpoint();data=next;build();window.dispatchEvent(new Event('he-change'))},status});
+edgeController=architectureHandleUI({T,host,
+ canRepeat:d=>d.type==='GLB'&&!d.terrain&&!d.wallId&&!d.physicsDynamic&&!isPickup(d)&&(!d.navMode||d.navMode==='off')&&!!visualSource(d),
+ previewWall:previewOpeningWall,getCanvas:()=>canvas,getCamera:()=>camera,getObjects:()=>data,getSelection:selectionIds,isActive:()=>edgeEdit&&tool==='Seleccionar'&&$('landBrush').value==='none'&&!modulePlacing&&!panMode&&!spacePan&&touchNav==='edit'&&!transforming&&!window.heRecordTarget&&!leavingEditor&&!gpuStopped&&!document.querySelector('dialog[open]'),getRoot:id=>meshes.get(id),getGrid:()=>designSnap?(Number($('gridSize').value)||.5):0,commit:next=>{checkpoint();data=next;build();window.dispatchEvent(new Event('he-change'))},status});
 if(!$('edgeEdit')){const b=document.createElement('button');b.id='edgeEdit';b.textContent='Bordes';$('scale').after(b)}
 $('edgeEdit').onclick=()=>{
  if(edgeEdit){choose('Seleccionar');return}
@@ -1511,7 +1513,7 @@ paintBackend.onclick=()=>{
 };
 
 $('paintDiagnostics').onclick=()=>{
- const t=data.find(d=>d.terrain),root=t&&meshes.get(t.id),report=JSON.stringify({studio:'0.65.92',backend:renderer.backend?.isWebGPUBackend?'WebGPU':'WebGL',brush:$('landBrush').value,terrain:terrainPaintDiagnostics(root)},null,2);
+ const t=data.find(d=>d.terrain),root=t&&meshes.get(t.id),report=JSON.stringify({studio:'0.65.93',backend:renderer.backend?.isWebGPUBackend?'WebGPU':'WebGL',brush:$('landBrush').value,terrain:terrainPaintDiagnostics(root)},null,2);
  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>status('Diagnóstico de pintura copiado')).catch(()=>prompt('Copia el diagnóstico de pintura',report));
  else prompt('Copia el diagnóstico de pintura',report);
 };

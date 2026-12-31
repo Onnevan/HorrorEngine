@@ -1,4 +1,4 @@
-import {layout,summary} from './module-array.js?v=6592';
+import {layout,summary,repeatModel} from './module-array.js?v=6592';
 import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6592';
 import {isOpening} from './architecture-openings.js?v=6565';
 import {curved,shell} from './curved-roofs.js?v=6584';
@@ -6,6 +6,7 @@ import {arched,rise,archFrame,archPanel} from './opening-profiles.js?v=6589';
 const isVertical=k=>['height','crown','sill'].includes(k);
 const handles=[['sill','⊥','Mover alféizar sin cambiar la coronación'],['crown','⌒','Altura del arco · conserva el tramo recto'],['height','↕','Altura · arrastra arriba o abajo'],['move','✥','Mover elemento'],['u-','●','Ajustar extremo inicial'],['u+','●','Ajustar extremo final'],['v-','■','Ajustar borde lateral'],['v+','■','Ajustar borde lateral']];
 function heightAt(d,key){
+ if(d.moduleArray)return d.y;
  if(isOpening(d)){
   const top=d.y+d.h/2,bottom=d.y-d.h/2,spring=top-(arched(d)?rise(d):0);
   return key==='sill'?bottom:key==='crown'?top:key==='height'?spring:(spring+bottom)/2;
@@ -15,7 +16,7 @@ function heightAt(d,key){
  return d.y+d.h/2+.03;
 }
 function handlePoint(d,key){if(d.moduleArray){const {x,z}=layout(d);d={...d,w:x.span,depth:z.span}}if(isVertical(key)||key==='move')return worldPoint(d);const side=key.endsWith('+')?1:-1;return key[0]==='u'?worldPoint(d,side*d.w/2):worldPoint(d,0,side*d.depth/2)}
-export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getSelection,isActive,getRoot,getGrid,commit,status,previewWall}){
+export function architectureHandleUI({T,host,canRepeat=()=>false,getCanvas,getCamera,getObjects,getSelection,isActive,getRoot,getGrid,commit,status,previewWall}){
  const overlay=document.createElement('div');overlay.className='heEdgeOverlay';host.append(overlay);
  const styles=document.createElement('style');styles.textContent=`
  .heEdgeOverlay{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
@@ -40,7 +41,13 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
  const snap=checkbox('Snap a bordes',true),connected=checkbox('Reajustar conexiones',true),ratio=checkbox('Proporcional',true),hint=document.createElement('span');hint.textContent='Selecciona una estructura';panel.prepend(hint);
  const gripButtons=new Map(),guide=document.createElement('div');guide.className='heEdgeGuide';guide.hidden=true;overlay.append(guide,panel);
  const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0)),point=new T.Vector3();let drag=null,scheduled=0,sceneBefore=new Map(),wallCleanup=[];
- function actualSelection(){const ids=getSelection();const rows=getObjects();if(ids.length>1&&!ids.every(id=>rows.some(d=>d.id===id&&d.type==="Pared"&&editableStructure(d))))return null;return rows.find(d=>d.id===ids[0])||null}
+ function actualSelection(){const ids=getSelection();const rows=getObjects();if(ids.length>1&&!ids.every(id=>rows.some(d=>d.id===id&&d.type==="Pared"&&editableStructure(d))))return null;const d=rows.find(d=>d.id===ids[0]);
+  if(!d||d.moduleArray||!canRepeat(d))return d||null;
+  const model=getRoot(d.id)?.children.find(c=>c.userData.proxySource);
+  if(!model||model.userData.animationController)return d;
+  // A virtual single tile exposes the grips without changing scene data.
+  return {...d,moduleArray:{width:d.w*(d.visualScale||1),grid:false,fit:false}};
+ }
  function project(p,y){
   const c=getCanvas(),r=c.getBoundingClientRect(),h=host.getBoundingClientRect(),camera=getCamera();
   const v=new T.Vector3(p.x,y,p.z).project(camera);
@@ -194,9 +201,27 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   e.preventDefault();e.stopPropagation();
   const y=heightAt(d,key);
   let wall=null;if(isOpening(d)){const w=getObjects().find(o=>o.id===d.wallId);if(w){world(e,y);const a=(w.rot||0)*Math.PI/180;if(Math.abs(ray.ray.direction.x*Math.sin(a)+ray.ray.direction.z*Math.cos(a))>.25)wall=w}}
+  if(d.moduleArray&&key!=='move'){
+   const rot=(d.rot||0)+(key[0]==='v'?-90:0),a=rot*Math.PI/180;
+   world(e,y);
+   if(Math.abs(ray.ray.direction.x*Math.sin(a)+ray.ray.direction.z*Math.cos(a))>.25)wall={...d,rot};
+  }
   const start=isVertical(key)?{x:d.x,z:d.z}:world(e,y,wall);if(!start){status('Cambia a vista Planta para arrastrar este borde');return}
-  const source=getObjects(),snapshot=source.map(o=>({...o}));
-  drag={id:d.id,key,button,pointer:e.pointerId,source,snapshot,y,wall,start,camera:getCamera(),ids:getSelection(),tolerance:isVertical(key) ? .1 : tolerance(e,y,start,wall),result:null,last:null,clientX:e.clientX,clientY:e.clientY,moved:false};
+  const source=getObjects(),snapshot=source.map(o=>({...((o.id===d.id)?d:o)}));
+  const pending=d.moduleArray&&key!=='move'&&!source.find(o=>o.id===d.id).moduleArray;
+  let releasePreview;
+  if(pending){
+   const root=getRoot(d.id),model=root.children.find(c=>c.userData.proxySource);
+   const temp=model.clone();
+   if(!repeatModel(T,temp,d)){status('Se necesita una malla estática sin morphs ni instancias internas');return}
+   const visible=model.visible;
+   model.visible=false;root.add(temp);
+   releasePreview=()=>{
+    model.visible=visible;root.remove(temp);
+    for(const batch of temp.children)batch.dispose();
+   };
+  }
+  drag={pending,releasePreview,id:d.id,key,button,pointer:e.pointerId,source,snapshot,y,wall,start,camera:getCamera(),ids:getSelection(),tolerance:isVertical(key) ? .1 : tolerance(e,y,start,wall),result:null,last:null,clientX:e.clientX,clientY:e.clientY,moved:false};
   if(isVertical(key)){
    const camera=getCamera(),normal=camera.getWorldDirection(new T.Vector3());normal.y=0;
    const top=project(d,y),right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);
@@ -216,16 +241,17 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   e.preventDefault();cancelAnimationFrame(scheduled);scheduled=0;
   if(getObjects()!==drag.source||actualSelection()?.id!==drag.id||getCamera()!==drag.camera){cancel();return}
   calculate(e);if(!drag)return;
-  const {result,button,pointer}=drag;
-  restore();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}
+  const {result,button,pointer,key}=drag;
+  if(drag.pending&&result&&layout(result.objects.find(o=>o.id===drag.id)).total===1)result.changed=[];
+  restore();drag.releasePreview?.();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}
   if(result?.changed.length){
    // Merge only structural fields, preserving other inspector changes.
    const changed=new Set(result.changed),rows=new Map(result.objects.map(d=>[d.id,d]));
    if(getObjects().some(d=>changed.has(d.id)&&d.structure?.locked)){status('Una estructura se ha bloqueado; operación cancelada');update();return}
-   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,...(n.moduleArray?{moduleArray:n.moduleArray}:{}),x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,y:n.y,h:n.h,...(isOpening(n)?{openingProfile:n.openingProfile,archRatio:n.archRatio}:{}),...(curved(n)?{shellThickness:n.shellThickness}:{}),...(n.wallId?{offset:n.offset,level:n.level,y:n.y,h:n.h}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
+   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,...(n.moduleArray&&key!=='move'?{moduleArray:n.moduleArray}:{}),x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,y:n.y,h:n.h,...(isOpening(n)?{openingProfile:n.openingProfile,archRatio:n.archRatio}:{}),...(curved(n)?{shellThickness:n.shellThickness}:{}),...(n.wallId?{offset:n.offset,level:n.level,y:n.y,h:n.h}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
   update();
  }
- function cancel(){cancelAnimationFrame(scheduled);scheduled=0;if(!drag)return;const {button,pointer}=drag;restore();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}}
+ function cancel(){cancelAnimationFrame(scheduled);scheduled=0;if(!drag)return;const {button,pointer}=drag;restore();drag.releasePreview?.();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}}
  for(const [key,symbol,title] of handles){const b=document.createElement('button');b.type='button';b.className='heEdgeGrip';b.dataset.key=key;b.textContent=symbol;b.title=title;b.setAttribute('aria-label',title);overlay.append(b);gripButtons.set(key,b);b.onpointerdown=e=>start(e,key,b);b.onpointermove=move;b.onpointerup=finish;b.onpointercancel=e=>{if(drag?.pointer===e.pointerId)cancel()};b.onlostpointercapture=e=>{if(drag?.pointer===e.pointerId)cancel()}}
  window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()});window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
  overlay.hidden=true;return {update,cancel};
