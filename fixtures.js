@@ -26,6 +26,9 @@ export function fixture(T,d){
  function prism(points,y,height,age=true){
   const a=points.map(([x,z,dy=0])=>[x,y+dy,z]);
   const b=a.map(([x,l,z])=>{const k=age?wear*Math.min(.024,height*.2):0;return [x+k*rand(),l+height-Math.abs(rand())*k,z+k*rand()]});
+  shell(a,b)
+ }
+ function shell(a,b){
   face(a[0],a[1],a[2],a[3]);face(b[3],b[2],b[1],b[0]);
   for(let i=0;i<4;i++){const j=(i+1)%4;face(a[j],a[i],b[i],b[j])}
  }
@@ -42,6 +45,20 @@ export function fixture(T,d){
   const n=count(d),rise=H/n,run=W/n,spiral=d.flight==='Caracol',solid=!spiral&&(!d.flight||d.flight==='Sólida');
   const thickness=Math.min(rise*.95,clamp(d.treadSize??.06,.015,.25));
   const rail=clamp(d.railHeight??.9,.4,1.5),post=Math.min(.045,D*.05,run*.45);
+  const slab=solid&&d.openBase?clamp(d.baseThickness??.18,.03,H):0;
+  // Both ends of each post follow the same segment as the handrail.
+  function railingSegment(left,right,y,last){
+   const at=(s,t)=>left[s].map((x,k)=>x+(right[s][k]-x)*t);
+   const edge=(t,h)=>[0,1].map(s=>{const [x,z]=at(s,t);return [x,h,z]});
+   const quad=(a,b,h,slope)=>[...edge(a,h+a*slope),...edge(b,h+b*slope).reverse()];
+   shell(quad(0,1,y+rail,rise),quad(0,1,y+rail+post,rise));
+   const width=Math.min(.35,post/Math.hypot(right[0][0]-left[0][0],right[0][1]-left[0][1]));
+   function upright(a,b){
+    shell(quad(a,b,y-Math.min(.015,thickness*.5),0),quad(a,b,y+rail+post*.25,rise))
+   }
+   upright(0,width);
+   if(last)upright(1-width,1)
+  }
   const polar=(i,r)=>[W/2*r*Math.cos(tau*i/n),D/2*r*Math.sin(tau*i/n)];
   if(spiral)box(0,0,0,W*.12,H,D*.12);
   if(d.flight==='Con soporte')for(const s of sides)box(0,0,s*D*.34,W,Math.min(rise,.12),D*.09,H-thickness);
@@ -55,7 +72,14 @@ export function fixture(T,d){
     };
     prism([polar(i-lip,.1),outer(i-lip),outer(i+1),polar(i+1,.1)],top-t,t);
    }else{
-    box(x+run/2,top-t,0,run,t,D);
+    if(slab){
+     // Vertical thickness below the pitch line. Clip the underside at floor level.
+     const bottom=offset=>Math.max(0,i*rise+offset*H/W-slab);
+     const section=(a,b,y,z)=>[[x+a,y,-D/2],[x+b,z,-D/2],[x+b,z,D/2],[x+a,y,D/2]];
+     const split=(slab-i*rise)*W/H;
+     const spans=split>1e-6&&split<run-1e-6?[[0,split],[split,run]]:[[0,run]];
+     for(const [a,b] of spans)shell(section(a,b,bottom(a),bottom(b)),section(a,b,top,top))
+    }else box(x+run/2,top-t,0,run,t,D);
     if(lip)box(x-run*lip/2,top-thickness,0,run*lip,thickness,D);
    }
    if(d.tread==='Antideslizante')for(const a of [.12,.22]){
@@ -63,11 +87,9 @@ export function fixture(T,d){
     else box(x+run*a,top,0,run*.035,.005,D)
    }
    if(d.railing&&(!spiral||i>0&&i<n-1))for(const s of spiral?[1]:sides){
-    const [a,b]=spiral?polar(i,.96):[x,s*(D-post)/2];
-    box(a,top-rise,b,post,rail+rise,post);
-    if(spiral)prism([polar(i,.93),polar(i,.99),[...polar(i+1,.99),rise],[...polar(i+1,.93),rise]],top-rise+rail,post);
-    else box(x+run/2,top-rise+rail,b,run,post,post,rise);
-    if(i===n-1&&!spiral)box(W/2-post/2,H,b,post,rail,post)
+    const section=(j,u)=>spiral?[polar(j,.93),polar(j,.99)]:
+      [[u,s*(D-post)/2+post/2],[u,s*(D-post)/2-post/2]];
+    railingSegment(section(i,x),section(i+1,x+run),top,i===(spiral?n-2:n-1))
    }
   }
  }else if(d.type==='Mesa'){
@@ -127,6 +149,10 @@ export function fixturePanel(el,d,change){
  }
  if(stair){
   field('flight','Estructura','Sólida',['Sólida','Volada','Con soporte','Caracol']);
+  if(!d.flight||d.flight==='Sólida'){
+   field('openBase','Hueco bajo la escalera',false);
+   if(d.openBase)field('baseThickness','Grosor de base (m)',.18,null,.03,Math.max(.03,d.rise),.01)
+  }
   field('stepCount','Peldaños',count(d),null,d.flight==='Caracol'?8:2,96);
   field('tread','Huella','Lisa',['Lisa','Con vuelo','Antideslizante']);
   if(d.flight&&d.flight!=='Sólida'||d.tread==='Con vuelo')field('treadSize','Grosor (m)',.06,null,.015,.25,.005);
