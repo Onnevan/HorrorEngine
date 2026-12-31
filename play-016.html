@@ -52,7 +52,7 @@
 #inventoryItems button[aria-pressed=true]{border-color:#e4c185}
 #heldItem img{width:124px;height:92px;filter:drop-shadow(0 3px 4px #000)}
 #audioUnlockNotice{position:fixed;top:auto;right:auto;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);height:auto;min-height:40px;box-sizing:border-box;z-index:8;padding:8px 14px;background:#14191de8;border:1px solid #ffffff40;border-radius:20px;touch-action:manipulation;font:14px system-ui;white-space:nowrap}
-</style><a id="gameBack" href="./editor.html?v=6574">Volver al editor</a><button id="light" aria-label="Linterna" aria-pressed="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 3h10v4l-3 4v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-9L7 7zM7 7h10M12 14v2"/><path class="beam" d="M5 1h14"/></svg></button><button id="inventoryToggle" aria-expanded="false" aria-label="Inventario"><svg viewBox="0 0 64 64" fill="none" stroke="#f1dfba" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+</style><a id="gameBack" href="./editor.html?v=6576">Volver al editor</a><button id="light" aria-label="Linterna" aria-pressed="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 3h10v4l-3 4v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-9L7 7zM7 7h10M12 14v2"/><path class="beam" d="M5 1h14"/></svg></button><button id="inventoryToggle" aria-expanded="false" aria-label="Inventario"><svg viewBox="0 0 64 64" fill="none" stroke="#f1dfba" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
 <defs><linearGradient id="leather" x2="0" y2="1"><stop stop-color="#ab8253"/><stop offset="1" stop-color="#4c382a"/></linearGradient></defs>
 <path d="M22 16V9Q22 6 26 6H38Q42 6 42 9V16" stroke-width="4" stroke="#c6a575"/>
 <rect x="7" y="17" width="50" height="39" rx="6" fill="#463427"/>
@@ -106,7 +106,7 @@ import * as skyTSL from 'three/tsl';
 import {shadowBudget,bakeSky} from './shadow-budget.js?v=6527';
 import {createProfiler} from './profiler.js?v=650';
 import {createBenchmark} from './benchmark.js?v=3';
-import {createRenderer,createGI} from './rendering-016.js?v=6573';
+import {createRenderer,createGI} from './rendering-016.js?v=6576';
 import {isGPUFault,settleGPU,disposeGPUResources,waitGPUReady,releaseRenderer,isStalledGPU,gameRestartURL,frameGate} from './gpu-recovery.js?v=6560';
 import {materialId,material as fullMaterial,materialName,materialKeys,catalog,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=437';
 import {adaptiveUI} from './performance-budget.js?v=6527';
@@ -472,7 +472,7 @@ if(singleSky.baked){
  skyWidthControl.value='0';shadowManager.setSkyWidth(0);
  $('dualSkyStatus').textContent=retryBoot?'Reinicio de GPU · cobertura completa':'Mapa estático no disponible · cobertura completa';
 }
-shadowRefresh=()=>shadowManager.invalidate();const batchControl=document.createElement('button');batchControl.style.position='static';batchControl.textContent='Arquitectura: '+(architectureBatch?.stats||'sin lotes');batchControl.onclick=()=>{architectureBatch?.disable();batchControl.textContent='Arquitectura sin agrupar';batchControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(batchControl);const instanceControl=document.createElement('button');instanceControl.style.position='static';const instanceLabel=()=>{if(!instanceControl.disabled)instanceControl.textContent='Instancing: '+(instanceBatch?.stats||'sin lotes')};instanceLabel();instanceControl.onclick=()=>{instanceBatch?.disable();instanceControl.textContent='Instancing desactivado';instanceControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(instanceControl);const physicsInfo=document.createElement('div');$('graphics').append(physicsInfo);physicsInfo.textContent='Físicas: '+physics.stats();const profiler=createProfiler(renderer,'Juego · 0.65.74',()=>roots,()=>scene,()=>objects,shadowManager);
+shadowRefresh=()=>shadowManager.invalidate();const batchControl=document.createElement('button');batchControl.style.position='static';batchControl.textContent='Arquitectura: '+(architectureBatch?.stats||'sin lotes');batchControl.onclick=()=>{architectureBatch?.disable();batchControl.textContent='Arquitectura sin agrupar';batchControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(batchControl);const instanceControl=document.createElement('button');instanceControl.style.position='static';const instanceLabel=()=>{if(!instanceControl.disabled)instanceControl.textContent='Instancing: '+(instanceBatch?.stats||'sin lotes')};instanceLabel();instanceControl.onclick=()=>{instanceBatch?.disable();instanceControl.textContent='Instancing desactivado';instanceControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(instanceControl);const physicsInfo=document.createElement('div');$('graphics').append(physicsInfo);physicsInfo.textContent='Físicas: '+physics.stats();const profiler=createProfiler(renderer,'Juego · 0.65.76',()=>roots,()=>scene,()=>objects,shadowManager);
 let frozen=false,freezeTime=0,disabledControls=[];
 function freezeBenchmark(value){
  if(value===frozen)return;
@@ -661,7 +661,7 @@ function beginGameplay(){if(window.heGameBootRestarting||gameGpuStopped)return;w
  if((startupReduced||!fx&&!refining)&&!document.getElementById('lightRenderNotice')){
   const notice=document.createElement('button');
   notice.style.cssText='position:fixed;top:12px;right:auto;bottom:auto;left:50%;transform:translateX(-50%);z-index:9999;background:#331e12;color:white;padding:10px;width:min(78vw,540px);height:auto;overflow-wrap:anywhere';
-  notice.textContent=(startupReduced?'0.65.74 · WebGL 2 · Sombras y efectos desactivados':'Postprocesado no disponible · '+fxError)+' · Reiniciar con efectos';
+  notice.textContent=(startupReduced?'0.65.76 · WebGL 2 · Sombras y efectos desactivados':'Postprocesado no disponible · '+fxError)+' · Reiniciar con efectos';
   notice.onclick=()=>{if(!confirm('¿Reiniciar la escena con efectos? Se perderá el progreso de esta partida.'))return;const u=new URL(location.href);u.searchParams.delete('safe');u.searchParams.set('bootRetry','1');location.replace(u.href)};
   document.body.append(notice);
  }
