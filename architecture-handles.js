@@ -1,3 +1,4 @@
+import {resizeArray} from './module-array.js?v=6592';
 import {curved,resizeWalls} from './curved-roofs.js?v=6584';
 import {arched,rise} from './opening-profiles.js?v=6589';
 import {isOpening,editOpening,placeOpening} from './architecture-openings.js?v=6565';
@@ -5,7 +6,7 @@ import {isOpening,editOpening,placeOpening} from './architecture-openings.js?v=6
 // local +X = (cos,-sin), +Z = (sin,cos). No renderer or scene mutation.
 const EPS=.055,MIN=.3;
 const TYPES=new Set(['Pared','Suelo','Techo','Escalera','Rampa','Cúpula','Bóveda']);
-export const editableStructure=d=>!!d&&(TYPES.has(d.type)||(isOpening(d)&&!!d.wallId))&&!d.terrain&&!d.structure?.locked;
+export const editableStructure=d=>!!d&&((d.type==='GLB'&&!!d.moduleArray)||TYPES.has(d.type)||(isOpening(d)&&!!d.wallId))&&!d.terrain&&!d.structure?.locked;
 const add=(a,b)=>({x:a.x+b.x,z:a.z+b.z}),sub=(a,b)=>({x:a.x-b.x,z:a.z-b.z}),mul=(a,n)=>({x:a.x*n,z:a.z*n}),dot=(a,b)=>a.x*b.x+a.z*b.z,cross=(a,b)=>a.x*b.z-a.z*b.x,norm=a=>Math.hypot(a.x,a.z),distance=(a,b)=>norm(sub(a,b)),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const center=d=>({x:d.x,z:d.z}),level=d=>d.level||'base',isWall=d=>d.type==='Pared',isSlab=d=>['Suelo','Techo'].includes(d.type),isStair=d=>['Escalera','Rampa'].includes(d.type);
 const axes=d=>{const a=(d.rot||0)*Math.PI/180;return {u:{x:Math.cos(a),z:-Math.sin(a)},v:{x:Math.sin(a),z:Math.cos(a)}}};
@@ -162,6 +163,16 @@ function heightEdit(objects,before,dy,{snap,grid,tol,proportional,ids}){
 }
 export function editArchitecture(objects,id,handle,delta,{snap=true,connected=true,tolerance=.3,grid=0,proportional=false,ids=[]}={}){
  const before=objects.find(d=>d.id===id);if(!editableStructure(before))throw Error('Selecciona una estructura que no esté bloqueada');
+ if(before.moduleArray){
+  let next;
+  if(handle==='move')next={...before,...add(center(before),delta)};
+  else {
+   const axis=handle[0],amount=dot(delta,axes(before)[axis]);
+   const {moduleArray,shift}=resizeArray(before,handle,amount);
+   next={...before,moduleArray,...add(center(before),mul(axes(before)[axis],shift))};
+  }
+  return {objects:objects.map(o=>o===before?next:o),changed:[id]};
+ }
  // A barrel vault has two independent spring points and a longitudinal span.
  if(before.type==='Bóveda')proportional=false;
  if(isOpening(before)&&['height','sill','crown'].includes(handle))return windowHeight(objects,before,handle,delta.y,{snap,grid});
