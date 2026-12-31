@@ -1,8 +1,9 @@
+import {curved,resizeWalls} from './curved-roofs.js?v=6584';
 import {isOpening,editOpening} from './architecture-openings.js?v=6565';
 // Planar, transactional architectural edits. Coordinates follow Three's yaw:
 // local +X = (cos,-sin), +Z = (sin,cos). No renderer or scene mutation.
 const EPS=.055,MIN=.3;
-const TYPES=new Set(['Pared','Suelo','Techo','Escalera','Rampa']);
+const TYPES=new Set(['Pared','Suelo','Techo','Escalera','Rampa','Cúpula','Bóveda']);
 export const editableStructure=d=>!!d&&(TYPES.has(d.type)||(isOpening(d)&&!!d.wallId))&&!d.terrain&&!d.structure?.locked;
 const add=(a,b)=>({x:a.x+b.x,z:a.z+b.z}),sub=(a,b)=>({x:a.x-b.x,z:a.z-b.z}),mul=(a,n)=>({x:a.x*n,z:a.z*n}),dot=(a,b)=>a.x*b.x+a.z*b.z,cross=(a,b)=>a.x*b.z-a.z*b.x,norm=a=>Math.hypot(a.x,a.z),distance=(a,b)=>norm(sub(a,b)),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const center=d=>({x:d.x,z:d.z}),level=d=>d.level||'base',isWall=d=>d.type==='Pared',isSlab=d=>['Suelo','Techo'].includes(d.type),isStair=d=>['Escalera','Rampa'].includes(d.type);
@@ -85,8 +86,45 @@ function mapBoundary(old,next,p,handle){
  return worldPoint(next,n.u,n.v);
 }
 function moved(a,b){return ['x','z','w','depth','rot','offset'].some(k=>Math.abs((a[k]||0)-(b[k]||0))>1e-6)}
-export function editArchitecture(objects,id,handle,delta,{snap=true,connected=true,tolerance=.3,grid=0}={}){
+function scaleRoof(before,next,ratio){
+ const h=before.h*ratio;
+ if(Math.min(before.w*ratio,before.depth*ratio)<MIN||h<.1)throw Error('Cubierta demasiado pequeña');
+ return {...next,w:before.w*ratio,depth:before.depth*ratio,h,y:before.y+(h-before.h)/2,shellThickness:(before.shellThickness??.15)*ratio};
+}
+function heightEdit(objects,before,dy,{snap,grid,tol,proportional,ids}){
+ if(!Number.isFinite(dy)||!(isWall(before)||curved(before)))throw Error('Altura no válida');
+ const selected=new Set(isWall(before)?[before.id,...ids]:[before.id]);
+ const group=objects.filter(o=>selected.has(o.id));
+ if(group.some(o=>!editableStructure(o)||o.type!==before.type))throw Error('Selecciona solo muros desbloqueados');
+ const base=before.y-before.h/2;
+ let height=before.h+dy,magnet=null;
+ if(snap){
+  let min=Math.min(tol,.2);
+  for(const d of objects){
+   if(selected.has(d.id)||level(d)!==level(before)||!(isWall(d)||curved(d)||isSlab(d)))continue;
+   const top=d.y+(d.type==='Techo'?-1:1)*d.h/2,dist=Math.abs(top-base-height);
+   if(dist<min&&top>base+.1){min=dist;magnet={p:center(before),name:d.name||d.type,h:top-base}}
+  }
+  if(magnet)height=magnet.h;
+  else if(grid)height=Math.round(height/grid)*grid;
+ }
+ height=Math.max(.1,height);
+ const delta=height-before.h;
+ if(Math.abs(delta)<1e-6)return {objects,changed:[],magnet,skipped:0};
+ const changes=new Map();
+ for(const d of group){
+  const h=d.h+delta;
+  if(isWall(d))resizeWalls(objects,[d],h);
+  let next={...d,h,y:d.y+delta/2};
+  if(curved(d)&&proportional)next=scaleRoof(d,next,h/d.h);
+  else if(curved(d)&&h<(d.shellThickness??.15)/.9)throw Error('Reduce primero el grosor de la cubierta');
+  changes.set(d.id,next);
+ }
+ return {objects:objects.map(o=>changes.get(o.id)||o),changed:[...changes.keys()],magnet,skipped:0};
+}
+export function editArchitecture(objects,id,handle,delta,{snap=true,connected=true,tolerance=.3,grid=0,proportional=false,ids=[]}={}){
  const before=objects.find(d=>d.id===id);if(!editableStructure(before))throw Error('Selecciona una estructura que no esté bloqueada');
+ if(handle==='height')return heightEdit(objects,before,delta.y,{snap,grid,tol:tolerance,proportional,ids});
  if(!Number.isFinite(delta.x)||!Number.isFinite(delta.z))throw Error('Desplazamiento no válido');
  if(isOpening(before))return editOpening(objects,before,handle,delta,{snap,tolerance,grid});
  const tol=clamp(tolerance,.03,.8),others=objects.filter(d=>neighbor(before,d)&&!(connected&&isSlab(before)&&isSlab(d)&&d.type!==before.type&&sameFootprint(before,d)));
@@ -131,6 +169,10 @@ export function editArchitecture(objects,id,handle,delta,{snap=true,connected=tr
    let value=coordinate;
    if(snap){const hit=edgeSnap(before,axis,side,coordinate,others,tol);if(hit){value=hit.coordinate;magnet=hit}else if(grid)value=Math.round(coordinate/grid)*grid}
    next=changeEdge(before,axis,side,value);
+   if(curved(before)){
+    if(proportional)next=scaleRoof(before,next,next[dim]/before[dim]);
+    else if(next[dim]/2<(before.shellThickness??.15)/.9)throw Error('Reduce primero el grosor de la cubierta');
+   }
   }
  }
  if(!moved(before,next))return {objects,changed:[],magnet,skipped:0};
