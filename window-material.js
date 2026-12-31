@@ -50,7 +50,7 @@ export function createWindowFallback(T,root,d,mat){
  if(d.windowGlass){
   // One two-sided polygon, not a box: avoid double-blending front/back glass.
   const pane=new T.Mesh(new T.PlaneGeometry(w-2*f,h-2*f),windowPaneMaterial(T,d));
-  pane.userData.windowFallback=true;pane.userData.windowGlass=true;pane.castShadow=false;pane.receiveShadow=false;root.add(pane);fallback.push(pane);
+  pane.userData.windowFallback=true;pane.userData.windowGlass=true;pane.castShadow=false;pane.receiveShadow=true;root.add(pane);fallback.push(pane);
  }
  return fallback;
 }
@@ -63,7 +63,7 @@ export function windowGlassPanel(el,d,change){
  for(const [key,name,min,max,step] of [
   ['windowGlassOpacity','Opacidad',0,1,.01],
   ['windowGlassRoughness','Rugosidad (reflejos)',.02,1,.01],
-  ['windowGlassReflectivity','Reflejo especular de luces',0,1,.01]
+  ['windowGlassReflectivity','Intensidad del reflejo',0,1,.01]
  ]){
   const row=document.createElement('label');row.textContent=name;
   const slider=document.createElement('input'),number=document.createElement('input');
@@ -73,6 +73,6 @@ export function windowGlassPanel(el,d,change){
   number.onchange=()=>change(key,bounded(number.value,s[key],min,max));
   row.append(slider,number);panel.append(row);
  }
- const note=document.createElement('small');note.textContent='Los reflejos del entorno utilizan SSR cuando está activado. El marco usa su propio material sólido.';panel.append(note);
+ const note=document.createElement('small');note.textContent='Reflejo planar compartido y SSR cuando está activado. El cristal no recibe GI difusa.';panel.append(note);
  el.append(panel);
 }
