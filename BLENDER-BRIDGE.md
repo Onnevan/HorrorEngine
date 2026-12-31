@@ -1,6 +1,10 @@
 # HorrorEngine y Blender · Guía de sustitución
 
-Desde Studio 0.65.82. El intercambio se hace mediante archivos GLB. Cada envío representa una pieza. El objeto del nivel conserva su posición, giro, identificador y función en el juego.
+Desde Studio 0.65.83. El intercambio se hace mediante archivos GLB. Cada envío representa una pieza. El objeto del nivel conserva su posición, giro, identificador y función en el juego.
+
+## Instalación del Bridge 0.3.0
+
+Descarga [horrorengine_bridge_0.3.0.zip](https://onnevan.github.io/HorrorEngine/horrorengine_bridge_0.3.0.zip). En Blender 4.2 o posterior abre Preferencias → Complementos → Instalar desde disco, selecciona el ZIP sin descomprimir y comprueba que el panel muestre 0.3.0. Si Blender mantiene el módulo anterior cargado, reinicia la aplicación.
 
 ## 1. Montar y probar el nivel
 
@@ -19,13 +23,15 @@ Si ya hay un modelo externo, **Descargar GLB actual** recupera su archivo origin
 ## 3. Editar en Blender
 
 1. Usa una escena vacía, unidades métricas y escala de unidad 1. En la vista 3D abre la barra lateral con N y el panel HorrorEngine. Pulsa **Importar desde HorrorEngine**.
-2. Modela sobre la referencia en su posición de importación. Conserva el origen de la escena y la orientación. En una escalera, deja el arranque y el desembarco donde estaban. Si la malla tiene un modificador, verifica el resultado evaluado.
+2. Comprueba el ID de la colección **HE REF** y pulsa **Crear copia editable**. La referencia quedará oculta y la copia en **HE EDIT**. También puedes construir una malla nueva fuera de HE REF. El selector Referencia controla el vínculo al exportar. No mezcles piezas de distintas referencias. Modela sobre la referencia en su posición de importación. Conserva el origen de la escena y la orientación. En una escalera, deja el arranque y el desembarco donde estaban. Si la malla tiene un modificador, verifica el resultado evaluado.
 3. Para materiales procedurales, hornea color, normal y rugosidad en imágenes y conéctalas al Principled BSDF. Las normales y la rugosidad usan datos sin color. Comprueba las UV.
-4. Si has construido un modelo nuevo encima de la referencia, excluye la referencia de la selección. Selecciona solo las piezas finales y el rig si corresponde. Usa **Exportar / actualizar GLB**. Guarda una versión nueva para poder volver atrás.
+4. Si has construido un modelo nuevo encima de la referencia, excluye la referencia de la selección. Selecciona solo las piezas finales y el rig si corresponde. Usa **Exportar / actualizar GLB**. Guarda una versión nueva para poder volver atrás. El complemento excluye HE REF, conserva las coordenadas del archivo e inserta el ID en los metadatos. La revisión de materiales detecta imágenes ausentes, falta de UV y posibles nodos sin hornear. Puedes desmarcar la comprobación estricta si has revisado los avisos. No se hornean texturas automáticamente.
 
 ## 4. Devolver y revisar
 
-Selecciona la misma entidad en el editor. **Sustituir desde GLB…** actualiza esa pieza y sus clones vinculados. La primera sustitución directa usa **Origen de Blender · 1:1**. Las revisiones siguientes mantienen el encaje y la rotación visual. Si utilizas un modelo de biblioteca con otro origen, prueba **Proporcional** o **Ajuste exacto**. Este último puede deformar el modelo.
+Abre la escena original y elige **Actualizar por ID · Blender** en la biblioteca de modelos. Elige el GLB devuelto. Se localiza y selecciona la pieza aunque tuvieras otra seleccionada. No se acepta un ID ausente, ambiguo o de otro tipo. Si el archivo incluye ID de escena, debe coincidir. Los clones vinculados piden confirmación. Para archivos antiguos sin vínculo usa el método manual.
+
+**Método manual.** Selecciona la misma entidad en el editor. **Sustituir desde GLB…** actualiza esa pieza y sus clones vinculados. La primera sustitución directa usa **Origen de Blender · 1:1**. Las revisiones siguientes mantienen el encaje y la rotación visual. Si utilizas un modelo de biblioteca con otro origen, prueba **Proporcional** o **Ajuste exacto**. Este último puede deformar el modelo.
 
 - **Origen de Blender · 1:1** mantiene las coordenadas del archivo. Cambiar las dimensiones lógicas después no redimensiona automáticamente el GLB en este modo.
 - **Restaurar visual original** recupera la pieza generada y sus controles. Para un GLB independiente, utiliza Deshacer o vuelve a asignar la versión anterior.
