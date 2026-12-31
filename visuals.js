@@ -1,9 +1,12 @@
 import {stochasticAtlas} from './stochastic-texture.js?v=1';
 import {configureShadow,spotAngle} from './shadow-quality.js?v=1';
 import * as T from 'three';
-import {procedural} from './pbr.js?v=4';
+import {procedural,woodProfiles} from './pbr.js?v=6578';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
 try{const r=await fetch('./assets/texture-pack-v2.json',{cache:'no-cache'});if(r.ok){const pack=await r.json();for(const [id,m] of Object.entries(pack.materials||{}))catalog.materials[id]={...catalog.materials[id],...m}}}catch(e){console.warn('Texture pack unavailable',e)}
+for(const name of Object.keys(woodProfiles))for(const finish of ['madera','listones']){
+ catalog.materials[finish+'_'+name]={procedural:true,normalStrength:.65,meters:1.6,metalness:0};
+}
 catalog.materials.sanatorium={procedural:true,roughness:.82,normalStrength:.65,metalness:0};
 for(const [id,asset,meters] of [['suelo_bosque','forest_floor',2.1],['hierba_natural','leafy_grass',2],['tierra_vegetacion','sparse_grass',2]]){const url=kind=>'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/'+asset+'/'+asset+'_'+kind+'_1k.jpg';catalog.materials[id]={map:url('diff'),normal:url('nor_gl'),roughnessMap:url('rough'),meters,normalStrength:.65,metalness:0,roughness:1,source:'https://polyhaven.com/a/'+asset,license:'CC0'}}
 // Apply after legacy packs so saved material IDs also use the photographic set.
@@ -30,7 +33,7 @@ function tex(path,color,meters=1,stochastic=false,normal=false){if(!path)return 
  const image=photoFallbacks.get(path)?.();
  if(image){t.image=image;t.needsUpdate=true}
 });t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(1/meters,1/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
-export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
+export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Silla:'madera_haya',Armario:'madera_roble',Cama:'madera_pino',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
 export const materialKeys=['materialTint','textureMeters','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
 export function materialName(d){return d.materialName||materialId(d)}
