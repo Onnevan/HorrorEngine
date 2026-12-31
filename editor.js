@@ -584,7 +584,72 @@ function vpPost(v){
  return p
 }
 const vpHidden=[];
+// Editor-only selection cage. Projection stays outside the scene, raycasts and shadow passes.
+const selectionHUD=document.createElementNS('http://www.w3.org/2000/svg','svg');
+selectionHUD.style.cssText='position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:2';
+selectionHUD.setAttribute('aria-hidden','true');
+selectionHUD.innerHTML='<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path stroke="#091b21" stroke-opacity=".85" stroke-width="3"/><path stroke="#64ffe5" stroke-width="1.4"/></g>';
+host.append(selectionHUD);
+const selectionBounds=new WeakMap(),cagePoints=Array.from({length:8},()=>new T.Vector3());
+const cageMatrix=new T.Matrix4(),clipPoint=new T.Vector3(),screenPoint=new T.Vector3();
+let cagePath='';
+function localSelectionBounds(root,d){
+ const model=root.children.find(c=>c.userData.proxySource);
+ const previous=selectionBounds.get(root);
+ if(previous&&previous.model===model)return previous.box;
+ const box=new T.Box3();
+ if(model){
+  root.updateWorldMatrix(true,true);
+  const inverse=root.matrixWorld.clone().invert(),temp=new T.Box3(),relative=new T.Matrix4();
+  model.traverseVisible(o=>{
+   if(!o.isMesh||!o.geometry||/^(COLLIDER_|TRIGGER_|SOCKET_)/i.test(o.name))return;
+   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+   if(o.geometry.boundingBox)box.union(temp.copy(o.geometry.boundingBox).applyMatrix4(relative.multiplyMatrices(inverse,o.matrixWorld)))
+  })
+ }
+ if(box.isEmpty())box.setFromCenterAndSize(new T.Vector3(),new T.Vector3(d.w||.25,d.h||.25,d.depth||.25));
+ box.expandByScalar(.012);
+ selectionBounds.set(root,{box,model,d});
+ return box
+}
+function drawSelectionHUD(){
+ let path='';
+ if(selected&&!edgeEdit&&!colliderEditId&&tool==='Seleccionar'&&!modulePlacing&&$('landBrush').value==='none'){
+  camera.updateMatrixWorld();
+  const width=host.clientWidth,height=host.clientHeight;
+  const ids=selectionAnchor===selected&&selectionSet.size?selectionSet:[selected];
+  const near=-camera.near;
+  function xy(p){
+   const q=screenPoint.copy(p).applyMatrix4(camera.projectionMatrix);
+   return ((q.x+1)*width*.5).toFixed(1)+' '+((1-q.y)*height*.5).toFixed(1)
+  }
+  for(const id of ids){
+   const root=meshes.get(id);
+   if(!root?.visible||!vpAllowed(root))continue;
+   const d=selectionBounds.get(root)?.d||data.find(x=>x.id===id);
+   if(!d)continue;
+   const {min,max}=localSelectionBounds(root,d);
+   root.updateWorldMatrix(true,false);cageMatrix.multiplyMatrices(camera.matrixWorldInverse,root.matrixWorld);
+   for(let i=0;i<8;i++)cagePoints[i].set(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z).applyMatrix4(cageMatrix);
+   for(let i=0;i<8;i++)for(const bit of [1,2,4]){
+    if(i&bit)continue;
+    let a=cagePoints[i],b=cagePoints[i|bit];
+    if(a.z>near&&b.z>near||a.z< -camera.far&&b.z< -camera.far)continue;
+    if(a.z>near||b.z>near){
+     clipPoint.copy(a).lerp(b,(near-a.z)/(b.z-a.z));
+     if(a.z>near)a=clipPoint;else b=clipPoint
+    }
+    path+='M'+xy(a)+'L'+xy(b)
+   }
+  }
+ }
+ if(path===cagePath)return;
+ cagePath=path;
+ for(const stroke of selectionHUD.firstChild.children)stroke.setAttribute('d',path)
+}
+
 function vpDraw(dt){
+ drawSelectionHUD();
  edgeController?.update();
  flushTerrainPaint(false);
  updateSkyBody(scene,camera);
@@ -1212,7 +1277,7 @@ paintBackend.onclick=()=>{
 };
 
 $('paintDiagnostics').onclick=()=>{
- const t=data.find(d=>d.terrain),root=t&&meshes.get(t.id),report=JSON.stringify({studio:'0.65.74',backend:renderer.backend?.isWebGPUBackend?'WebGPU':'WebGL',brush:$('landBrush').value,terrain:terrainPaintDiagnostics(root)},null,2);
+ const t=data.find(d=>d.terrain),root=t&&meshes.get(t.id),report=JSON.stringify({studio:'0.65.75',backend:renderer.backend?.isWebGPUBackend?'WebGPU':'WebGL',brush:$('landBrush').value,terrain:terrainPaintDiagnostics(root)},null,2);
  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>status('Diagnóstico de pintura copiado')).catch(()=>prompt('Copia el diagnóstico de pintura',report));
  else prompt('Copia el diagnóstico de pintura',report);
 };
