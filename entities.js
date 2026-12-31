@@ -1,6 +1,12 @@
 import {resolveAsset} from './asset-registry.js?v=1';
+export function builtIn(d){
+ return !d.terrain&&!d.outdoorKind&&['Silla','Armario','Cama','Escalera','Rampa','Pared','Suelo','Techo'].includes(d.type)
+}
+export function bridgePiece(d){
+ return !!d&&(builtIn(d)||(!d.terrain&&!d.outdoorKind&&['Mesa','Caja','Objeto','GLB'].includes(d.type)))
+}
 const slots={Personaje:'body',GLB:'body',Objeto:'body',Mesa:'body',Caja:'body',Puerta:'leaf',Luz:'fixture',Ventana:'body'};
-export function visualSlot(d){return slots[d.type]||null}
+export function visualSlot(d){return builtIn(d)?'body':slots[d.type]||null}
 export function visualSource(d){return resolveAsset(d.visual?.assetId,d.visual?.src||d.src||'')}
 export function setVisual(d,src,assetId){if(!visualSlot(d))return false;d.visual={...d.visual,slot:visualSlot(d),src,assetId};if(d.type==='GLB'||d.src!==undefined)d.src=src;return true}
 export function resetVisual(d){delete d.visual;delete d.src}
