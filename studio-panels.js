@@ -1,6 +1,7 @@
+import {pickImage} from './image-plane.js?v=599';
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName} from './visuals.js?v=6579';
-import {procedural} from './pbr.js?v=6579';
+import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6580';
+import {procedural} from './pbr.js?v=6580';
 
 const node=(tag,text,cls)=>{
  const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;
@@ -53,21 +54,36 @@ export function outliner(container,search,items,selected,makeRow){
  search.oninput();container.scrollTop=scroll;
 }
 
-export function materialPanel(el,d,change,users=1){
- const id=materialId(d),m=catalog.materials[id]||{};
+export function materialPanel(el,d,change,users=1,objects=[]){
+ const id=materialId(d),m=surfaceSpec(d)||{};
  const panel=node('section',null,'matCard'),head=node('div',null,'matHead');
  const preview=node('div',null,'matPreview');
  preview.style.backgroundColor='#'+(d.materialTint??(id?0xffffff:d.color)).toString(16).padStart(6,'0');
  if(m.map){const img=node('img');img.src=m.map;img.alt='';preview.append(img)}
  else if(m.procedural){
-  const source=procedural(id).map?.image;
+  const source=procedural(id,d.boardStagger).map?.image;
   if(source){const c=node('canvas');c.width=c.height=72;c.getContext('2d').drawImage(source,0,0,72,72);preview.append(c)}
  }
  const title=node('div'),select=node('select');
  select.setAttribute('aria-label','Material');
  for(const key of ['',...Object.keys(catalog.materials)])select.add(new Option(key.replaceAll('_',' ')||'Sin textura',key));
+ const choices=new Map();
+ for(const o of [d,...objects])if(o.material?.startsWith('custom_')&&o.textureImage)choices.set(o.material,o.textureLabel||'Imagen');
+ for(const [key,name] of choices)select.add(new Option('Personalizada · '+name,key));
  select.value=id;select.onchange=()=>change('material',select.value);
  title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);const shared=node('div',`${materialName(d)||'Sin textura'} · ${users} usuarios`);panel.append(shared);if(id){const duplicate=node('button','Duplicar material');duplicate.onclick=()=>{const name=prompt('Nombre del nuevo material',materialName(d)+' copia');if(name?.trim())change('materialName',name.trim())};panel.append(duplicate)}
+ const upload=node('button','Elegir textura personalizada…');upload.type='button';
+ upload.onclick=()=>pickImage(info=>{
+  if(!panel.isConnected)return;
+  change('importTexture',info)
+ },message=>alert(message));
+ panel.append(upload);
+ if(id?.startsWith('listones_')){
+  const row=node('label','Juntas'),pattern=node('select');
+  pattern.add(new Option('Alineadas','0'));pattern.add(new Option('Alternas · ½ tabla','1'));
+  pattern.value=d.boardStagger?'1':'0';pattern.onchange=()=>change('boardStagger',pattern.value==='1');
+  row.append(pattern);panel.append(row)
+ }
  const stochastic=node('label','Antirrepetición (atlas aleatorio)');const toggle=node('input');toggle.type='checkbox';toggle.checked=d.textureStochastic===true;toggle.onchange=()=>change('textureStochastic',toggle.checked);stochastic.append(toggle);panel.append(stochastic);const index=surfaceMenu(),auto=surfaceIndex({...d,footIndex:null},id);
  index.prepend(new Option('Auto · '+auto+' '+surfaces[auto],'-1'));
  index.value=String(d.footIndex??-1);
