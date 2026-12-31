@@ -1,7 +1,7 @@
 import {stochasticAtlas} from './stochastic-texture.js?v=1';
 import {configureShadow,spotAngle} from './shadow-quality.js?v=1';
 import * as T from 'three';
-import {procedural,woodProfiles} from './pbr.js?v=6578';
+import {procedural,woodProfiles} from './pbr.js?v=6579';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
 try{const r=await fetch('./assets/texture-pack-v2.json',{cache:'no-cache'});if(r.ok){const pack=await r.json();for(const [id,m] of Object.entries(pack.materials||{}))catalog.materials[id]={...catalog.materials[id],...m}}}catch(e){console.warn('Texture pack unavailable',e)}
 for(const name of Object.keys(woodProfiles))for(const finish of ['madera','listones']){
@@ -28,16 +28,27 @@ for(const [id,asset,meters,normalStrength] of [
   roughness:1,source:'https://polyhaven.com/a/'+asset,license:'CC0'};
 }
 const loader=new T.TextureLoader(),cache=new Map();
-function tex(path,color,meters=1,stochastic=false,normal=false){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal]);if(!cache.has(k)){const t=loader.load(path,loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(1/(meters*4),1/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}},undefined,e=>{
+function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal,u,v]);if(!cache.has(k)){const t=loader.load(path,loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(u/(meters*4),v/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}},undefined,e=>{
  console.warn('Textura no disponible',path,e);
  const image=photoFallbacks.get(path)?.();
  if(image){t.image=image;t.needsUpdate=true}
-});t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(1/meters,1/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
+});t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u/meters,v/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
 export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Silla:'madera_haya',Armario:'madera_roble',Cama:'madera_pino',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
-export const materialKeys=['materialTint','textureMeters','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
+export const materialKeys=['materialTint','textureMeters','textureTileU','textureTileV','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
 export function materialName(d){return d.materialName||materialId(d)}
-export function material(d){const id=materialId(d),m=catalog.materials[id],p=m?.procedural?procedural(id):{};const meters=Math.max(.1,d.textureMeters??m?.meters??1);const stochastic=d.textureStochastic===true;const normal=tex(m?.normal,false,meters,stochastic,true)||p.normalMap;const key=JSON.stringify([materialName(d),id,d.type==='Ventana',m?null:d.color,...materialKeys.map(k=>d[k]??null)]);if(sharedMaterials.has(key))return sharedMaterials.get(key);const result=new T.MeshStandardMaterial({color:id==='sanatorium'?0xffffff:(d.materialTint??(m?0xffffff:d.color)),roughness:d.materialRoughness??(m?.roughnessMap||p.roughnessMap?1:m?.roughness??.85),map:tex(m?.map,true,meters,stochastic)||p.map,normalMap:normal||null,normalScale:new T.Vector2(d.materialNormal??m?.normalStrength??.65,d.materialNormal??m?.normalStrength??.65),roughnessMap:tex(m?.roughnessMap,false,meters,stochastic)||p.roughnessMap||null,bumpMap:normal?null:tex(m?.height,false,meters,stochastic)||p.bumpMap||null,bumpScale:m?.bumpScale??.025,aoMap:tex(m?.ao,false,meters,stochastic)||p.aoMap||null,aoMapIntensity:.65,metalness:d.materialMetalness??m?.metalness??0,metalnessMap:tex(m?.metalnessMap,false,meters,stochastic),transparent:false,opacity:1,depthWrite:true});result.name=materialName(d);sharedMaterials.set(key,result);return result}
+export function material(d){const id=materialId(d),m=catalog.materials[id],source=m?.procedural?procedural(id):{};const meters=Math.max(.1,d.textureMeters??m?.meters??1);const stochastic=d.textureStochastic===true;const key=JSON.stringify([materialName(d),id,d.type==='Ventana',m?null:d.color,...materialKeys.map(k=>d[k]??null)]);if(sharedMaterials.has(key))return sharedMaterials.get(key);const factor=x=>Number.isFinite(x)?Math.max(.05,Math.min(16,x)):1;
+ const u=factor(d.textureTileU),v=factor(d.textureTileV);
+ const photo=(path,color=false,normal=false)=>tex(path,color,meters,stochastic,normal,u,v);
+ const p={};
+ for(const [slot,t] of Object.entries(source)){
+  if(slot==='bumpMap'&&source.normalMap)continue;
+  const copy=t.clone();
+  copy.repeat.set(t.repeat.x*u/meters,t.repeat.y*v/meters);
+  p[slot]=copy
+ }
+ const normal=photo(m?.normal,false,true)||p.normalMap;
+ const result=new T.MeshStandardMaterial({color:id==='sanatorium'?0xffffff:(d.materialTint??(m?0xffffff:d.color)),roughness:d.materialRoughness??(m?.roughnessMap||p.roughnessMap?1:m?.roughness??.85),map:photo(m?.map,true)||p.map,normalMap:normal||null,normalScale:new T.Vector2(d.materialNormal??m?.normalStrength??.65,d.materialNormal??m?.normalStrength??.65),roughnessMap:photo(m?.roughnessMap,false)||p.roughnessMap||null,bumpMap:normal?null:photo(m?.height,false)||p.bumpMap||null,bumpScale:m?.bumpScale??.025,aoMap:photo(m?.ao,false)||p.aoMap||null,aoMapIntensity:.65,metalness:d.materialMetalness??m?.metalness??0,metalnessMap:photo(m?.metalnessMap,false),transparent:false,opacity:1,depthWrite:true});result.name=materialName(d);sharedMaterials.set(key,result);return result}
 export function box(w,h,d){const g=new T.BoxGeometry(w,h,d),uv=g.attributes.uv;for(let i=0;i<24;i++){const f=Math.floor(i/4),a=f<2?d:w,b=f<2?h:f<4?d:h;uv.setXY(i,uv.getX(i)*a,uv.getY(i)*b)}return g}
 export function wallBox(d,p){const g=box(p.w,p.h,d.depth);if(materialId(d)==='sanatorium'){const uv=g.attributes.uv;for(let i=0;i<24;i++)if(Math.floor(i/4)!==2&&Math.floor(i/4)!==3)uv.setY(i,uv.getY(i)+p.y+(d.h-p.h)/2);uv.needsUpdate=true}return g}
 export function shadows(root){root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}})}
