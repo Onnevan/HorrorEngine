@@ -1,11 +1,11 @@
-import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6590';
+import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6591';
 import {isOpening} from './architecture-openings.js?v=6565';
 import {curved,shell} from './curved-roofs.js?v=6584';
 import {arched,rise,archFrame,archPanel} from './opening-profiles.js?v=6589';
 const isVertical=k=>['height','crown','sill'].includes(k);
 const handles=[['sill','⊥','Mover alféizar sin cambiar la coronación'],['crown','⌒','Altura del arco · conserva el tramo recto'],['height','↕','Altura · arrastra arriba o abajo'],['move','✥','Mover elemento'],['u-','●','Ajustar extremo inicial'],['u+','●','Ajustar extremo final'],['v-','■','Ajustar borde lateral'],['v+','■','Ajustar borde lateral']];
 function heightAt(d,key){
- if(d.type==='Ventana'){
+ if(isOpening(d)){
   const top=d.y+d.h/2,bottom=d.y-d.h/2,spring=top-(arched(d)?rise(d):0);
   return key==='sill'?bottom:key==='crown'?top:key==='height'?spring:(spring+bottom)/2;
  }
@@ -120,16 +120,16 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
    hint.textContent='● Luz '+d.w.toFixed(2)+' · ■ Longitud '+d.depth.toFixed(2)+' · ↕ Altura '+d.h.toFixed(2)+' m';
    panel.title='Arrastra un punto para colocar el apoyo sin mover el opuesto. Los cuadrados solo alargan la bóveda.';
   }
-  const win=visible&&d.type==='Ventana';
+  const win=visible&&isOpening(d);
   if(win){
    const h=arched(d)?rise(d):0;
    hint.hidden=false;connected.parentElement.hidden=true;
-   hint.textContent='↕ Recta '+(d.h-h).toFixed(2)+' m'+(h?' · ⌒ Arco '+h.toFixed(2)+' m':'')+' · ⊥ Alféizar';
+   hint.textContent='↕ Recta '+(d.h-h).toFixed(2)+' m'+(h?' · ⌒ Arco '+h.toFixed(2)+' m':'')+ (d.type==='Ventana'?' · ⊥ Alféizar':' · Base fija');
    panel.title='Naranja: tramo recto. Morado: arco. Azul: borde inferior.';
   }
   const occupied=[];
   for(const [key,b] of [...gripButtons].reverse()){
-   b.hidden=!visible||(multi&&key!=='height')||(key==='height'&&!roof&&!win&&d.type!=='Pared')||(key==='sill'&&!win)||(key==='crown'&&(!win||!arched(d)))||(isOpening(d)&&key[0]==='v');if(b.hidden)continue;
+   b.hidden=!visible||(multi&&key!=='height')||(key==='height'&&!roof&&!win&&d.type!=='Pared')||(key==='sill'&&(!win||d.type==='Puerta'))||(key==='crown'&&(!win||!arched(d)))||(isOpening(d)&&key[0]==='v');if(b.hidden)continue;
    if(key==='height'){const title=win?'Altura del tramo recto':'Altura';if(b.title!==title){b.title=title;b.setAttribute('aria-label',title)}}
    if(key!=='move'&&!isVertical(key)){
     const title=d.type==='Bóveda'?(key[0]==='u'?'Colocar apoyo del arco':'Cambiar solo la longitud'):handles.find(h=>h[0]===key)[2];
@@ -212,7 +212,7 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
    // Merge only structural fields, preserving other inspector changes.
    const changed=new Set(result.changed),rows=new Map(result.objects.map(d=>[d.id,d]));
    if(getObjects().some(d=>changed.has(d.id)&&d.structure?.locked)){status('Una estructura se ha bloqueado; operación cancelada');update();return}
-   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,y:n.y,h:n.h,...(n.type==='Ventana'?{openingProfile:n.openingProfile,archRatio:n.archRatio}:{}),...(curved(n)?{shellThickness:n.shellThickness}:{}),...(n.wallId?{offset:n.offset,level:n.level,y:n.y,h:n.h}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
+   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,y:n.y,h:n.h,...(isOpening(n)?{openingProfile:n.openingProfile,archRatio:n.archRatio}:{}),...(curved(n)?{shellThickness:n.shellThickness}:{}),...(n.wallId?{offset:n.offset,level:n.level,y:n.y,h:n.h}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
   update();
  }
  function cancel(){cancelAnimationFrame(scheduled);scheduled=0;if(!drag)return;const {button,pointer}=drag;restore();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}}
