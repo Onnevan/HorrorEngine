@@ -124,6 +124,8 @@ function heightEdit(objects,before,dy,{snap,grid,tol,proportional,ids}){
 }
 export function editArchitecture(objects,id,handle,delta,{snap=true,connected=true,tolerance=.3,grid=0,proportional=false,ids=[]}={}){
  const before=objects.find(d=>d.id===id);if(!editableStructure(before))throw Error('Selecciona una estructura que no esté bloqueada');
+ // A barrel vault has two independent spring points and a longitudinal span.
+ if(before.type==='Bóveda')proportional=false;
  if(handle==='height')return heightEdit(objects,before,delta.y,{snap,grid,tol:tolerance,proportional,ids});
  if(!Number.isFinite(delta.x)||!Number.isFinite(delta.z))throw Error('Desplazamiento no válido');
  if(isOpening(before))return editOpening(objects,before,handle,delta,{snap,tolerance,grid});
@@ -144,7 +146,29 @@ export function editArchitecture(objects,id,handle,delta,{snap=true,connected=tr
   }
  }else{
   const side=handle.endsWith('+')?1:-1,axis=handle[0];if(!['u','v'].includes(axis))throw Error('Tirador no válido');
-  if(isWall(before)&&axis==='u'){
+  if(before.type==='Bóveda'&&axis==='u'){
+   const [a,b]=wallEnds(before),fixed=side===1?a:b;
+   let target=add(side===1?b:a,delta);
+   if(snap){
+    const supports=[],lines=[];
+    for(const o of objects){
+     if(o.id===id||level(o)!==level(before)||o.terrain)continue;
+     const name=o.name||o.type;
+     if(isWall(o)){
+      const [p,q]=wallEnds(o);
+      supports.push({p,name},{p:q,name});
+      lines.push({p:closest(target,p,q),name});
+     }else if(['Caja','Pilar','Columna','GLB','Objeto'].includes(o.type)){
+      supports.push({p:center(o),name});
+     }
+    }
+    magnet=pick(target,supports,tol)||pick(target,lines,tol);
+    if(magnet)target=magnet.p;
+    else if(grid)target={x:Math.round(target.x/grid)*grid,z:Math.round(target.z/grid)*grid};
+   }
+   if(distance(fixed,target)<Math.max(MIN,2*(before.shellThickness??.15)/.9)-1e-7)throw Error('Los apoyos están demasiado cerca');
+   next=side===1?fromEnds(before,fixed,target):fromEnds(before,target,fixed);
+  }else if(isWall(before)&&axis==='u'){
    const [a,b]=wallEnds(before),fixed=side===1?a:b,p=side===1?b:a;
    let target=add(p,delta);
    const v=sub(target,fixed),axisDirection=mul(axes0.u,side),along=dot(v,axisDirection),off=norm(sub(v,mul(axisDirection,along)));

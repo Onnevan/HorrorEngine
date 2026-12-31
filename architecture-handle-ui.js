@@ -1,4 +1,4 @@
-import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6585';
+import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6586';
 import {isOpening} from './architecture-openings.js?v=6565';
 import {curved,shell} from './curved-roofs.js?v=6584';
 const handles=[['height','↕','Altura · arrastra arriba o abajo'],['move','✥','Mover elemento'],['u-','●','Ajustar extremo inicial'],['u+','●','Ajustar extremo final'],['v-','■','Ajustar borde lateral'],['v+','■','Ajustar borde lateral']];
@@ -92,14 +92,22 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   const d=drag?.result?.objects.find(v=>v.id===drag.id)||actual;
   const visible=editableStructure(d)&&!!getRoot(d.id);
   const roof=visible&&curved(d),multi=getSelection().length>1;
-  ratio.parentElement.hidden=!roof;connected.parentElement.hidden=roof||multi;
+  ratio.parentElement.hidden=!roof||d.type==='Bóveda';connected.parentElement.hidden=roof||multi;
   hint.hidden=visible&&!isOpening(d);hint.textContent=d?.structure?.locked?'Elemento bloqueado':visible&&isOpening(d)?'Deslizar por el muro':'Selecciona una estructura o vano';panel.title=visible?'Arrastra el centro para mover o los tiradores para reajustar los bordes':'Selecciona una pared, suelo, techo, escalera o rampa sin bloquear';
   if(visible&&(roof||d.type==='Pared')){
    hint.hidden=false;hint.textContent=(multi?getSelection().length+' muros · ':'')+(roof?d.w.toFixed(2)+' × '+d.depth.toFixed(2)+' · ':'')+'↕ '+d.h.toFixed(2)+' m';
   }
+  if(visible&&d.type==='Bóveda'){
+   hint.textContent='● Luz '+d.w.toFixed(2)+' · ■ Longitud '+d.depth.toFixed(2)+' · ↕ Altura '+d.h.toFixed(2)+' m';
+   panel.title='Arrastra un punto para colocar el apoyo sin mover el opuesto. Los cuadrados solo alargan la bóveda.';
+  }
   const occupied=[];
   for(const [key,b] of [...gripButtons].reverse()){
    b.hidden=!visible||(multi&&key!=='height')||(key==='height'&&!roof&&d.type!=='Pared')||(isOpening(d)&&key[0]==='v');if(b.hidden)continue;
+   if(key!=='move'&&key!=='height'){
+    const title=d.type==='Bóveda'?(key[0]==='u'?'Colocar apoyo del arco':'Cambiar solo la longitud'):handles.find(h=>h[0]===key)[2];
+    if(b.title!==title){b.title=title;b.setAttribute('aria-label',title)}
+   }
    const p=project(handlePoint(d,key),heightAt(d,key)),c=project(handlePoint(d,'move'),heightAt(d,key));
    if(!p||!c){b.hidden=true;continue}
    // Thin walls still have individually touchable side grips.
@@ -135,7 +143,7 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
    const selected=drag.snapshot.find(d=>d.id===drag.id);
    if(vertical&&Math.abs(delta.y)>Math.max(100,selected.h*8))throw Error('Altura fuera de rango');
    if(Math.hypot(delta.x,delta.z)>Math.max(100,selected.w*8,selected.depth*8))throw Error("Desplazamiento excesivo; prueba desde vista Planta");
-   drag.uniform=ratio.checked!==!!e.shiftKey;
+   drag.uniform=selected.type==='Cúpula'&&(ratio.checked!==!!e.shiftKey);
    const r=editArchitecture(drag.snapshot,drag.id,drag.key,delta,{ids:drag.ids,proportional:drag.uniform,snap:snap.checked,connected:connected.checked,tolerance:drag.tolerance,grid:getGrid()});
    drag.result=r;preview(r);
    const d=r.objects.find(v=>v.id===drag.id),dims=vertical?'Altura '+d.h.toFixed(2)+' m':isOpening(d)?'Ancho '+d.w.toFixed(2)+' m · Posición '+d.offset.toFixed(2)+' m':d.w.toFixed(2)+' × '+d.depth.toFixed(2)+' m';
