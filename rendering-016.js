@@ -1,5 +1,5 @@
 import {isGPUFault,disposeGPUResources,releaseRenderer} from './gpu-recovery.js?v=657';
-import {createPlanarGlass} from './planar-glass.js?v=6573';
+import {createPlanarGlass} from './planar-glass.js?v=6576';
 import {createVolume} from './volumetric.js?v=6526';
 import {fxaa} from 'three/addons/tsl/display/FXAANode.js';
 import {smaa} from 'three/addons/tsl/display/SMAANode.js';
@@ -88,7 +88,10 @@ const glassMask=uniform(0).onReference(({object})=>object).onObjectUpdate(({obje
 const planarMask=uniform(0).onReference(({object})=>object).onObjectUpdate(({object})=>object?.userData?.hePlanarGlass?1:0);
 const glassReflection=uniform(0).onReference(({material})=>material).onObjectUpdate(({material})=>Number(material?.reflectivity)||0);
 p.setMRT(mrt({output,diffuseColor,normal:directionToColor(normalView),metalrough:vec4(mix(metalness,glassReflection,glassMask),roughness,glassMask,planarMask)}));
-const planar=createPlanarGlass(T,renderer,scene,camera,{maxSize:320,interval:850});
+const mobileGlass=/iPad|iPhone|iPod|Android/i.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+const planar=createPlanarGlass(T,renderer,scene,camera,mobileGlass
+ ?{maxSize:448,interval:72,idle:220}
+ :{maxSize:896,interval:28,idle:120});
 const planarValid=uniform(0),planarMatrix=uniform(planar.matrix),mainViewInverse=uniform(camera.matrixWorld),mainProjectionInverse=uniform(camera.projectionMatrixInverse),planarTexture=texture(planar.target.texture);
 let planarFault=false;p.getTexture('output').type=T.HalfFloatType;const color=p.getTextureNode('output'),diffuse=p.getTextureNode('diffuseColor'),depth=p.getTextureNode('depth'),normal=p.getTextureNode('normal');p.getTexture('diffuseColor').type=T.UnsignedByteType;p.getTexture('normal').type=T.UnsignedByteType;p.getTexture('metalrough').type=T.UnsignedByteType;const mr=p.getTextureNode('metalrough'),volume=createVolume(scene,camera,depth);const gi=ssgi(color,depth,sample(uv=>colorToDirection(normal.sample(uv))),camera);gi.sliceCount.value=3;gi.stepCount.value=12;gi.useScreenSpaceSampling.value=false;gi.radius.value=4;gi.giIntensity.value=20;gi.useTemporalFiltering=false;const giMultiplier=uniform(1);const giSize=uniform(new T.Vector2(1,1)),giNear=uniform(camera.near),giFar=uniform(camera.far);let reducedGI=false;
 const giTexture=gi.getTextureNode();
