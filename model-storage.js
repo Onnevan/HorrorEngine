@@ -79,7 +79,7 @@ export async function portableModels(value,importing=false,{keepRefs=false}={}){
     if(!seen.has(v))seen.set(v,textureBlob(v).then(b=>importing||keepRefs?v:dataURL(b)));
     return seen.get(v);
    }
-   if(importing&&inTerrain&&['map','normal','roughnessMap','ao','height'].includes(key)&&/^data:image\/(png|jpeg|webp);base64,/i.test(v)){
+   if(importing&&(['textureNormal','textureRoughness','textureAlpha'].includes(key)||inTerrain&&['map','normal','roughnessMap','ao','height'].includes(key))&&/^data:image\/(png|jpeg|webp);base64,/i.test(v)){
     if(!seen.has(v))seen.set(v,fetch(v).then(r=>r.blob()).then(storeTexture));
     return seen.get(v);
    }

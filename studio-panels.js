@@ -1,6 +1,7 @@
+import {storeTexture,textureURL} from './model-storage.js?v=6598';
 import {pickImage} from './image-plane.js?v=599';
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6580';
+import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6598';
 import {procedural} from './pbr.js?v=6580';
 
 const node=(tag,text,cls)=>{
@@ -54,6 +55,55 @@ export function outliner(container,search,items,selected,makeRow){
  search.oninput();container.scrollTop=scroll;
 }
 
+// Keep large PBR images out of localStorage and project undo snapshots.
+export async function importMaterialMap(file,kind){
+ if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('Selecciona una imagen PNG, JPG o WebP');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;await img.decode();
+  const scale=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const type=kind==='map'?'image/webp':'image/png';
+  const blob=await new Promise(ok=>c.toBlob(ok,type,.93));
+  if(!blob)throw Error('No se pudo convertir '+file.name);
+  return {ref:await storeTexture(blob),aspect:c.width/c.height};
+ }finally{URL.revokeObjectURL(url)}
+}
+function mapSlots(panel,d,m,change){
+ for(const [key,label,base] of [
+  ['textureNormal','Normal',m.normal],['textureRoughness','Roughness',m.roughnessMap],['textureAlpha','Alpha',null]
+ ]){
+  const row=node('div',null,'mapSlot'),pick=node('button',label),file=node('input'),img=node('img');
+  file.type='file';file.accept='image/png,image/jpeg,image/webp';file.hidden=true;
+  const src=d[key]||base;
+  img.alt='';img.hidden=true;
+  if(src)textureURL(src).then(url=>{img.onload=()=>img.hidden=false;img.src=url}).catch(()=>pick.title='Textura no disponible');
+  pick.type='button';pick.title='Elegir '+label+' · PNG, JPG o WebP';
+  pick.append(node('small',d[key]?'Sustituir':base||m.procedural&&key!=='textureAlpha'?'Base · cambiar':'Añadir…'));
+  pick.onclick=()=>file.click();
+  file.onchange=async()=>{
+   const selected=file.files[0];if(!selected)return;
+   pick.disabled=true;pick.textContent='Cargando…';
+   try{
+    const {ref}=await importMaterialMap(selected,key);
+    if(panel.isConnected)change(key,ref)
+   }catch(e){alert(e.message)}
+   finally{file.value='';pick.disabled=false;pick.textContent=label}
+  };
+  row.append(img,pick,file);
+  if(d[key]){
+   const clear=node('button','×');clear.type='button';clear.title='Quitar '+label+' personalizado';
+   clear.setAttribute('aria-label',clear.title);clear.onclick=()=>change(key,null);row.append(clear)
+  }
+  panel.append(row)
+ }
+ if(d.textureNormal){
+  const dx=node('label','Normal DirectX · invertir Y'),box=node('input');box.type='checkbox';
+  box.checked=!!d.textureNormalDX;box.onchange=()=>change('textureNormalDX',box.checked);dx.append(box);panel.append(dx)
+ }
+ if(d.textureAlpha)panel.append(node('small','Alpha en gris · negro transparente, blanco opaco. Corte 0 para transparencia gradual.'))
+}
 export function materialPanel(el,d,change,users=1,objects=[]){
  const id=materialId(d),m=surfaceSpec(d)||{};
  const panel=node('section',null,'matCard'),head=node('div',null,'matHead');
@@ -72,12 +122,12 @@ export function materialPanel(el,d,change,users=1,objects=[]){
  for(const [key,name] of choices)select.add(new Option('Personalizada · '+name,key));
  select.value=id;select.onchange=()=>change('material',select.value);
  title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);const shared=node('div',`${materialName(d)||'Sin textura'} · ${users} usuarios`);panel.append(shared);if(id){const duplicate=node('button','Duplicar material');duplicate.onclick=()=>{const name=prompt('Nombre del nuevo material',materialName(d)+' copia');if(name?.trim())change('materialName',name.trim())};panel.append(duplicate)}
- const upload=node('button','Elegir textura personalizada…');upload.type='button';
+ const upload=node('button','Albedo · elegir textura…');upload.type='button';
  upload.onclick=()=>pickImage(info=>{
   if(!panel.isConnected)return;
   change('importTexture',info)
  },message=>alert(message));
- panel.append(upload);
+ panel.append(upload);mapSlots(panel,d,m,change);
  if(id?.startsWith('listones_')){
   const row=node('label','Juntas'),pattern=node('select');
   pattern.add(new Option('Alineadas','0'));pattern.add(new Option('Alternas · ½ tabla','1'));
@@ -96,7 +146,8 @@ export function materialPanel(el,d,change,users=1,objects=[]){
   ['textureMeters','Escala (m)',m.meters??1,.1,null,.1],
   ['textureTileU','Tiling U · horizontal',1,.05,16,.05],
   ['textureTileV','Tiling V · vertical',1,.05,16,.05],
-  ['materialRoughness','Rugosidad',m.roughnessMap||m.procedural?1:m.roughness??.85,0,1,.01],
+  ...(d.textureAlpha?[['textureAlphaCutoff','Corte alpha',.5,0,1,.01]]:[]),
+  ['materialRoughness','Rugosidad',d.textureRoughness||m.roughnessMap||m.procedural?1:m.roughness??.85,0,1,.01],
   ['materialNormal','Relieve',m.normalStrength??.65,0,3,.05],
   ['materialMetalness','Metalizado',m.metalness??0,0,1,.01]
  ]){

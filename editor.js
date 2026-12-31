@@ -24,7 +24,7 @@ import {prefabInspector,componentInspector,changeComponent,syncPrefabProperties,
 import {structureUI} from './structure-groups.js?v=1';
 import {structuralPanel} from './structural-edit.js?v=2';
 import {architectureHandleUI} from './architecture-handle-ui.js?v=6593';
-import {storeModel,modelURL,migrateLegacyModels,storeTexture} from './model-storage.js?v=6551';
+import {storeModel,modelURL,migrateLegacyModels} from './model-storage.js?v=6598';
 import {particleInspector,createParticles} from './particles.js?v=8';
 let particlePreview=null;
 import {physicsInspector} from './physics.js?v=2';
@@ -32,9 +32,9 @@ import {testDraft} from './test-storage.js?v=1';
 import {navInspector,navMarker} from './nav-tools.js?v=621';
 import {playerRow,inspectPlayer,playerStart} from './player.js?v=6532';
 import {hudLayoutEditor} from './game-controls.js?v=640';
-import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=6572';
+import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=6598';
 import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=599';
-import {outliner,materialPanel} from './studio-panels.js?v=6580';
+import {outliner,materialPanel,importMaterialMap} from './studio-panels.js?v=6598';
 import {groups,defaults as extraPost,effective,capture,playerMotionKeys} from './post-settings.js?v=647';
 import {outdoorPerformance} from './outdoor-performance.js?v=6566';
 import {stampMaterialRotation} from './terrain-orientation.js?v=6557';
@@ -59,7 +59,7 @@ import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
 import {events,conditions,actions} from './logic.js?v=648';
 import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6592';
 import {library,publish,localWorld,saveWorld} from './level-library.js?v=647';
-import {catalog,material,materialId,materialName,materialKeys,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6580';
+import {catalog,material,materialId,materialName,mapKeys,materialKeys,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6598';
 import {generateBuilding} from './generator.js?v=41';
 import {wallParts,floorParts,connection,addConnection} from './architecture.js?v=5';
 import {slabGeometries,staticArchitectureIds} from './slab-surfaces.js?v=6570';
@@ -454,7 +454,7 @@ if(k==='imageOpacity')d[k]=Math.max(0,Math.min(1,d[k]));if(k==='imageLock'&&d[k]
 }else if(!['NavPoint','Personaje','Enfermera'].includes(d.type)){const panelStart=el.children.length;materialPanel(el,d,(k,v)=>{checkpoint();const name=materialName(d);
 if(k==='importTexture'){
  d.material='custom_'+uid();delete d.materialName;
- for(const p of materialKeys)if(!['textureMeters','textureTileU','textureTileV'].includes(p))delete d[p];
+ for(const p of materialKeys)if(![...mapKeys,'textureMeters','textureTileU','textureTileV'].includes(p))delete d[p];
  d.textureImage=v.imageData;d.textureLabel=v.imageName
 }else if(k==='material'){d.material=v;delete d.materialName;const peer=data.find(o=>o!==d&&materialName(o)===materialName(d));for(const p of [...materialKeys,"textureImage","textureLabel"]){if(peer&&peer[p]!=null)d[p]=peer[p];else delete d[p]}}else if(materialKeys.includes(k)&&name){for(const o of data)if(materialName(o)===name)o[k]=v;d[k]=v}else d[k]=v;if(d.cloneGroup){syncCloneData(d,['material','materialName','color','textureImage','textureLabel',...materialKeys]);finishModelChange('Material vinculado actualizado')}else build()},data.filter(o=>materialName(o)===materialName(d)).length,data);if(d.type==='Ventana'){const heading=el.children[panelStart]?.querySelector('.matHead b');if(heading)heading.textContent='MATERIAL DEL MARCO';if(d.windowGlass)windowGlassPanel(el,d,(k,v)=>{checkpoint();d[k]=v;build()})}}}
 function choose(t,transform=null,brush='none',collider=null){if(surfaceActive)stopSurface();
@@ -700,7 +700,7 @@ window.heSaveProject=()=>save();function save(){
 $('export').onclick=async()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await portable({version:3,objects:data,levels,post}),null,2)],{type:'application/json'}));a.download='level.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){status(e.message)}};
 $('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const v=await portable(JSON.parse(await $('file').files[0].text()),true);if(!Array.isArray(v.objects)||v.objects.some(d=>!defs[d.type]||!['x','y','z','w','h','depth','rot','color'].every(k=>Number.isFinite(d[k]))))throw Error();checkpoint();data=v.objects;loadPost(v.post);levels=v.levels||[{id:'base',name:'Planta baja',height:0}];activeLevel=levels[0].id;refreshLevels();selected=null;build()}catch{status('JSON no válido')}};
 async function openGame(url){if(leavingEditor)return;leavingEditor=true;status('Liberando GPU del editor…');renderer.setAnimationLoop(null);shutdownShelf();await settleGPU(renderer,500);editorFX?.dispose?.();editorFX=null;releaseRenderer(renderer);location.href=url}window.addEventListener('pageshow',e=>{if(e.persisted&&leavingEditor)location.reload()});
-$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6597&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
+$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6598&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
 function refreshLevels(){$('level').replaceChildren();for(const l of levels){const o=document.createElement('option');o.value=l.id;o.textContent=l.name+' · '+l.height+' m';$('level').append(o)}$('level').value=activeLevel;const h=levels.find(l=>l.id===activeLevel)?.height||0;$('targetLevel').replaceChildren();for(const l of levels.filter(l=>l.height>h)){const o=document.createElement('option');o.value=l.id;o.textContent=l.name;$('targetLevel').append(o)}top.position.y=h+30;plane.constant=-h;scene.children.find(o=>o.type==='GridHelper').position.y=h}
 $('level').onchange=()=>{activeLevel=$('level').value;selected=null;chainEnd=null;refreshLevels();build()};$('addLevel').onclick=()=>{const name=prompt('Nombre de la planta','Planta '+levels.length);if(!name)return;const raw=prompt('Cota en metros',String(Math.max(...levels.map(l=>l.height))+3));if(raw===null||!Number.isFinite(Number(raw)))return;checkpoint();activeLevel=uid();levels.push({id:activeLevel,name,height:Number(raw)});selected=null;chainEnd=null;refreshLevels();build()};
 try{const m=localWorld().scenes[localStorage.getItem('horror-active-scene')];data=structuredClone(m?.objects??JSON.parse(localStorage.getItem('horror-level')||'[]'));levels=structuredClone(m?.levels??JSON.parse(localStorage.getItem('horror-levels')||'null')??levels);activeLevel=levels[0].id}catch{}
@@ -933,7 +933,7 @@ function recoverGPU(error){
 window.heRecoverGPU=recoverGPU;
 const editorBudget=monitor($('profileMode').closest('section'),true);
 function editorFrame(){if(textureConversionBusy||leavingEditor||gpuRetryPending||gpuStopped||document.hidden||!gate?.ready())return;const now=performance.now();profiler.begin(now);const dt=Math.min(.05,(now-navLast)/1000);navLast=now;padTick(now);tickAnimations(group,dt);profiler.mark('Animaciones e input');if(mode!=='3d'||editingText())navKeys.clear();else if(!transforming&&navKeys.size){perspective.getWorldDirection(navForward);if(!flyLook)navForward.y=0;if(navForward.lengthSq()<1e-8)navForward.set(0,0,-1);navForward.normalize();navRight.crossVectors(navForward,perspective.up).normalize();navDelta.set(0,0,0).addScaledVector(navForward,Number(navKeys.has('KeyW'))-Number(navKeys.has('KeyS'))).addScaledVector(navRight,Number(navKeys.has('KeyD'))-Number(navKeys.has('KeyA')));navDelta.y=Number(navKeys.has('KeyE'))-Number(navKeys.has('KeyQ'));if(navDelta.lengthSq()>0){navDelta.normalize().multiplyScalar(dt*(navKeys.has('ShiftLeft')||navKeys.has('ShiftRight')?15:5));perspective.position.add(navDelta);orbit.target.add(navDelta)}}if(orbit.enabled)orbit.update();for(const {d,l} of animatedLights)animateLight(T,l,d,now/1000);profiler.mark('Cámara y luces');try{vpDraw(dt);gate.submitted();profiler.mark('Envío render CPU');profiler.end();editorBudget(now,renderer,meshes,data,editorQuality.id);if(gpuAwaitFrame){gpuAwaitFrame=false;recovery.style.display='none';status('GPU: render recuperado en modo ligero (modelos visibles; sin efectos ni sombras).')}}catch(e){if(!recoverGPU(e)){renderer.setAnimationLoop(null);console.error('Render del editor',e);assetError((isGPUFault(e)?'GPU: ':'Editor: ')+String(e?.message||e)+' · Render detenido. Intenta modo seguro o guarda y recarga.')}}}watchDevice(renderer);renderer.setAnimationLoop(editorFrame);
-let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6597&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
+let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6598&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
 
 const customModels=[];try{customModels.push(...JSON.parse(localStorage.getItem('horror-custom-models')||'[]'))}catch{}
 const libraryModels=registerAssets([...(catalog.models||[]),...customModels]);let chosenAsset=null;
@@ -1451,7 +1451,7 @@ function worldUI(){window.heWorldReady=true;window.heLoadScene=id=>action(async(
 $('worldSave').onclick=()=>action(async()=>{const id=$('worldId').value.trim();if(!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('ID: letras minúsculas, números, guiones');const w=localWorld();if(w.scenes[id]&&!confirm('¿Actualizar mapa '+id+'?'))return;w.scenes[id]={name:$('worldName').value.trim()||id,objects:structuredClone(data),levels:structuredClone(levels),post:structuredClone(post)};w.initial ||=id;saveWorld(w);activeSceneId=id;localStorage.setItem('horror-active-scene',id);worldUI();$('worldMaps').value=id;status('Mapa local guardado')});
 $('worldOpen').onclick=()=>action(async()=>activateScene($('worldMaps').value));
 $('worldInitial').onclick=()=>action(async()=>{const w=localWorld();if(!w.scenes[$('worldMaps').value])return;w.initial=$('worldMaps').value;saveWorld(w);worldUI()});
-$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6597&world=local&level='+encodeURIComponent(id))}};
+$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6598&world=local&level='+encodeURIComponent(id))}};
 $('worldPortal').onclick=()=>{choose('Portal');status('Coloca portal en el visor')};worldUI();
 $('worldNew').onclick=()=>action(async()=>{const name=prompt('Nombre de la nueva escena');if(!name?.trim())return;if(!activeSceneId&&data.length&&!adoptDraft())return;persistActiveScene();const w=localWorld(),id=crypto.randomUUID();w.scenes[id]={name:name.trim(),objects:[],levels:[{id:'base',name:'Planta 0',height:0}],post:{player:{lampItem:'Linterna',lampStartOwned:false}}};w.initial ||=id;saveWorld(w);activateScene(id);showTab(3)});
 $('worldRename').onclick=()=>action(async()=>{const w=localWorld(),m=w.scenes[activeSceneId];if(!m)return;const n=prompt('Nombre de escena',m.name);if(!n?.trim())return;m.name=n.trim();saveWorld(w);$('worldName').value=m.name;worldUI()});
@@ -1476,7 +1476,7 @@ function landscapeUI(){const pick=$('scatterSource'),prev=pick.value;pick.replac
 control(a,sky,'skyBody','Astro','select','none');control(a,sky,'skyColor','Color cielo','color',0x18263b);control(a,sky,'sunColor','Color luz','color',0xc4d8ff);control(a,sky,'skyElevation','Elevación °','range',35,-10,90,1);control(a,sky,'skyAzimuth','Azimut °','range',135,0,360,1);control(a,sky,'skyBodySize','Tamaño angular','range',2,.5,12,.5);control(a,sky,'skyIntensity','Ambiente','range',.35,0,3,.05);control(a,sky,'sunIntensity','Luz directa','range',.6,0,5,.05);shadowControls(a,sky,()=>outdoorLighting(scene,data,$('lighting').checked));const file=document.createElement('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.onchange=async()=>{const f=file.files[0];if(!f)return;if(f.size>1500000){status('Usa una panorámica inferior a 1.5 MB');return}const reader=new FileReader();reader.onload=()=>{checkpoint();sky.skyTexture=reader.result;outdoorLighting(scene,data,$('lighting').checked)};reader.readAsDataURL(f)};a.append('Panorámica equirectangular',file);const clear=document.createElement('button');clear.textContent='Quitar textura de cielo';clear.onclick=()=>{checkpoint();delete sky.skyTexture;outdoorLighting(scene,data,$('lighting').checked)};a.append(clear);if(terrain&&!visualSource(terrain)){control(b,terrain,'relief','Relieve','range',0,0,30,.25);materialPanel(b,terrain,(k,v)=>{checkpoint();if(k==='importTexture'){
  terrain.material='custom_'+uid();terrain.textureImage=v.imageData;terrain.textureLabel=v.imageName;
  delete terrain.materialName;delete terrain.materialTint
-}else{terrain[k]=v;if(k==='material'){delete terrain.textureImage;delete terrain.textureLabel}}
+}else{terrain[k]=v;if(k==='material'){for(const key of mapKeys)delete terrain[key];delete terrain.textureImage;delete terrain.textureLabel}}
 if(k==='relief')snapLandscape();build();landscapeUI()})}}
 
 function followsTerrain(d,t,legacy){
@@ -1602,21 +1602,6 @@ function terrainPalette(preferred=tileSelect.value){
  tileSelection()
 }
 tileSelect.onchange=tileSelection;
-// Keep large PBR images out of localStorage and project undo snapshots.
-async function importTerrainMap(file,kind){
- if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('Selecciona una imagen PNG, JPG o WebP');
- const url=URL.createObjectURL(file);
- try{
-  const img=new Image();img.src=url;await img.decode();
-  const scale=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
-  c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
-  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-  const type=kind==='map'?'image/webp':'image/png';
-  const blob=await new Promise(ok=>c.toBlob(ok,type,.93));
-  if(!blob)throw Error('No se pudo convertir '+file.name);
-  return {ref:await storeTexture(blob),aspect:c.width/c.height};
- }finally{URL.revokeObjectURL(url)}
-}
 const pbrDialog=document.createElement('dialog');
 pbrDialog.style.cssText='max-width:min(460px,90vw);max-height:85vh;overflow:auto;background:#20242a;color:#eee;border:1px solid #667;padding:16px';
 pbrDialog.innerHTML='<form method="dialog" style="display:grid;gap:10px"><b>Importar material PBR del terreno</b><label>Nombre<input name="name" type="text" placeholder="Material"></label><label>Albedo / color (obligatorio)<input name="map" type="file" accept="image/png,image/jpeg,image/webp" required></label><label>Normal<input name="normal" type="file" accept="image/png,image/jpeg,image/webp"></label><label><input name="normalDX" type="checkbox"> Normal DirectX (invertir canal verde)</label><label>Roughness<input name="roughnessMap" type="file" accept="image/png,image/jpeg,image/webp"></label><label>Ambient occlusion<input name="ao" type="file" accept="image/png,image/jpeg,image/webp"></label><label>Height / desplazamiento<input name="height" type="file" accept="image/png,image/jpeg,image/webp"></label><small>Hasta 2048 px. Los mapas ausentes usan valores neutros; Height mejora las mezclas con calidad de escritorio.</small><output name="message"></output><div style="display:flex;gap:8px"><button type="button" name="cancel">Cancelar</button><button type="submit" class="primary">Importar material</button></div></form>';
@@ -1639,7 +1624,7 @@ pbrForm.onsubmit=async e=>{
   const map=pbrFields.map.files[0],item={...(editingTile||{id:'user-'+uid(),roughness:.9,normalStrength:.8}),name:pbrFields.name.value.trim()||editingTile?.name||map?.name.replace(/\.[^.]+$/,'')||'Material',normalDX:pbrFields.normalDX.checked};
   for(const key of ['map','normal','roughnessMap','ao','height']){
    const file=pbrFields[key].files[0];if(!file)continue;
-   pbrFields.message.textContent='Importando '+key+'…';const result=await importTerrainMap(file,key);
+   pbrFields.message.textContent='Importando '+key+'…';const result=await importMaterialMap(file,key);
    item[key]=result.ref;if(key==='map')item.aspect=result.aspect;
   }
   if(!data.includes(t))throw Error('La escena ha cambiado');
@@ -1655,7 +1640,7 @@ $('tileFiles').onchange=async e=>{
  if(!t||visualSource(t))return status('Selecciona una escena con terreno generado');
  try{
   const incoming=[];
-  for(const file of files){const result=await importTerrainMap(file,'map');incoming.push({id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,''),map:result.ref,aspect:result.aspect})}
+  for(const file of files){const result=await importMaterialMap(file,'map');incoming.push({id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,''),map:result.ref,aspect:result.aspect})}
   if(!incoming.length||!data.includes(t))return;
   checkpoint();(t.terrainTiles??=[]).push(...incoming);terrainPalette(incoming[0].id);status('Texturas añadidas · '+incoming.length+' · Guarda el proyecto');
  }catch(err){status(err.message)}
@@ -1681,7 +1666,7 @@ paintBackend.onclick=()=>{
 };
 
 $('paintDiagnostics').onclick=()=>{
- const t=data.find(d=>d.terrain),root=t&&meshes.get(t.id),report=JSON.stringify({studio:'0.65.97',backend:renderer.backend?.isWebGPUBackend?'WebGPU':'WebGL',brush:$('landBrush').value,terrain:terrainPaintDiagnostics(root)},null,2);
+ const t=data.find(d=>d.terrain),root=t&&meshes.get(t.id),report=JSON.stringify({studio:'0.65.98',backend:renderer.backend?.isWebGPUBackend?'WebGPU':'WebGL',brush:$('landBrush').value,terrain:terrainPaintDiagnostics(root)},null,2);
  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>status('Diagnóstico de pintura copiado')).catch(()=>prompt('Copia el diagnóstico de pintura',report));
  else prompt('Copia el diagnóstico de pintura',report);
 };

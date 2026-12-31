@@ -1,3 +1,4 @@
+import {textureURL,isTextureRef} from './model-storage.js?v=6598';
 import {stochasticAtlas} from './stochastic-texture.js?v=1';
 import {configureShadow,spotAngle} from './shadow-quality.js?v=1';
 import * as T from 'three';
@@ -31,14 +32,25 @@ for(const [id,asset,meters,normalStrength] of [
   roughness:1,source:'https://polyhaven.com/a/'+asset,license:'CC0'};
 }
 const loader=new T.TextureLoader(),cache=new Map();
-function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal,u,v]);if(!cache.has(k)){const t=loader.load(path,loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(u/(meters*4),v/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}},undefined,e=>{
+function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal,u,v]);if(!cache.has(k)){const ready=loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(u/(meters*4),v/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}};const failed=e=>{
  console.warn('Textura no disponible',path,e);
  const image=photoFallbacks.get(path)?.();
  if(image){t.image=image;t.needsUpdate=true}
-});t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u/meters,v/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
+};
+ let t;
+ if(isTextureRef(path)){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+  const ctx=canvas.getContext('2d');ctx.fillStyle=normal?'#8080ff':'#ffffff';ctx.fillRect(0,0,1,1);
+  t=new T.CanvasTexture(canvas);
+  textureURL(path).then(url=>new T.ImageLoader().load(url,image=>{
+   t.image=image;ready(t);t.needsUpdate=true
+  },undefined,failed)).catch(failed)
+ }else t=loader.load(path,ready,undefined,failed);
+ t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u/meters,v/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
 export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Silla:'madera_haya',Armario:'madera_roble',Cama:'madera_pino',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
-export const materialKeys=['materialTint','boardStagger','textureMeters','textureTileU','textureTileV','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
+export const mapKeys=['textureNormal','textureRoughness','textureAlpha','textureNormalDX','textureAlphaCutoff'];
+export const materialKeys=[...mapKeys,'materialTint','boardStagger','textureMeters','textureTileU','textureTileV','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
 export function materialName(d){return d.materialName||materialId(d)}
 export function surfaceSpec(d){
  const id=materialId(d);
@@ -56,8 +68,11 @@ export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.pr
   copy.repeat.set(t.repeat.x*u/meters,t.repeat.y*v/meters);
   p[slot]=copy
  }
- const normal=photo(m?.normal,false,true)||p.normalMap;
- const result=new T.MeshStandardMaterial({color:id==='sanatorium'?0xffffff:(d.materialTint??(m?0xffffff:d.color)),roughness:d.materialRoughness??(m?.roughnessMap||p.roughnessMap?1:m?.roughness??.85),map:photo(m?.map,true)||p.map,normalMap:normal||null,normalScale:new T.Vector2(d.materialNormal??m?.normalStrength??.65,d.materialNormal??m?.normalStrength??.65),roughnessMap:photo(m?.roughnessMap,false)||p.roughnessMap||null,bumpMap:normal?null:photo(m?.height,false)||p.bumpMap||null,bumpScale:m?.bumpScale??.025,aoMap:photo(m?.ao,false)||p.aoMap||null,aoMapIntensity:.65,metalness:d.materialMetalness??m?.metalness??0,metalnessMap:photo(m?.metalnessMap,false),transparent:false,opacity:1,depthWrite:true});result.name=materialName(d);sharedMaterials.set(key,result);return result}
+ const normal=photo(d.textureNormal||m?.normal,false,true)||p.normalMap;
+ const strength=d.materialNormal??m?.normalStrength??.65;
+ const alphaMap=photo(d.textureAlpha),cutoff=alphaMap?Math.max(0,Math.min(1,d.textureAlphaCutoff??.5)):0;
+ const blend=!!alphaMap&&cutoff===0;
+ const result=new T.MeshStandardMaterial({color:id==='sanatorium'?0xffffff:(d.materialTint??(m?0xffffff:d.color)),roughness:d.materialRoughness??(d.textureRoughness||m?.roughnessMap||p.roughnessMap?1:m?.roughness??.85),map:photo(m?.map,true)||p.map,normalMap:normal||null,normalScale:new T.Vector2(strength,d.textureNormal&&d.textureNormalDX?-strength:strength),roughnessMap:photo(d.textureRoughness||m?.roughnessMap,false)||p.roughnessMap||null,bumpMap:normal?null:photo(m?.height,false)||p.bumpMap||null,bumpScale:m?.bumpScale??.025,aoMap:photo(m?.ao,false)||p.aoMap||null,aoMapIntensity:.65,metalness:d.materialMetalness??m?.metalness??0,metalnessMap:photo(m?.metalnessMap,false),alphaMap,alphaTest:cutoff,transparent:blend,opacity:1,depthWrite:!blend});result.name=materialName(d);sharedMaterials.set(key,result);return result}
 export function box(w,h,d){const g=new T.BoxGeometry(w,h,d),uv=g.attributes.uv;for(let i=0;i<24;i++){const f=Math.floor(i/4),a=f<2?d:w,b=f<2?h:f<4?d:h;uv.setXY(i,uv.getX(i)*a,uv.getY(i)*b)}return g}
 export function wallBox(d,p){const g=box(p.w,p.h,d.depth);if(materialId(d)==='sanatorium'){const uv=g.attributes.uv;for(let i=0;i<24;i++)if(Math.floor(i/4)!==2&&Math.floor(i/4)!==3)uv.setY(i,uv.getY(i)+p.y+(d.h-p.h)/2);uv.needsUpdate=true}return g}
 export function shadows(root){root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}})}

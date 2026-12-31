@@ -1,6 +1,6 @@
 import {createAudioCache,audioKey} from './audio-preload.js?v=6572';
 import {publishedAudioHash,audioStreamCandidate,audioStreamURL,preferAudioStream,createMediaStream,disposeMediaStream} from './audio-stream.js?v=6572';
-import {portableModels} from './model-storage.js?v=6551';
+import {portableModels} from './model-storage.js?v=6598';
 // Store imported audio separately so scene history only contains lightweight references.
 let db;
 function store(key,file){
