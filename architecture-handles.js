@@ -107,6 +107,7 @@ function windowHeight(objects,d,key,dy,{snap,grid}){
  const limit=(v,min,max)=>Math.max(min,Math.min(v,max));
  const target=v=>snap&&grid?Math.round(v/grid)*grid:v;
  const next={...d};let a=bottom,b=top;
+ if(key==='sill'&&d.type==='Puerta')throw Error('La puerta permanece apoyada en el suelo');
  if(key==='sill')a=limit(target(bottom+dy),Math.min(lo,bottom),spring-minStraight);
  else if(key==='height')b=limit(target(spring+dy)+arc,bottom+minStraight+arc,Math.max(hi,top));
  else if(key==='crown'&&arc){
@@ -117,7 +118,7 @@ function windowHeight(objects,d,key,dy,{snap,grid}){
   b=spring+r;
   if(d.openingProfile==='round'&&Math.abs(r-arc)>.00001)next.openingProfile='ellipse';
   next.archRatio=r/half;
- }else throw Error('Selecciona una ventana con arco');
+ }else throw Error('Selecciona un vano con arco');
  if(Math.abs(a-bottom)+Math.abs(b-top)<.00001)return {objects,changed:[],skipped:0};
  next.y=(a+b)/2;next.h=b-a;
  if(arc&&key!=='crown'&&Math.abs(rise(next)-arc)>.00001){
@@ -163,7 +164,7 @@ export function editArchitecture(objects,id,handle,delta,{snap=true,connected=tr
  const before=objects.find(d=>d.id===id);if(!editableStructure(before))throw Error('Selecciona una estructura que no esté bloqueada');
  // A barrel vault has two independent spring points and a longitudinal span.
  if(before.type==='Bóveda')proportional=false;
- if(before.type==='Ventana'&&['height','sill','crown'].includes(handle))return windowHeight(objects,before,handle,delta.y,{snap,grid});
+ if(isOpening(before)&&['height','sill','crown'].includes(handle))return windowHeight(objects,before,handle,delta.y,{snap,grid});
  if(handle==='height')return heightEdit(objects,before,delta.y,{snap,grid,tol:tolerance,proportional,ids});
  if(!Number.isFinite(delta.x)||!Number.isFinite(delta.z))throw Error('Desplazamiento no válido');
  if(isOpening(before))return editOpening(objects,before,handle,delta,{snap,tolerance,grid});
