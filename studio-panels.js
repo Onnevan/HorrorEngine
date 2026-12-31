@@ -1,5 +1,5 @@
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName} from './visuals.js?v=437';
+import {catalog,materialId,materialName} from './visuals.js?v=6577';
 import {procedural} from './pbr.js?v=4';
 
 const node=(tag,text,cls)=>{
