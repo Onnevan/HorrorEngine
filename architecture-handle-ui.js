@@ -1,13 +1,19 @@
-import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6586';
+import {editableStructure,editArchitecture,worldPoint} from './architecture-handles.js?v=6590';
 import {isOpening} from './architecture-openings.js?v=6565';
 import {curved,shell} from './curved-roofs.js?v=6584';
-const handles=[['height','↕','Altura · arrastra arriba o abajo'],['move','✥','Mover elemento'],['u-','●','Ajustar extremo inicial'],['u+','●','Ajustar extremo final'],['v-','■','Ajustar borde lateral'],['v+','■','Ajustar borde lateral']];
+import {arched,rise,archFrame,archPanel} from './opening-profiles.js?v=6589';
+const isVertical=k=>['height','crown','sill'].includes(k);
+const handles=[['sill','⊥','Mover alféizar sin cambiar la coronación'],['crown','⌒','Altura del arco · conserva el tramo recto'],['height','↕','Altura · arrastra arriba o abajo'],['move','✥','Mover elemento'],['u-','●','Ajustar extremo inicial'],['u+','●','Ajustar extremo final'],['v-','■','Ajustar borde lateral'],['v+','■','Ajustar borde lateral']];
 function heightAt(d,key){
+ if(d.type==='Ventana'){
+  const top=d.y+d.h/2,bottom=d.y-d.h/2,spring=top-(arched(d)?rise(d):0);
+  return key==='sill'?bottom:key==='crown'?top:key==='height'?spring:(spring+bottom)/2;
+ }
  if(curved(d)&&key!=='height')return d.y-d.h/2+.03;
  if(d.type==='Escalera'||d.type==='Rampa')return (d.base??d.y-d.h/2)+(key==='u-'?0:key==='u+'?d.rise??d.h:(d.rise??d.h)/2)+.04;
  return d.y+d.h/2+.03;
 }
-function handlePoint(d,key){if(key==='height'||key==='move')return worldPoint(d);const side=key.endsWith('+')?1:-1;return key[0]==='u'?worldPoint(d,side*d.w/2):worldPoint(d,0,side*d.depth/2)}
+function handlePoint(d,key){if(isVertical(key)||key==='move')return worldPoint(d);const side=key.endsWith('+')?1:-1;return key[0]==='u'?worldPoint(d,side*d.w/2):worldPoint(d,0,side*d.depth/2)}
 export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getSelection,isActive,getRoot,getGrid,commit,status,previewWall}){
  const overlay=document.createElement('div');overlay.className='heEdgeOverlay';host.append(overlay);
  const styles=document.createElement('style');styles.textContent=`
@@ -18,6 +24,8 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
  .heEdgeGrip[data-key^="u"]{border-radius:50%;font-size:13px}
  .heEdgeGrip:active,.heEdgeGrip[data-dragging="true"]{background:#aaf8ea;color:#14322f;cursor:grabbing}
  .heEdgePanel{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;pointer-events:auto;color:#e4eeef;background:#111820f2;border:1px solid #536474;border-radius:10px;padding:8px 12px;font:12px system-ui;max-width:95%;box-shadow:0 3px 14px #0005}
+ .heEdgeGrip[data-key="crown"]{background:#574385;color:#fff;border:2px solid #dcbaff;font:bold 24px system-ui}
+ .heEdgeGrip[data-key="sill"]{background:#1b537f;color:#fff;border:2px solid #9bdfff;font:bold 21px system-ui}
  .heEdgeGrip[data-key="height"]{background:#854a10;color:#fff4d9;border:2px solid #ffc974;font:bold 24px system-ui}
  .heEdgePanel{flex-wrap:wrap;justify-content:center;width:max-content}
  .heEdgePanel label[hidden],.heEdgePanel[hidden]{display:none}
@@ -65,6 +73,17 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   for(const id of result.changed){const d=result.objects.find(v=>v.id===id),b=drag.snapshot.find(v=>v.id===id),root=getRoot(id);if(!root||!d||!b)continue;
    sceneBefore.set(root,{position:root.position.clone(),rotation:root.rotation.clone(),scale:root.scale.clone()});
    root.position.x+=d.x-b.x;root.position.y+=d.y-b.y;root.position.z+=d.z-b.z;root.rotation.y+=((d.rot||0)-(b.rot||0))*Math.PI/180;
+   if(d.type==='Ventana'&&arched(d)&&drag.key!=='move'){
+    const parts=root.children.filter(o=>o.userData.windowFallback&&o.visible);
+    if(parts.length){
+     const f=Math.min(.055,d.w*.12,d.h*.12);
+     for(const mesh of parts){
+      const old=mesh.geometry,g=mesh.userData.windowGlass?archPanel(T,d,f,f,0):archFrame(T,d,f,Math.max(.035,d.depth+.018));
+      mesh.geometry=g;wallCleanup.push(()=>{mesh.geometry=old;g.dispose()});
+     }
+     root.updateMatrixWorld(true);wallCleanup.push(previewWall?.(d.wallId,result.objects));continue;
+    }
+   }
    if(curved(d)&&drag.key!=='move'&&!drag.uniform){
     const mesh=root.children.find(o=>o.isMesh&&!o.userData.colliderOutline);
     if(mesh){
@@ -101,20 +120,28 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
    hint.textContent='● Luz '+d.w.toFixed(2)+' · ■ Longitud '+d.depth.toFixed(2)+' · ↕ Altura '+d.h.toFixed(2)+' m';
    panel.title='Arrastra un punto para colocar el apoyo sin mover el opuesto. Los cuadrados solo alargan la bóveda.';
   }
+  const win=visible&&d.type==='Ventana';
+  if(win){
+   const h=arched(d)?rise(d):0;
+   hint.hidden=false;connected.parentElement.hidden=true;
+   hint.textContent='↕ Recta '+(d.h-h).toFixed(2)+' m'+(h?' · ⌒ Arco '+h.toFixed(2)+' m':'')+' · ⊥ Alféizar';
+   panel.title='Naranja: tramo recto. Morado: arco. Azul: borde inferior.';
+  }
   const occupied=[];
   for(const [key,b] of [...gripButtons].reverse()){
-   b.hidden=!visible||(multi&&key!=='height')||(key==='height'&&!roof&&d.type!=='Pared')||(isOpening(d)&&key[0]==='v');if(b.hidden)continue;
-   if(key!=='move'&&key!=='height'){
+   b.hidden=!visible||(multi&&key!=='height')||(key==='height'&&!roof&&!win&&d.type!=='Pared')||(key==='sill'&&!win)||(key==='crown'&&(!win||!arched(d)))||(isOpening(d)&&key[0]==='v');if(b.hidden)continue;
+   if(key==='height'){const title=win?'Altura del tramo recto':'Altura';if(b.title!==title){b.title=title;b.setAttribute('aria-label',title)}}
+   if(key!=='move'&&!isVertical(key)){
     const title=d.type==='Bóveda'?(key[0]==='u'?'Colocar apoyo del arco':'Cambiar solo la longitud'):handles.find(h=>h[0]===key)[2];
     if(b.title!==title){b.title=title;b.setAttribute('aria-label',title)}
    }
    const p=project(handlePoint(d,key),heightAt(d,key)),c=project(handlePoint(d,'move'),heightAt(d,key));
    if(!p||!c){b.hidden=true;continue}
    // Thin walls still have individually touchable side grips.
-   if(key==='height'){
+   if(isVertical(key)){
     const gap=matchMedia('(pointer:coarse)').matches?50:42;
     const center=project(handlePoint(d,'move'),heightAt(d,'move'));
-    if(!multi&&center&&Math.hypot(p.x-center.x,p.y-center.y)<gap)p.y-=gap;
+    if(!multi&&center&&Math.hypot(p.x-center.x,p.y-center.y)<gap)p.y=center.y+(key==='sill'?gap:-gap);
     if(p.y<gap/2)p.y=Math.max(gap/2,(center?.y??0)+gap);
     for(let i=0;i<6&&occupied.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<gap);i++)p.x+=p.x>host.clientWidth/2?-gap:gap;
    }else if(key!=='move'){
@@ -129,7 +156,7 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
  function calculate(e){
   if(!drag)return;
   if(!drag.moved&&Math.hypot(e.clientX-drag.clientX,e.clientY-drag.clientY)<4)return;drag.moved=true;
-  const vertical=drag.key==='height';
+  const vertical=isVertical(drag.key);
   const p=vertical?drag.start:world(e,drag.y,drag.wall);if(!p){drag.result=null;preview(null);return}
   const delta={x:p.x-drag.start.x,z:p.z-drag.start.z};
   if(vertical){
@@ -157,10 +184,10 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
   e.preventDefault();e.stopPropagation();
   const y=heightAt(d,key);
   let wall=null;if(isOpening(d)){const w=getObjects().find(o=>o.id===d.wallId);if(w){world(e,y);const a=(w.rot||0)*Math.PI/180;if(Math.abs(ray.ray.direction.x*Math.sin(a)+ray.ray.direction.z*Math.cos(a))>.25)wall=w}}
-  const start=key==='height'?{x:d.x,z:d.z}:world(e,y,wall);if(!start){status('Cambia a vista Planta para arrastrar este borde');return}
+  const start=isVertical(key)?{x:d.x,z:d.z}:world(e,y,wall);if(!start){status('Cambia a vista Planta para arrastrar este borde');return}
   const source=getObjects(),snapshot=source.map(o=>({...o}));
-  drag={id:d.id,key,button,pointer:e.pointerId,source,snapshot,y,wall,start,camera:getCamera(),ids:getSelection(),tolerance:key==="height" ? .1 : tolerance(e,y,start,wall),result:null,last:null,clientX:e.clientX,clientY:e.clientY,moved:false};
-  if(key==='height'){
+  drag={id:d.id,key,button,pointer:e.pointerId,source,snapshot,y,wall,start,camera:getCamera(),ids:getSelection(),tolerance:isVertical(key) ? .1 : tolerance(e,y,start,wall),result:null,last:null,clientX:e.clientX,clientY:e.clientY,moved:false};
+  if(isVertical(key)){
    const camera=getCamera(),normal=camera.getWorldDirection(new T.Vector3());normal.y=0;
    const top=project(d,y),right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);
    const ref=project({x:d.x+right.x,z:d.z+right.z},y+right.y);
@@ -185,7 +212,7 @@ export function architectureHandleUI({T,host,getCanvas,getCamera,getObjects,getS
    // Merge only structural fields, preserving other inspector changes.
    const changed=new Set(result.changed),rows=new Map(result.objects.map(d=>[d.id,d]));
    if(getObjects().some(d=>changed.has(d.id)&&d.structure?.locked)){status('Una estructura se ha bloqueado; operación cancelada');update();return}
-   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,y:n.y,h:n.h,...(curved(n)?{shellThickness:n.shellThickness}:{}),...(n.wallId?{offset:n.offset,level:n.level,y:n.y,h:n.h}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
+   commit(getObjects().map(d=>{if(!changed.has(d.id))return d;const n=rows.get(d.id);return {...d,x:n.x,z:n.z,w:n.w,depth:n.depth,rot:n.rot,y:n.y,h:n.h,...(n.type==='Ventana'?{openingProfile:n.openingProfile,archRatio:n.archRatio}:{}),...(curved(n)?{shellThickness:n.shellThickness}:{}),...(n.wallId?{offset:n.offset,level:n.level,y:n.y,h:n.h}:{})}}));status(result.changed.length+' elementos reajustados'+(result.magnet?' · Snap: '+result.magnet.name:'')+(result.skipped?' · '+result.skipped+' bloqueados':'')+' · Deshacer disponible')}
   update();
  }
  function cancel(){cancelAnimationFrame(scheduled);scheduled=0;if(!drag)return;const {button,pointer}=drag;restore();drag=null;button.dataset.dragging='false';guide.hidden=true;try{button.releasePointerCapture(pointer)}catch{}}

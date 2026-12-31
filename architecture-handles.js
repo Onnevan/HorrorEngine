@@ -1,5 +1,6 @@
 import {curved,resizeWalls} from './curved-roofs.js?v=6584';
-import {isOpening,editOpening} from './architecture-openings.js?v=6565';
+import {arched,rise} from './opening-profiles.js?v=6589';
+import {isOpening,editOpening,placeOpening} from './architecture-openings.js?v=6565';
 // Planar, transactional architectural edits. Coordinates follow Three's yaw:
 // local +X = (cos,-sin), +Z = (sin,cos). No renderer or scene mutation.
 const EPS=.055,MIN=.3;
@@ -91,6 +92,42 @@ function scaleRoof(before,next,ratio){
  if(Math.min(before.w*ratio,before.depth*ratio)<MIN||h<.1)throw Error('Cubierta demasiado pequeña');
  return {...next,w:before.w*ratio,depth:before.depth*ratio,h,y:before.y+(h-before.h)/2,shellThickness:(before.shellThickness??.15)*ratio};
 }
+// Window grips operate in wall-local height, preserving the opposite reference.
+function windowHeight(objects,d,key,dy,{snap,grid}){
+ const wall=objects.find(o=>o.id===d.wallId&&o.type==='Pared');
+ if(!wall||wall.structure?.locked||!Number.isFinite(dy))throw Error('Comprueba la pared y su bloqueo');
+ const bottom=d.y-d.h/2,top=bottom+d.h,arc=arched(d)?rise(d):0,spring=top-arc;
+ const minStraight=Math.max(.1,arc/9),floor=wall.y-wall.h/2,ceiling=floor+wall.h;
+ let lo=floor,hi=ceiling;
+ for(const o of objects){
+  if(o.id===d.id||o.wallId!==wall.id||!isOpening(o)||Math.abs(o.offset-d.offset)>=(o.w+d.w)/2+.025)continue;
+  if(o.y>=top)hi=Math.min(hi,o.y-o.h/2-.025);
+  if(o.y<=bottom)lo=Math.max(lo,o.y+o.h/2+.025);
+ }
+ const limit=(v,min,max)=>Math.max(min,Math.min(v,max));
+ const target=v=>snap&&grid?Math.round(v/grid)*grid:v;
+ const next={...d};let a=bottom,b=top;
+ if(key==='sill')a=limit(target(bottom+dy),Math.min(lo,bottom),spring-minStraight);
+ else if(key==='height')b=limit(target(spring+dy)+arc,bottom+minStraight+arc,Math.max(hi,top));
+ else if(key==='crown'&&arc){
+  const half=d.w/2;
+  const [min,max]=d.openingProfile==='pointed'?[1.05,2.4]:d.openingProfile==='segment'?[.2,.95]:[.25,2];
+  const high=Math.min(hi-spring,half*max,9*(spring-bottom));
+  const r=limit(target(top+dy)-spring,Math.min(arc,min*half),Math.max(arc,high));
+  b=spring+r;
+  if(d.openingProfile==='round'&&Math.abs(r-arc)>.00001)next.openingProfile='ellipse';
+  next.archRatio=r/half;
+ }else throw Error('Selecciona una ventana con arco');
+ if(Math.abs(a-bottom)+Math.abs(b-top)<.00001)return {objects,changed:[],skipped:0};
+ next.y=(a+b)/2;next.h=b-a;
+ if(arc&&key!=='crown'&&Math.abs(rise(next)-arc)>.00001){
+  if(next.openingProfile==='round')next.openingProfile='ellipse';
+  next.archRatio=arc/(next.w/2);
+ }
+ const checked=placeOpening(next,wall,objects,d.offset);
+ if(Math.abs(checked.offset-d.offset)>.0001||Math.abs(checked.h-next.h)>.0001)throw Error('No hay espacio libre para esta altura');
+ return {objects:objects.map(o=>o.id===d.id?checked:o),changed:[d.id],skipped:0};
+}
 function heightEdit(objects,before,dy,{snap,grid,tol,proportional,ids}){
  if(!Number.isFinite(dy)||!(isWall(before)||curved(before)))throw Error('Altura no válida');
  const selected=new Set(isWall(before)?[before.id,...ids]:[before.id]);
@@ -126,6 +163,7 @@ export function editArchitecture(objects,id,handle,delta,{snap=true,connected=tr
  const before=objects.find(d=>d.id===id);if(!editableStructure(before))throw Error('Selecciona una estructura que no esté bloqueada');
  // A barrel vault has two independent spring points and a longitudinal span.
  if(before.type==='Bóveda')proportional=false;
+ if(before.type==='Ventana'&&['height','sill','crown'].includes(handle))return windowHeight(objects,before,handle,delta.y,{snap,grid});
  if(handle==='height')return heightEdit(objects,before,delta.y,{snap,grid,tol:tolerance,proportional,ids});
  if(!Number.isFinite(delta.x)||!Number.isFinite(delta.z))throw Error('Desplazamiento no válido');
  if(isOpening(before))return editOpening(objects,before,handle,delta,{snap,tolerance,grid});
