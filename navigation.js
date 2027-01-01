@@ -147,11 +147,13 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   for(const mesh of meshes.values())mesh.clear();
   for(const a of agents){a.path=[];a.search=null;a.wait=0;a.speed=0;a.unplaced=false}
  }
- function state(a,moving){
+ function state(a,moving,turning=false){
   if(a.animation||a.killed)return;
   const d=a.d,chase=a.hostileState==='chase',listen=a.listen>0&&d.listenClip;
   const clip=listen||(moving?(chase?(d.runClip||d.walkClip):d.walkClip):d.idleClip);
-  const ratio=moving&&!listen?Math.round(100*Math.max(0,a.speed||0)/Math.max(.01,d.navSpeed??1.25))/100:0;
+  // Animation-only cadence: the actor may pivot without translating.
+  const forward=Math.max(0,a.speed||0)/Math.max(.01,d.navSpeed??1.25);
+  const ratio=moving&&!listen?Math.round(100*Math.max(turning ? .75 : 0,forward))/100:0;
   if(a.moving===moving&&a.clip===clip&&a.clipChase===chase&&a.motionRatio===ratio)return;
   a.clipChase=chase;a.moving=moving;a.clip=clip;a.motionRatio=ratio;
   const motion=!listen&&(d.walkClip||d.runClip)?{idle:d.idleClip,walk:d.walkClip,run:d.runClip,
@@ -262,7 +264,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    if(a.path.length){
     const n=a.path[0],dx=n.x-p.x,dz=n.z-p.z,dy=n.y+(d.navFootOffset??d.h/2)-p.y,len=Math.hypot(dx,dy,dz);
     const yaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y,turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),limit=(d.navTurnSpeed??180)*Math.PI/180*frame;
-    if(Math.hypot(dx,dz)>.001){turning=Math.abs(turn)>.01;const next=root.rotation.y+Math.max(-limit,Math.min(limit,turn));const foot=p.y-(d.navFootOffset??d.h/2);if(mesh.bodyOverlap(p.x,foot,p.z,next,d)<=mesh.bodyOverlap(p.x,foot,p.z,root.rotation.y,d)+1e-5)root.rotation.y=next;}
+    if(Math.hypot(dx,dz)>.001){const next=root.rotation.y+Math.max(-limit,Math.min(limit,turn));const foot=p.y-(d.navFootOffset??d.h/2);if(mesh.bodyOverlap(p.x,foot,p.z,next,d)<=mesh.bodyOverlap(p.x,foot,p.z,root.rotation.y,d)+1e-5){turning=Math.abs(next-root.rotation.y)>1e-6&&Math.abs(turn)>.01;root.rotation.y=next;}}
     const remaining=Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y),Math.cos(Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180-root.rotation.y))),goal=remaining>Math.PI/6?0:Math.min(maxSpeed,Math.sqrt(2*brake*len));
     const speed=a.speed??0;a.speed=Math.max(0,speed+Math.max(-brake*frame,Math.min(accel*frame,goal-speed)));
     const fraction=Math.min(1,a.speed*frame/Math.max(.0001,len)),nx=p.x+dx*fraction,ny=p.y+dy*fraction,nz=p.z+dz*fraction,foot=ny-(d.navFootOffset??d.h/2);
@@ -276,8 +278,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
      }
      p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
    }
-   if(blocked){state(a,false);continue}
-   state(a,moved||turning||a.path.length>0);
+   if(blocked){state(a,turning,turning);continue}
+   state(a,moved||turning||a.path.length>0,turning);
    if(!a.path.length){
     a.wait=hunting?.1:(patrol?a.points[a.index].navWait:undefined)??d.navWait??1;
     if(patrol)a.index=(a.index+1)%a.points.length;if(a.override==='aiInvestigate')a.override='aiIdle';event('arrive',d.id);

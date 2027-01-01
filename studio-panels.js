@@ -149,10 +149,11 @@ export function materialPanel(el,d,change,users=1,objects=[]){
   ['textureTileV','Tiling V · vertical',1,.05,16,.05],
   ...(d.textureAlpha?[['textureAlphaCutoff','Corte alpha',.5,0,1,.01]]:[]),
   ['materialRoughness','Rugosidad',d.textureRoughness||m.roughnessMap||m.procedural?1:m.roughness??.85,0,1,.01],
-  ['materialNormal','Relieve',d.textureNormal?1:m.normalStrength??.65,0,5,.05],
+  ['materialNormal','Relieve',d.textureNormal?1:m.normalStrength??.65,-5,5,.05],
   ['materialMetalness','Metalizado',m.metalness??0,0,1,.01]
  ]){
   const row=node('label',name),number=node('input');
+  if(key==='materialNormal')row.title='Negativo invierte el relieve · 0 lo anula · positivo lo conserva';
   Object.assign(number,{type:'number',min,step,value:d[key]??def});
   if(max!==null){
    number.max=max;
