@@ -370,6 +370,22 @@ function characterInspector(el,d){
   setting('Ataques IA','attackOrder',{cycle:'En orden',random:'Aleatorio',first:'Solo el primero'},'cycle');
   node('small','Impacto y muerte requieren «Puede recibir daño». Los ataques de IA requieren un personaje hostil.',list);
   node('h4','Acciones personalizadas',list);
+  const wander=(d.navMode??'wander')==='wander';
+  if(wander){
+   node('small','Marca las acciones que puede realizar al deambular. Cada clip se reproduce una vez. Para un intervalo fijo, iguala ambos tiempos.',list);
+   for(const [key,title,initial] of [['routineMin','Mínimo (s)',15],['routineMax','Máximo (s)',45]]){
+    const time=node('input','',line(list,title));
+    Object.assign(time,{type:'number',min:1,max:3600,step:1,value:d[key]??initial});
+    time.onchange=()=>{
+     if(!valid())return;
+     if(!time.value||!time.checkValidity()){time.value=d[key]??initial;return}
+     checkpoint();d[key]=Number(time.value);
+     if((d.routineMin??15)>(d.routineMax??45))d[key==='routineMin'?'routineMax':'routineMin']=d[key];
+     finishModelChange('Intervalo de rutinas actualizado',true);
+    };
+   }
+   setting('Orden de rutinas','routineOrder',{random:'Aleatorio sin repetir',cycle:'En orden'},'random');
+  }
   for(const item of d.customAnimations||[]){
    const group=node('div','',list);group.style.cssText='border-top:1px solid #49515b;padding:8px 0';
    const name=node('input','',line(group,'Nombre'));name.value=item.label;name.maxLength=60;
@@ -383,6 +399,14 @@ function characterInspector(el,d){
     checkpoint();item.label=label;finishModelChange('Nombre de acción actualizado',true);
    };
    selectClip(group,'Clip',item.clip,value=>item.clip=value);
+   if(wander){
+    const enabled=node('input','',line(group,'Al deambular'));
+    enabled.type='checkbox';enabled.checked=!!item.routine;
+    enabled.onchange=()=>{
+     if(!valid())return;
+     checkpoint();item.routine=enabled.checked;finishModelChange('Rutina actualizada',true);
+    };
+   }
    const remove=node('button','Quitar acción',group);remove.type='button';
    remove.onclick=()=>{
     if(!valid())return;

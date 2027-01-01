@@ -50,7 +50,7 @@ export function actionPlayer(animate,event){
   const clip=resolveClip(a.d,key);
   const priority=opts.priority??2;
   if(!clip||priority<(a.animation?.priority??0))return false;
-  const token={key,priority,attack:!!opts.attack,moving:!!opts.moving};
+  const token={key,priority,routine:!!opts.routine,attack:!!opts.attack,moving:!!opts.moving};
   const finish=()=>queueMicrotask(()=>{
    if(a.animation!==token)return;
    release(a);

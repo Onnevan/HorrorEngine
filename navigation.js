@@ -1,4 +1,4 @@
-import {actionPlayer,nextAttack} from './character-actions.js?v=6611';
+import {actionPlayer,nextAttack} from './character-actions.js?v=6633';
 // Lazy, multi-level square navigation cells. Heights are support surfaces, not body centres.
 const size=.32, step=.37;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -160,6 +160,77 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    ratio,rate:d.walkRate??1,chaseRate:Math.max(1.05,d.chaseMultiplier??2),fade:d.navBlend??.22}:null;
   animate(a.root,clip,1,true,motion);
  }
+ // Check the available space once per stop, using the same walls and doors as routing.
+ function faceOpenSpace(a){
+  const {root,mesh,d}=a,p=root.position,y=p.y-(d.navFootOffset??d.h/2);
+  const offset=(d.navOffset??0)*Math.PI/180;
+  let best=-Infinity,yaw=root.rotation.y;
+  for(let i=0;i<12;i++){
+   const delta=(i>6?i-12:i)*Math.PI/6,angle=root.rotation.y+delta;
+   if(mesh.bodyBlocked(p.x,y,p.z,angle,d))continue;
+   const dx=Math.sin(angle-offset),dz=Math.cos(angle-offset);
+   let clear=0;
+   for(const r of [.22,.45,.75,1.1,1.6,2.2]){
+    if(mesh.blocked(p.x+r*dx,y,p.z+r*dz))break;
+    clear=r;
+   }
+   if(!i&&clear>=1.1)return;
+   const score=clear-.16*Math.abs(delta);
+   if(score>best){best=score;yaw=angle}
+  }
+  if(yaw!==root.rotation.y)a.faceYaw=yaw;
+ }
+ function turnAtRest(a,dt){
+  const {root,d,mesh}=a,p=root.position,y=p.y-(d.navFootOffset??d.h/2);
+  const limit=(d.navTurnSpeed??180)*Math.PI/180*Math.min(dt,.05);
+  const delta=a.faceYaw-root.rotation.y;
+  const next=root.rotation.y+Math.max(-limit,Math.min(limit,delta));
+  if(mesh.bodyBlocked(p.x,y,p.z,next,d)){a.faceYaw=null;return false}
+  root.rotation.y=next;
+  if(Math.abs(delta)<=limit)a.faceYaw=null;
+  state(a,true,true);
+  return true;
+ }
+ // Prefer a new patch of floor without running multiple path searches.
+ function wanderTarget(a){
+  const range=a.d.navRange??6,p=a.root.position,home=a.home;
+  let target=home;
+  for(let i=0;i<5;i++){
+   const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*range;
+   const x=home.x+Math.sin(angle)*r,z=home.z+Math.cos(angle)*r;
+   if(a.mesh.blocked(x,home.y,z)||!a.mesh.heights(x,z).some(y=>Math.abs(y-home.y)<=step))continue;
+   target={x,y:home.y,z};
+   const min=Math.min(range*.55,1.5);
+   if(Math.hypot(x-p.x,z-p.z)<min)continue;
+   if(a.previousStop&&Math.hypot(x-a.previousStop.x,z-a.previousStop.z)<min)continue;
+   break;
+  }
+  return target;
+ }
+ function scheduleRoutine(a){
+  const lo=Math.max(1,a.d.routineMin??15),hi=Math.max(lo,a.d.routineMax??45);
+  a.routineIn=lo+Math.random()*(hi-lo);
+ }
+ function interruptRoutine(a){
+  a.faceYaw=null;a.routineDue=false;
+  if(a.animation?.routine)motion.cancel(a);
+  if(a.routines.length)scheduleRoutine(a);
+ }
+ function startRoutine(a){
+  const list=a.routines;
+  let options=list.filter(item=>item.id!==a.lastRoutine);
+  if(!options.length)options=list;
+  const item=a.d.routineOrder==='cycle'?list[(list.findIndex(x=>x.id===a.lastRoutine)+1)%list.length]:
+   options[Math.floor(Math.random()*options.length)];
+  a.routineDue=false;scheduleRoutine(a);
+  if(!motion.play(a,item.id,{priority:0,routine:true}))return false;
+  a.lastRoutine=item.id;a.moving=false;a.wait=0;
+  return true;
+ }
+ for(const a of agents){
+  a.routines=(a.d.customAnimations||[]).filter(item=>item.routine&&item.clip);
+  if(a.routines.length)scheduleRoutine(a);
+ }
  const nurses=agents;
  function schedule(a){
   const interval=a.d.listenInterval??(a.d.type==='Enfermera'?9:0);
@@ -169,15 +240,16 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  function listen(id,duration){
   const a=nurses.find(v=>v.d.id===id);if(!a)return;
   const was=a.listen>0;
+  if(a.animation?.routine||a.routineDue)interruptRoutine(a);
   a.listen=Math.min(60,Math.max(0,Number(duration??a.d.listenSeconds??3.4)||0));
   if(!a.listen)schedule(a);
   if(was!==(a.listen>0))event(a.listen?'listenStart':'listenEnd',id);
  }
  function condition(c,id,v){const a=agents.find(a=>a.d.id===id);if(!a)return false;const keys={fearAbove:'fear',aggressionAbove:'aggression',curiosityAbove:'curiosity'};return keys[c]?(a.d[keys[c]]??50)>Number(v):c==='playerVisible'?!!a.sees:c==='playerAudible'?!!a.hears:false}
- function command(id,mode){const a=agents.find(a=>a.d.id===id);if(!a)return;a.override=mode==='aiResume'?null:mode;a.path=[];a.search=null;a.wait=0;}
+ function command(id,mode){const a=agents.find(a=>a.d.id===id);if(!a)return;interruptRoutine(a);a.override=mode==='aiResume'?null:mode;a.path=[];a.search=null;a.wait=0;}
  function pose(dt,player,noise,playerFoot=player.y-1.65){
   for(const a of nurses){
-   if(a.killed||a.animation&&!a.animation.attack||!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
+   if(a.killed||a.animation&&!a.animation.attack&&!a.animation.routine||!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
    const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
    const hears=!!noise&&Math.abs(noise.y-(p.y-(a.d.navFootOffset??a.d.h/2)))<1.6&&Math.hypot(noise.x-p.x,noise.z-p.z)<(a.d.hearing??5);
    a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const tracking=a.hostileState==='chase'||a.hostileState==='search';const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??(a.d.hostile==='yes'?12:0))&&(tracking||Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360)&&visible(a,player);if(sees)a.lastStimulus={x:player.x,y:playerFoot,z:player.z};else if(hears)a.lastStimulus={x:noise.x,y:noise.y,z:noise.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
@@ -196,6 +268,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
      }
      continue;
     }
+    if((a.sees||a.hears)&&(a.animation?.routine||a.routineDue||a.faceYaw!=null))interruptRoutine(a);
     if(a.sees){a.lostTime=0;if(a.hostileState!=='chase'){a.hostileState='chase';a.path=[];a.search=null;a.wait=0;a.listen=0;event('chaseStart',d.id)}a.memory=d.searchSeconds??6;a.target={x:player.x,y:playerFoot,z:player.z}}
     else if(a.hostileState==='chase'){a.lostTime=(a.lostTime??0)+dt;if(a.lostTime>1.5){a.hostileState='search';event('chaseEnd',d.id)}}
     if(!a.sees&&a.hears&&noise&&a.hostileState!=='chase'&&a.heardNoise!==noise){a.heardNoise=noise;const fresh=a.hostileState!=='search';a.hostileState='search';a.memory=d.searchSeconds??6;a.target={...a.lastStimulus};a.listen=0;if(fresh){a.path=[];a.search=null;a.wait=0;a.repath=0;event('investigateStart',d.id)}}
@@ -242,12 +315,21 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if(patrol&&!a.warned){notify('Patrulla sin puntos · '+d.name);a.warned=true}
     state(a,false);continue;
    }
+   const wandering=!hunting&&!patrol&&!a.override;
+   if(wandering){
+    if(a.routines.length&&!a.animation&&!a.routineDue&&(a.routineIn-=dt)<=0){
+     a.routineDue=true;a.speed=0;
+     if(a.faceYaw==null)faceOpenSpace(a);
+    }
+    if(a.faceYaw!=null&&turnAtRest(a,dt))continue;
+    if(a.routineDue&&startRoutine(a))continue;
+   }
    if(a.wait>0){a.wait-=dt;state(a,false);continue}
    if(!a.path.length){
     if(performance.now()>deadline){state(a,false);continue}
     if(!a.search){
-     const angle=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*(d.navRange??6);
-     const stimulus=a.lastStimulus;const target=hunting?a.target:a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-(d.navFootOffset??d.h/2)}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:{x:a.home.x+Math.sin(angle)*r,z:a.home.z+Math.cos(angle)*r,y:a.home.y};
+     const stimulus=a.lastStimulus;const target=hunting?a.target:a.override==='aiFlee'&&stimulus?{x:p.x+(p.x-stimulus.x)*2,z:p.z+(p.z-stimulus.z)*2,y:p.y-(d.navFootOffset??d.h/2)}:a.override&&stimulus?stimulus:patrol?a.points[a.index]:wanderTarget(a);
+     if(wandering)a.previousStop={x:p.x,z:p.z};
      a.routeTarget=target;a.search=mesh.route({x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z},target,hunting||patrol||a.override?null:a.home,d.navRange??6,hunting);
     }
     let result;
@@ -256,6 +338,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     a.search=null;a.path=result.value;if(hunting){const from={x:p.x,y:p.y-(d.navFootOffset??d.h/2),z:p.z};while(a.path.length>1&&mesh.segment(from,a.path[1]))a.path.shift();if(a.path.length&&mesh.segment(from,a.routeTarget))a.path=[a.routeTarget];}if(!hunting)a.speed=0;a.blockedFor=0;
     if(!a.path.length){
      if(patrol){if(!a.warned)notify('Punto inaccesible · '+a.points[a.index].name);a.warned=true;a.index=(a.index+1)%a.points.length}
+     if(wandering)faceOpenSpace(a);
      a.wait=.6;state(a,false);continue;
     }
    }
@@ -282,6 +365,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
    state(a,moved||turning||a.path.length>0,turning);
    if(!a.path.length){
     a.wait=hunting?.1:(patrol?a.points[a.index].navWait:undefined)??d.navWait??1;
+    if(wandering&&a.wait>0)faceOpenSpace(a);
     if(patrol)a.index=(a.index+1)%a.points.length;if(a.override==='aiInvestigate')a.override='aiIdle';event('arrive',d.id);
    }
   }
