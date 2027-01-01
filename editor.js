@@ -1,4 +1,4 @@
-import {transformBar,contactCorners,faceNormal,contactPose} from './transform-bar.js?v=6596';
+import {transformBar,contactCorners,faceNormal,contactPose} from './transform-bar.js?v=6634';
 import {windowInspector,releaseArray,unlinkDeletedWindows,syncWindowArrays} from './window-array.js?v=6595';
 import {addTrim,trimInspector} from './wall-trim.js?v=6594';
 import {arrayInspector} from './module-array.js?v=6592';
@@ -610,13 +610,43 @@ function fitCollider(d,base){const root=meshes.get(d.id);if(!root)return;root.up
 function attachGizmo(){syncMode();gizmo.detach();if(!transformMode&&!window.heRecordTarget)return;gizmo.setSpace(designLocal?'local':'world');gizmo.setTranslationSnap(toolSettings.translate?toolSettings.translateStep:null);gizmo.setRotationSnap(toolSettings.rotate?toolSettings.rotateStep*Math.PI/180:null);gizmo.setScaleSnap(toolSettings.scale?toolSettings.scaleStep/100:null);if(surfaceActive)return;if(colliderEditId===selected&&selectionIds().length===1&&!window.heRecordTarget){const root=meshes.get(selected),o=root?.children.find(n=>n.userData.colliderOutline&&!n.userData.compound);if(o){gizmo.camera=camera;gizmo.setMode(transformMode==='scale'?'scale':'translate');gizmo.showX=gizmo.showY=gizmo.showZ=true;gizmo.attach(o);return}}if(window.heRecordTarget&&meshes.has(window.heRecordTarget)){gizmo.camera=camera;gizmo.setMode(transformMode||'translate');gizmo.showX=gizmo.showY=gizmo.showZ=true;gizmo.attach(meshes.get(window.heRecordTarget));return;}if(tool==='Seleccionar'&&selectionIds().length>1){const ds=data.filter(d=>selectionIds().includes(d.id)&&meshes.has(d.id));if(!ds.length)return;multiPivot.position.set(0,0,0);for(const d of ds)multiPivot.position.add(new T.Vector3(d.x,d.y,d.z));multiPivot.position.multiplyScalar(1/ds.length);multiPivot.rotation.set(0,0,0);multiPivot.scale.set(1,1,1);gizmo.camera=camera;gizmo.setMode(transformMode);gizmo.showX=gizmo.showZ=transformMode!=='rotate'||mode==='3d'&&multiMembers().every(freeRotation);gizmo.showY=mode==='3d'||transformMode==='rotate'||transformMode==='scale';gizmo.attach(multiPivot);return}if(tool!=='Seleccionar'||!meshes.has(selected)||data.find(d=>d.id===selected)?.wallId||connection(data.find(d=>d.id===selected)))return;gizmo.camera=camera;gizmo.setMode(transformMode);gizmo.showX=gizmo.showZ=transformMode!=='rotate'||mode==='3d'&&freeRotation(data.find(d=>d.id===selected));gizmo.showY=mode==='3d'||transformMode==='rotate'||transformMode==='scale';gizmo.attach(meshes.get(selected));}
 // Shift + arrastrar: crea una copia en el mismo sitio antes de que TransformControls
 // procese el pointerdown. Así el propio gizmo mueve la copia y conserva el original.
-let shiftDragClone=false,pendingShiftCopy=null;
-renderer.domElement.addEventListener('pointerdown',e=>{
- if(!e.shiftKey||e.button!==0||e.pointerType==='touch'||shiftDragClone||
+let copyArmed=false,pendingShiftCopy=null;
+function discardDragCopy(pending){
+ if(pendingShiftCopy===pending)pendingShiftCopy=null;
+ if(history.at(-1)===pending.checkpoint)history.pop();
+ const ids=new Set(pending.copies.map(d=>d.id));
+ data=data.filter(d=>!ids.has(d.id));
+ selected=pending.selected;selectionAnchor=pending.anchor;selectionSet=pending.selection;
+ build();save();status('Copia cancelada');
+}
+function cancelDragCopy(){
+ const pending=pendingShiftCopy;
+ if(!pending)return;
+ pendingShiftCopy=null;
+ if(gizmo.dragging){
+  multiDrag=null;
+  gizmo.pointerUp(null);
+ }
+ discardDragCopy(pending);
+}
+window.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return;
+ const cancel=document.querySelector('#he-copy-mode-dialog [data-cancel-copy]');
+ if(!pendingShiftCopy&&!copyArmed&&!cancel)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ copyArmed=false;
+ if(cancel)cancel.click();else if(pendingShiftCopy)cancelDragCopy();else syncMode();
+},true);
+function beginDragCopy(e){
+ if(!(e.shiftKey||copyArmed)||e.button!==0||pendingShiftCopy||gizmo.dragging||!gizmo.enabled||
     transformMode!=='translate'||tool!=='Seleccionar'||!gizmo.object||
-    !gizmo.axis||!['X','Y','Z','XY','XZ','YZ','XYZ'].includes(gizmo.axis)||
     colliderEditId===selected||window.heRecordTarget||window.heTimeline?.isRecording()||
-    surfaceActive||replacementPreview)return;
+    surfaceActive||replacementPreview||panMode||spacePan||touchNav!=='edit')return;
+ // Touch and Pencil have no preceding hover. Pick at the current contact.
+ const rect=e.currentTarget.getBoundingClientRect();
+ const pointer={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height,button:0};
+ gizmo.pointerHover(pointer);
+ if(!['X','Y','Z','XY','XZ','YZ','XYZ'].includes(gizmo.axis))return;
  const originals=multiMembers().filter(d=>!d.wallId&&!d.terrain&&!d.structure?.locked);
  if(!originals.length)return;
  
@@ -634,15 +664,18 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   return q;
  });
  data.push(...copies);
- pendingShiftCopy={originals,copies,started:false};
+ copyArmed=false;
+ const pending=pendingShiftCopy={originals,copies,started:false,pointerId:e.pointerId,
+  selected,anchor:selectionAnchor,selection:new Set(selectionSet),checkpoint:history.at(-1)};
  selectionSet=new Set(copies.map(d=>d.id));
  selected=selectionAnchor=copies.at(-1).id;
- shiftDragClone=true;
+
  build();
  attachGizmo();
  status('Copia provisional · arrastra y suelta para elegir su modalidad');
- queueMicrotask(()=>{shiftDragClone=false});
-},true);
+ // The capture listener runs before TransformControls. Wait until the whole event finishes.
+ setTimeout(()=>{if(pendingShiftCopy===pending&&!pending.started)discardDragCopy(pending)},0);
+}
 gizmo.addEventListener('dragging-changed',e=>{transforming=e.value;orbit.enabled=mode==='3d'&&!e.value;if(window.heTimeline?.isRecording()){if(!e.value)window.heTimeline.capture();return}if(gizmo.object?.userData.colliderOutline){if(e.value){checkpoint();return}const d=data.find(v=>v.id===selected),o=gizmo.object;if(d){const b=o.geometry.boundingBox|| (o.geometry.computeBoundingBox(),o.geometry.boundingBox),sz=b.getSize(new T.Vector3()).multiply(o.scale).abs?.()||b.getSize(new T.Vector3()).multiply(o.scale);const patch={x:o.position.x/d.w,z:o.position.z/d.depth,y:o.position.y/d.h,h:Math.max(.01,Math.abs(sz.y)/d.h),r:Math.max(.01,Math.max(Math.abs(sz.x),Math.abs(sz.z))/2/Math.max(d.w,d.depth)),w:Math.max(.01,Math.abs(sz.x)/d.w),d:Math.max(.01,Math.abs(sz.z)/d.depth)};refreshColliders(colliderPatch(d,{colliderProfile:patch},document.getElementById('shareCollider')?.checked??false));save()}return}if(gizmo.object===multiPivot){if(e.value){if(!pendingShiftCopy)checkpoint();multiDrag={center:multiPivot.position.clone(),items:multiMembers().map(d=>({d,b:{...d},root:meshes.get(d.id)}))}}else if(multiDrag){applyMulti(true);multiDrag=null;finishModelChange('Transformación guardada')}return}if(e.value){if(!pendingShiftCopy)checkpoint();const d=data.find(v=>v.id===selected);scaleDragPeers=transformMode==='scale'&&d&&!d.wallId&&!d.terrain&&d.type!=='Entorno'?scalePeers(d).map(v=>({root:meshes.get(v.id)})).filter(v=>v.root):[]}else {scaleDragPeers=[];const d=data.find(v=>v.id===selected),o=gizmo.object;if(d&&o){const before={...d};d.x=o.position.x;d.y=o.position.y;d.z=o.position.z;if(transformMode==='rotate')saveEntityRotation(T,d,o.quaternion);moveChildren(data,d,before);d.w*=Math.abs(o.scale.x);d.h*=Math.abs(o.scale.y);d.depth*=Math.abs(o.scale.z);d.w=Math.max(.05,d.w);d.h=Math.max(.05,d.h);d.depth=Math.max(.05,d.depth);
 if(d.type==='Imagen'&&d.imageLock!==false&&d.imageRatio){
  if(Math.abs(o.scale.y-1)>Math.abs(o.scale.x-1))d.w=d.h*d.imageRatio;
@@ -657,6 +690,10 @@ gizmo.addEventListener('dragging-changed',e=>{
  const pending=pendingShiftCopy;
  if(!pending?.started)return;
  pendingShiftCopy=null;
+ if(!pending.copies.some((copy,i)=>{
+  const src=pending.originals[i];
+  return Math.hypot(copy.x-src.x,copy.y-src.y,copy.z-src.z)>1e-6;
+ })){discardDragCopy(pending);return}
  setTimeout(()=>{
   const overlay=document.createElement('div');
   overlay.id='he-copy-mode-dialog';
@@ -704,7 +741,8 @@ gizmo.addEventListener('dragging-changed',e=>{
   button('Instancia de recurso compartido','Transformación y lógica propias; referencia el mismo recurso gráfico y comparte geometría/materiales mediante la caché de modelos.','instance',true);
   button('Clon vinculado','Comparte las propiedades visuales sincronizadas con el original.','linked');
   const cancel=document.createElement('button');cancel.textContent='Cancelar copia';cancel.style.cssText='margin-top:8px;padding:8px 12px;background:transparent;border:1px solid #596575;border-radius:7px;color:#e8edf3;cursor:pointer';
-  cancel.onclick=()=>{if(history.length)history.pop();const ids=new Set(pending.copies.map(d=>d.id));data=data.filter(d=>!ids.has(d.id));selected=selectionAnchor=pending.originals[0]?.id||null;selectionSet=new Set(pending.originals.map(d=>d.id));close();build();save();status('Copia cancelada')};
+  cancel.dataset.cancelCopy='true';
+  cancel.onclick=()=>{close();discardDragCopy(pending)};
   panel.append(cancel);overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)cancel.click()});document.body.append(overlay);
  },0);
 });
@@ -749,7 +787,8 @@ function syncMode(){
   const show=tool==='Seleccionar'&&!edgeEdit&&!panMode&&touchNav==='edit';
   const canMove=show&&transformMode==='translate'&&!window.heRecordTarget&&!colliderEditId;
   const roots=canMove?supportRoots():[];
-  refreshTransformBar(show?transformMode:null,{canAlign:roots.some(freeRotation),hasRoot:!!roots.length,canPlace:roots.length===1&&selectionIds().length===1&&meshes.has(selected),placing:surfaceActive,collider:!!colliderEditId||!!window.heRecordTarget})
+  if(!canMove||surfaceActive)copyArmed=false;
+  refreshTransformBar(show?transformMode:null,{copyArmed,canCopy:canMove&&!!selected,canAlign:roots.some(freeRotation),hasRoot:!!roots.length,canPlace:roots.length===1&&selectionIds().length===1&&meshes.has(selected),placing:surfaceActive,collider:!!colliderEditId||!!window.heRecordTarget})
  }
  if(!$('heModeBar'))return;
  const action=modeLabel(),plain=action==='Selección',label=soloIds?'Solo · '+(soloIds.size>1?soloIds.size+' objetos':data.find(d=>soloIds.has(d.id))?.name||'Objeto')+(plain?'':' · '+action):action;
@@ -839,6 +878,8 @@ if(tool==='GLB'&&pending){Object.assign(d,pending);d.y=base+d.h/2}if(connection(
 function clearGhost(){if(ghost){scene.remove(ghost);ghost.geometry.dispose();ghost.material.dispose();ghost=null}}
 let canvas=renderer.domElement;
 const viewportEvents=[];
+onViewport('pointerdown',beginDragCopy,true);
+onViewport('pointercancel',e=>{if(pendingShiftCopy?.pointerId===e.pointerId)cancelDragCopy()},true);
 function onViewport(...args){viewportEvents.push(args);canvas.addEventListener(...args)}
 function swapViewport(next){if(surfaceActive)stopSurface();
  const old=canvas;
@@ -1292,7 +1333,7 @@ try{
  const stored=JSON.parse(localStorage.getItem('he-transform-options-v1')||'{}');
  for(const k of Object.keys(toolSettings))if(typeof stored[k]===typeof toolSettings[k]&&(!k.endsWith('Step')||stored[k]>0))toolSettings[k]=stored[k]
 }catch{}
-refreshTransformBar=transformBar({bar:document.querySelector('.studioTools'),primary:$('move').parentElement,settings:toolSettings,changed:settingsChanged,drop:designDrop,place:surfaceToggle});
+refreshTransformBar=transformBar({armCopy:()=>{copyArmed=!copyArmed;syncMode()},bar:document.querySelector('.studioTools'),primary:$('move').parentElement,settings:toolSettings,changed:settingsChanged,drop:designDrop,place:surfaceToggle});
 settingsChanged();
 $('designSnap').onchange=()=>{
  const enabled=$('designSnap').checked;

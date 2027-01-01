@@ -1,5 +1,5 @@
 // HorrorEngine · contextual transform controls
-export function transformBar({bar,primary,settings,changed,drop,place}){
+export function transformBar({armCopy,bar,primary,settings,changed,drop,place}){
  const style=document.createElement('style');
  style.textContent=`
  .studioTools.heTools{justify-content:flex-start;align-items:center;gap:6px 9px}
@@ -22,6 +22,7 @@ export function transformBar({bar,primary,settings,changed,drop,place}){
  function toggle(name,title,k){
   return button(name,title,()=>{settings[k]=!settings[k];changed()})
  }
+ const copy=button('Duplicar al mover','Duplicar en el próximo arrastre del gizmo (Shift)',armCopy);
  const ground=button('Al suelo','Apoyar en la superficie inferior',drop);
  const face=button('Sobre cara','Arrastra sobre una superficie para colocar el objeto. Esc cancela.',place);
  const normal=toggle('Normal','Alinear el eje Y del objeto con la normal al usar Al suelo o Sobre cara','normal');
@@ -40,9 +41,10 @@ export function transformBar({bar,primary,settings,changed,drop,place}){
   wrap.append(select);snaps[mode]={wrap,b,select};
  }
  const pressed=(button,v)=>button.setAttribute('aria-pressed',String(!!v));
- return function refresh(mode,{hasRoot,canAlign,canPlace,placing,collider}){
+ return function refresh(mode,{copyArmed,canCopy,hasRoot,canAlign,canPlace,placing,collider}){
   panel.hidden=!snaps[mode];
   const move=mode==='translate'&&!collider;
+  copy.hidden=!move;copy.disabled=!canCopy||placing;pressed(copy,copyArmed);
   ground.hidden=face.hidden=normal.hidden=!move;normal.disabled=hasRoot&&!canAlign;normal.title=normal.disabled?'Este objeto debe permanecer vertical':'Orientar el eje Y según la normal de la superficie';ground.disabled=!hasRoot;face.disabled=!canPlace;
   pressed(local,settings.local);pressed(normal,settings.normal);pressed(face,placing);
   face.textContent=placing?'Salir de superficie':'Sobre cara';
