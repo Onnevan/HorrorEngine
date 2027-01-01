@@ -581,7 +581,7 @@ function fitCollider(d,base){const root=meshes.get(d.id);if(!root)return;root.up
 function attachGizmo(){syncMode();gizmo.detach();if(!transformMode&&!window.heRecordTarget)return;gizmo.setSpace(designLocal?'local':'world');gizmo.setTranslationSnap(toolSettings.translate?toolSettings.translateStep:null);gizmo.setRotationSnap(toolSettings.rotate?toolSettings.rotateStep*Math.PI/180:null);gizmo.setScaleSnap(toolSettings.scale?toolSettings.scaleStep/100:null);if(surfaceActive)return;if(colliderEditId===selected&&selectionIds().length===1&&!window.heRecordTarget){const root=meshes.get(selected),o=root?.children.find(n=>n.userData.colliderOutline&&!n.userData.compound);if(o){gizmo.camera=camera;gizmo.setMode(transformMode==='scale'?'scale':'translate');gizmo.showX=gizmo.showY=gizmo.showZ=true;gizmo.attach(o);return}}if(window.heRecordTarget&&meshes.has(window.heRecordTarget)){gizmo.camera=camera;gizmo.setMode(transformMode||'translate');gizmo.showX=gizmo.showY=gizmo.showZ=true;gizmo.attach(meshes.get(window.heRecordTarget));return;}if(tool==='Seleccionar'&&selectionIds().length>1){const ds=data.filter(d=>selectionIds().includes(d.id)&&meshes.has(d.id));if(!ds.length)return;multiPivot.position.set(0,0,0);for(const d of ds)multiPivot.position.add(new T.Vector3(d.x,d.y,d.z));multiPivot.position.multiplyScalar(1/ds.length);multiPivot.rotation.set(0,0,0);multiPivot.scale.set(1,1,1);gizmo.camera=camera;gizmo.setMode(transformMode);gizmo.showX=gizmo.showZ=transformMode!=='rotate'||mode==='3d'&&multiMembers().every(freeRotation);gizmo.showY=mode==='3d'||transformMode==='rotate'||transformMode==='scale';gizmo.attach(multiPivot);return}if(tool!=='Seleccionar'||!meshes.has(selected)||data.find(d=>d.id===selected)?.wallId||connection(data.find(d=>d.id===selected)))return;gizmo.camera=camera;gizmo.setMode(transformMode);gizmo.showX=gizmo.showZ=transformMode!=='rotate'||mode==='3d'&&freeRotation(data.find(d=>d.id===selected));gizmo.showY=mode==='3d'||transformMode==='rotate'||transformMode==='scale';gizmo.attach(meshes.get(selected));}
 // Shift + arrastrar: crea una copia en el mismo sitio antes de que TransformControls
 // procese el pointerdown. Así el propio gizmo mueve la copia y conserva el original.
-let shiftDragClone=false;
+let shiftDragClone=false,pendingShiftCopy=null;
 renderer.domElement.addEventListener('pointerdown',e=>{
  if(!e.shiftKey||e.button!==0||e.pointerType==='touch'||shiftDragClone||
     transformMode!=='translate'||tool!=='Seleccionar'||!gizmo.object||
@@ -590,7 +590,7 @@ renderer.domElement.addEventListener('pointerdown',e=>{
     surfaceActive||replacementPreview)return;
  const originals=multiMembers().filter(d=>!d.wallId&&!d.terrain&&!d.structure?.locked);
  if(!originals.length)return;
- const selectedIds=new Set(originals.map(d=>d.id));
+ 
  const idMap=new Map(originals.map(d=>[d.id,uid()]));
  checkpoint();
  const names=new Set(data.map(d=>d.name));
@@ -605,12 +605,13 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   return q;
  });
  data.push(...copies);
+ pendingShiftCopy={originals,copies,started:false};
  selectionSet=new Set(copies.map(d=>d.id));
  selected=selectionAnchor=copies.at(-1).id;
  shiftDragClone=true;
  build();
  attachGizmo();
- status('Copia creada · arrastra para colocarla');
+ status('Copia provisional · arrastra y suelta para elegir su modalidad');
  queueMicrotask(()=>{shiftDragClone=false});
 },true);
 gizmo.addEventListener('dragging-changed',e=>{transforming=e.value;orbit.enabled=mode==='3d'&&!e.value;if(window.heTimeline?.isRecording()){if(!e.value)window.heTimeline.capture();return}if(gizmo.object?.userData.colliderOutline){if(e.value){checkpoint();return}const d=data.find(v=>v.id===selected),o=gizmo.object;if(d){const b=o.geometry.boundingBox|| (o.geometry.computeBoundingBox(),o.geometry.boundingBox),sz=b.getSize(new T.Vector3()).multiply(o.scale).abs?.()||b.getSize(new T.Vector3()).multiply(o.scale);const patch={x:o.position.x/d.w,z:o.position.z/d.depth,y:o.position.y/d.h,h:Math.max(.01,Math.abs(sz.y)/d.h),r:Math.max(.01,Math.max(Math.abs(sz.x),Math.abs(sz.z))/2/Math.max(d.w,d.depth)),w:Math.max(.01,Math.abs(sz.x)/d.w),d:Math.max(.01,Math.abs(sz.z)/d.depth)};refreshColliders(colliderPatch(d,{colliderProfile:patch},document.getElementById('shareCollider')?.checked??false));save()}return}if(gizmo.object===multiPivot){if(e.value){checkpoint();multiDrag={center:multiPivot.position.clone(),items:multiMembers().map(d=>({d,b:{...d},root:meshes.get(d.id)}))}}else if(multiDrag){applyMulti(true);multiDrag=null;finishModelChange('Transformación guardada')}return}if(e.value){checkpoint();const d=data.find(v=>v.id===selected);scaleDragPeers=transformMode==='scale'&&d&&!d.wallId&&!d.terrain&&d.type!=='Entorno'?scalePeers(d).map(v=>({root:meshes.get(v.id)})).filter(v=>v.root):[]}else {scaleDragPeers=[];const d=data.find(v=>v.id===selected),o=gizmo.object;if(d&&o){const before={...d};d.x=o.position.x;d.y=o.position.y;d.z=o.position.z;if(transformMode==='rotate')saveEntityRotation(T,d,o.quaternion);moveChildren(data,d,before);d.w*=Math.abs(o.scale.x);d.h*=Math.abs(o.scale.y);d.depth*=Math.abs(o.scale.z);d.w=Math.max(.05,d.w);d.h=Math.max(.05,d.h);d.depth=Math.max(.05,d.depth);
@@ -622,6 +623,62 @@ if(transformMode==='scale'&&!d.wallId&&!d.terrain&&d.type!=='Entorno')propagateS
 const keep=d.type==='GLB'&&!d.terrain&&!d.wallId&&transformMode!=='scale'&&meshes.get(d.id)===o&&!data.some(child=>child.parentId===d.id)&&!d.structure&&!window.heRecordTarget;
 if(keep&&transformMode==='rotate')applyEntityRotation(o,d);
 finishModelChange('Transformación guardada',keep)}}});
+gizmo.addEventListener('dragging-changed',e=>{
+ if(e.value){if(pendingShiftCopy)pendingShiftCopy.started=true;return}
+ const pending=pendingShiftCopy;
+ if(!pending?.started)return;
+ pendingShiftCopy=null;
+ setTimeout(()=>{
+  const overlay=document.createElement('div');
+  overlay.id='he-copy-mode-dialog';
+  overlay.style.cssText='position:fixed;inset:0;z-index:100000;display:grid;place-items:center;background:#080b10b8;padding:18px';
+  const panel=document.createElement('section');
+  panel.style.cssText='width:min(440px,100%);background:#202630;border:1px solid #46515c;border-radius:12px;padding:18px;color:#e8edf3;box-shadow:0 18px 60px #0009;font:14px system-ui';
+  const title=document.createElement('h3');title.textContent='¿Qué tipo de copia deseas crear?';title.style.margin='0 0 12px';
+  const desc=document.createElement('p');desc.textContent='La copia ya está colocada. Elige cómo compartirá los recursos con el original.';desc.style.cssText='color:#aab5c2;line-height:1.45;margin:0 0 14px';
+  panel.append(title,desc);
+  const close=()=>overlay.remove();
+  const chooseCopy=(mode)=>{
+   if(!data.some(d=>d.id===pending.copies[0]?.id)){close();return}
+   if(mode==='linked'){
+    const group=pending.originals.find(d=>d.cloneGroup)?.cloneGroup||uid();
+    for(let i=0;i<pending.copies.length;i++){
+     const original=pending.originals[i],copy=pending.copies[i];
+     original.cloneGroup??=group;copy.cloneGroup=original.cloneGroup;
+     delete original.duplicateFamily;delete copy.duplicateFamily;
+     copyCloneData(original,copy);
+    }
+    scaleScope='family';
+   }else if(mode==='instance'){
+    for(let i=0;i<pending.copies.length;i++){
+     const original=pending.originals[i],copy=pending.copies[i];
+     if(!visualSource(original)){status('La instancia requiere un recurso visual compartido; se conserva como copia independiente');continue}
+     copy.instanceOf=original.id;
+     copy.instanceSource=visualSource(original);
+     copy.instanceMode='shared-resource';
+     delete copy.cloneGroup;delete copy.duplicateFamily;
+    }
+   }else{
+    for(const copy of pending.copies){delete copy.instanceOf;delete copy.instanceSource;delete copy.instanceMode;delete copy.cloneGroup;delete copy.duplicateFamily}
+   }
+   close();
+   finishModelChange(mode==='instance'?'Instancias creadas · recursos gráficos compartidos':mode==='linked'?'Clones vinculados creados':'Copias independientes creadas');
+  };
+  const button=(heading,detail,mode,primary=false)=>{
+   const b=document.createElement('button');b.type='button';
+   b.style.cssText='display:block;width:100%;text-align:left;padding:11px 12px;margin:7px 0;border:1px solid '+(primary?'#299e91':'#46515c')+';border-radius:8px;background:'+(primary?'#183c3a':'#2a323d')+';color:#f1f5f9;cursor:pointer';
+   const strong=document.createElement('strong');strong.textContent=heading;
+   const small=document.createElement('span');small.textContent=detail;small.style.cssText='display:block;color:#b5c0cc;font-size:12px;margin-top:4px;line-height:1.4';
+   b.append(strong,small);b.onclick=()=>chooseCopy(mode);panel.append(b);
+  };
+  button('Copia independiente','Entidad y propiedades independientes. Los recursos GLB cargados pueden seguir beneficiándose de la caché compartida.','independent');
+  button('Instancia de recurso compartido','Transformación y lógica propias; referencia el mismo recurso gráfico y comparte geometría/materiales mediante la caché de modelos.','instance',true);
+  button('Clon vinculado','Comparte las propiedades visuales sincronizadas con el original.','linked');
+  const cancel=document.createElement('button');cancel.textContent='Cancelar copia';cancel.style.cssText='margin-top:8px;padding:8px 12px;background:transparent;border:1px solid #596575;border-radius:7px;color:#e8edf3;cursor:pointer';
+  cancel.onclick=()=>{checkpoint();const ids=new Set(pending.copies.map(d=>d.id));data=data.filter(d=>!ids.has(d.id));selected=pending.originals[0]?.id||null;selectionSet=new Set(pending.originals.map(d=>d.id));selected=selectionAnchor=selected;close();build();save();status('Copia cancelada')};
+  panel.append(cancel);overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)cancel.click()});document.body.append(overlay);
+ },0);
+});
 gizmo.addEventListener('objectChange',()=>{if(multiDrag)applyMulti();else if(transforming&&transformMode==='scale'&&gizmo.object){const s=gizmo.object.scale;for(const {root} of scaleDragPeers)root.scale.set(Math.abs(s.x),Math.abs(s.y),Math.abs(s.z))}});
 
 const selectOnly=document.createElement('button');
