@@ -19,11 +19,8 @@ export function normalizeAssembly(value){
  }
  return a;
 }
-export function assemblySummary(a){
- const l=columnLayout(a);
- return 'Basa '+l.baseH.toFixed(2)+' m · fuste '+l.shaftH.toFixed(2)+' m · capitel '+l.capitalH.toFixed(2)+' m · altura '+l.height.toFixed(2)+' m';
-}
-export function parametricAssemblyInspector(el,d,libraryModels,change){
+export function assemblySummary(a){return 'Altura total: '+Math.max(.2,Number(a?.height)||4).toFixed(2)+' m · el fuste se calcula automáticamente según las alturas reales de basa y capitel.';}
+export function parametricAssemblyInspector(el,d,libraryModels,change,currentSrc=''){
  const section=document.createElement('section');section.className='matCard';
  const heading=document.createElement('b');heading.textContent='Ensamblaje paramétrico';section.append(heading);
  let a=d.parametricAssembly?normalizeAssembly(d.parametricAssembly):null;
@@ -38,7 +35,7 @@ export function parametricAssemblyInspector(el,d,libraryModels,change){
  if(!a){
   const p=document.createElement('p');p.textContent='Combina tres modelos GLB independientes para crear una columna editable. La basa y el capitel conservan su altura; el fuste se adapta al espacio restante.';section.append(p);
   const b=document.createElement('button');b.type='button';b.textContent='Crear ensamblaje de columna';b.onclick=()=>{
-   const src=d.visual?.src||d.src||'';
+   const src=currentSrc||d.visual?.src||d.src||'';
    const asset=available.find(m=>m.path===src);
    change({type:'column',height:Math.max(2,Number(d.h)||4),components:{base:src?{src,name:asset?.name||'Basa',mode:'fixed'}:null,shaft:null,capital:null}});
   };section.append(b);el.append(section);return;
