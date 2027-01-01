@@ -71,7 +71,7 @@ function tex(path,color,uv,normal=false){if(!path)return null;const {stochastic}
 export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Silla:'madera_haya',Armario:'madera_roble',Cama:'madera_pino',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
 export const mapKeys=['textureNormal','textureRoughness','textureAlpha','textureNormalDX','textureAlphaCutoff'];
-export const materialKeys=[...mapKeys,'materialTint','boardStagger','textureMeters','textureTileU','textureTileV','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
+export const materialKeys=[...mapKeys,'materialTint','boardStagger','textureMeters','textureTileU','textureTileV','textureOffsetX','textureOffsetY','materialRoughness','materialNormal','materialMetalness','textureStochastic'];
 export function materialName(d){return d.materialName||materialId(d)}
 export function surfaceSpec(d){
  const id=materialId(d);
@@ -84,7 +84,7 @@ export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.pr
  const span=meters*(stochastic?4:1);
  const uv={u:(base?.repeat.x??1)*u/span,v:(base?.repeat.y??1)*v/span,
   wrapS:base?.wrapS??T.RepeatWrapping,wrapT:base?.wrapT??T.RepeatWrapping,
-  x:base?.offset.x??0,y:base?.offset.y??0,cx:base?.center.x??0,cy:base?.center.y??0,
+  x:(base?.offset.x??0)+(Number(d.textureOffsetX)||0),y:(base?.offset.y??0)+(Number(d.textureOffsetY)||0),cx:base?.center.x??0,cy:base?.center.y??0,
   rotation:base?.rotation??0,channel:base?.channel??0,stochastic};
  const photo=(path,color=false,normal=false)=>tex(path,color,uv,normal);
  const p={};
