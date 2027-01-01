@@ -2,7 +2,7 @@ import {transformBar,contactCorners,faceNormal,contactPose} from './transform-ba
 import {windowInspector,releaseArray,unlinkDeletedWindows,syncWindowArrays} from './window-array.js?v=6595';
 import {addTrim,trimInspector} from './wall-trim.js?v=6594';
 import {arrayInspector} from './module-array.js?v=6592';
-import {parametricAssemblyInspector} from './parametric-assemblies.js?v=5';
+import {parametricAssemblyInspector} from './parametric-assemblies.js?v=6';
 import {archMasonry,profileInspector} from './opening-profiles.js?v=6589';
 import {curved,shell,resizeWalls,wallVector} from './curved-roofs.js?v=6584';
 import {labelGLB,readLink,linkedTarget} from './bridge-link.js?v=6583';
@@ -11,7 +11,7 @@ import {freeRotation,applyEntityRotation,entityQuaternion,saveEntityRotation} fr
 import {createPlacementSession,createPlacedGLB} from './asset-placement.js?v=6567';
 var lastBudgetScene;
 import {monitor} from './performance-budget.js?v=654';
-import {trimModels,releaseAssetTree,isManagedResource,modelMemoryReport,configureModelRenderer,readModelBinary,fittedPreviewAsset} from './model-assets.js?v=6599';
+import {trimModels,releaseAssetTree,isManagedResource,modelMemoryReport,configureModelRenderer,readModelBinary,fittedPreviewAsset} from './model-assets.js?v=6600';
 import {formatMiB,modelCostLabel} from './model-resources.js?v=6562';
 import {compound,proxyBoxes,defaultTolerance,preview} from './compound-collider.js?v=6567';
 import {versionOf,updateGroup} from './asset-review.js?v=6538';
@@ -58,7 +58,7 @@ import {isOpening,placeOpening,openingOffset} from './architecture-openings.js?v
 import {createTimeline} from './timeline.js?v=516';
 import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
 import {events,conditions,actions} from './logic.js?v=6611';
-import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6599';
+import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6600';
 import {library,publish,localWorld,saveWorld} from './level-library.js?v=647';
 import {catalog,material,materialId,materialName,mapKeys,materialKeys,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6601';
 import {generateBuilding} from './generator.js?v=41';
