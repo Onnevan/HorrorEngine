@@ -181,3 +181,19 @@ export function materialPanel(el,d,change,users=1,objects=[]){
   row.append(number);panel.append(row);
  }
 }
+
+export function wallMaterialPicker(onPick){
+ const overlay=node('div',null,'heWallMaterialPicker'),dialog=node('section',null,'heWallMaterialDialog');
+ Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'10000',background:'rgba(0,0,0,.62)',display:'grid',placeItems:'center',padding:'18px'});
+ Object.assign(dialog.style,{background:'#202a31',border:'1px solid #53636b',borderRadius:'12px',padding:'14px',width:'min(440px,94vw)',maxHeight:'80vh',overflow:'auto',color:'#f1f5f6',boxShadow:'0 12px 40px #0009'});
+ const heading=node('h3','Aplicar material a la cara');dialog.append(heading);
+ const grid=node('div');Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(76px,1fr))',gap:'9px'});
+ const add=(id,name,def)=>{const b=node('button');Object.assign(b.style,{display:'flex',flexDirection:'column',alignItems:'center',gap:'4px',padding:'5px',background:'#303c44',border:'1px solid #52616a',borderRadius:'7px',color:'white',minWidth:'0'});const thumb=node('div');Object.assign(thumb.style,{width:'64px',height:'64px',background:'#59636a',backgroundSize:'cover',backgroundPosition:'center',borderRadius:'4px',overflow:'hidden'});
+  if(def?.map)thumb.style.backgroundImage='url("'+def.map+'")';
+  else if(def?.procedural){try{const source=procedural(id)?.map?.image;if(source){const c=node('canvas');c.width=c.height=64;c.getContext('2d').drawImage(source,0,0,64,64);thumb.append(c)}}catch{}}
+  else if(def?.color)thumb.style.backgroundColor='#'+Number(def.color).toString(16).padStart(6,'0');
+  b.append(thumb,node('small',name));b.onclick=()=>{onPick(id);overlay.remove()};grid.append(b)};
+ add('','Heredar material general',null);
+ for(const [id,def] of Object.entries(catalog.materials))add(id,id.replaceAll('_',' '),def);
+ const cancel=node('button','Cancelar');cancel.onclick=()=>overlay.remove();dialog.append(grid,cancel);overlay.append(dialog);overlay.addEventListener('pointerdown',e=>{if(e.target===overlay)overlay.remove()});document.body.append(overlay);
+}
