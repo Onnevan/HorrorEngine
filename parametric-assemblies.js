@@ -33,7 +33,7 @@ export function parametricAssemblyInspector(el,d,libraryModels,change,currentSrc
   select.value=value||'';label.append(select);section.append(label);return select;
  };
  if(!a){
-  const p=document.createElement('p');p.textContent='Combina tres modelos GLB independientes para crear una columna editable. La basa y el capitel conservan su altura; el fuste se adapta al espacio restante.';section.append(p);
+  const p=document.createElement('p');p.textContent='Combina tres modelos GLB independientes. Para un encaje preciso, añade empties de conexión en Blender y expórtalos con estos nombres: basa SOCKET_TOP; fuste SOCKET_BOTTOM y SOCKET_TOP; capitel SOCKET_BOTTOM. Si faltan, se usarán los extremos de la geometría como referencia.';section.append(p);
   const b=document.createElement('button');b.type='button';b.textContent='Crear ensamblaje de columna';b.onclick=()=>{
    const src=currentSrc||d.visual?.src||d.src||'';
    const asset=available.find(m=>m.path===src);
