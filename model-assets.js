@@ -155,7 +155,7 @@ async function fittedAssembly(d,isCurrent){
  if(roles.some(role=>!components[role]?.src))throw Error('El ensamblaje necesita basa, fuste y capitel.');
  const wrapper=new T.Group();wrapper.userData.parametricAssembly=true;
  const loaded=[];
- const socket=(holder,names)=>{for(const name of names){const p=socketPosition(holder,name);if(p)return p}return null};
+ const socket=(holder,names)=>{for(const name of names){const p=socketPosition(holder,name);if(p){p.add(holder.position);return p}}return null};
  const align=(part,own,target)=>{if(own)part.position.add(target.clone().sub(own))};
  try{
   for(const role of roles){
@@ -183,16 +183,16 @@ async function fittedAssembly(d,isCurrent){
    const count=Math.max(1,Math.min(128,Math.round(available/shaftSpan))),segment=available/count;
    shaft.model.visible=false;
    for(let i=0;i<count;i++){
-    const part=clone(shaft.model);part.visible=true;part.scale.y=segment/shaftSpan;
+    const part=clone(shaft.model);part.visible=true;const scaleY=segment/shaftSpan;part.scale.y=scaleY;
     const bottom=socket(part,['SOCKET_BOTTOM','SOCKET_BOTTOM_SHAFT','SOCKET_SHAFT_BOTTOM']);
-    part.position.y=baseSeat+i*segment-(bottom?.y??0);
+    part.position.y=baseSeat+i*segment-(bottom?.y??0)*scaleY;
     part.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
     pool.retain(shaft.src,part);wrapper.add(part);
    }
   }else{
-   shaft.model.scale.y=available/shaftSpan;
+   const scaleY=available/shaftSpan;shaft.model.scale.y=scaleY;
    const bottom=socket(shaft.model,['SOCKET_BOTTOM','SOCKET_BOTTOM_SHAFT','SOCKET_SHAFT_BOTTOM']);
-   shaft.model.position.y=baseSeat-(bottom?.y??0);
+   shaft.model.position.y=baseSeat-(bottom?.y??0)*scaleY;
   }
   const shaftTopAfter=components.shaft.mode==='repeat'?baseSeat+available:baseSeat+available;
   const capBottom=socket(capital.model,['SOCKET_BOTTOM','SOCKET_BOTTOM_CAPITAL','SOCKET_CAPITAL_BOTTOM']);
