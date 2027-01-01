@@ -146,9 +146,14 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   for(const a of agents){a.path=[];a.search=null;a.wait=0;a.speed=0;a.unplaced=false}
  }
  function state(a,moving){
-  const chase=a.hostileState==='chase';const clip=a.listen>0?(a.d.listenClip||a.d.idleClip):moving?(chase?(a.d.runClip||a.d.walkClip):a.d.walkClip):a.d.idleClip;
-  if(a.moving===moving&&a.clip===clip&&a.clipChase===chase)return;a.clipChase=chase;
-  a.moving=moving;a.clip=clip;animate(a.root,clip,moving?(a.d.walkRate??1)*(chase?(a.d.runClip?1:(a.d.chaseMultiplier??2)):1):1);
+  const d=a.d,chase=a.hostileState==='chase',listen=a.listen>0&&d.listenClip;
+  const clip=listen||(moving?(chase?(d.runClip||d.walkClip):d.walkClip):d.idleClip);
+  const ratio=moving&&!listen?Math.round(100*Math.max(0,a.speed||0)/Math.max(.01,d.navSpeed??1.25))/100:0;
+  if(a.moving===moving&&a.clip===clip&&a.clipChase===chase&&a.motionRatio===ratio)return;
+  a.clipChase=chase;a.moving=moving;a.clip=clip;a.motionRatio=ratio;
+  const motion=!listen&&(d.walkClip||d.runClip)?{idle:d.idleClip,walk:d.walkClip,run:d.runClip,
+   ratio,rate:d.walkRate??1,chaseRate:Math.max(1.05,d.chaseMultiplier??2),fade:d.navBlend??.22}:null;
+  animate(a.root,clip,1,true,motion);
  }
  const nurses=agents;
  function schedule(a){

@@ -164,8 +164,91 @@ export async function assetSockets(src){return inspectSockets((await pool.get(sr
 export {socketPosition};
 
 export async function assetClips(src){return (await pool.get(src)).animations.map(c=>({name:c.name,duration:c.duration}))}
-function makeController(model,clips){const mixer=new T.AnimationMixer(model);let current=null,onFinish=null;mixer.addEventListener('finished',ev=>{if(ev.action===current){const fn=onFinish;onFinish=null;fn?.()}});return {clips,play(name,opts={}){const clip=clips.find(c=>c.name===name);if(!clip)return false;const fade=Math.max(0,Number(opts.fade??.2)||0),next=mixer.clipAction(clip);if(current===next&&opts.loop&&next.isRunning()){next.setEffectiveTimeScale(Math.max(.01,Number(opts.speed??1)||1));return true}if(current&&current!==next)current.fadeOut(fade);next.reset();next.enabled=true;next.setEffectiveWeight(1);next.setEffectiveTimeScale(Math.max(.01,Number(opts.speed??1)||1)*(opts.reverse?-1:1));if(opts.reverse)next.time=clip.duration;onFinish=opts.onFinish??null;next.setLoop(opts.loop?T.LoopRepeat:T.LoopOnce,opts.loop?Infinity:1);next.clampWhenFinished=opts.hold!==false;next.play();if(fade&&current!==next)next.fadeIn(fade);current=next;return true},pause(){if(current)current.paused=true},resume(){if(current)current.paused=false},seek(t){if(current){current.time=Math.max(0,Math.min(current.getClip().duration,Number(t)||0));mixer.update(0)}},speed(v){if(current)current.setEffectiveTimeScale(Math.max(.01,Number(v)||1)*(current.timeScale<0?-1:1))},stop(){onFinish=null;mixer.stopAllAction();current=null},tick(dt){mixer.update(dt)}}}
-export function animationCommand(root,type,name,opts={}){let found=false;root?.traverse(o=>{const c=o.userData.animationController;if(c){if(type==='clipStop'){c.stop();found=true}else if(type==='clipPause'){c.pause();found=true}else if(type==='clipResume'){c.resume();found=true}else if(type==='clipSeek'){c.seek(name);found=true}else if(type==='clipSpeed'){c.speed(name);found=true}else found=c.play(name,{...opts,reverse:type==='clipReverse'||opts.reverse})||found}});return found}
+function makeController(model,clips){
+ const mixer=new T.AnimationMixer(model),layers=new Map(),byName=new Map(clips.map(c=>[c.name,c]));
+ let current=null,onFinish=null,paused=false,mode='',duration=0,elapsed=0;
+ mixer.addEventListener('finished',ev=>{
+  if(ev.action===current){const fn=onFinish;onFinish=null;fn?.()}
+ });
+ function layer(clip,loop,reverse=false,restart=false){
+  const action=mixer.clipAction(clip);
+  if(!layers.has(action)||restart){
+   const weight=layers.get(action)?.weight??0;
+   action.reset().setLoop(loop?T.LoopRepeat:T.LoopOnce,loop?Infinity:1);
+   action.clampWhenFinished=true;
+   if(reverse)action.time=clip.duration;
+   action.setEffectiveWeight(weight).play();
+   layers.set(action,{weight,start:weight,target:0,rate:1});
+  }
+  return action;
+ }
+ function transition(seconds){
+  duration=Math.max(0,Number(seconds) || 0);elapsed=0;
+  for(const entry of layers.values())entry.start=entry.weight;
+  if(!duration)advance(0);
+ }
+ function advance(dt){
+  elapsed+=dt;
+  const u=duration?Math.min(1,elapsed/duration):1,f=mode==='motion'?1-(1-u)**3:u*u*(3-2*u);
+  for(const [action,v] of layers){
+   v.weight=v.start+(v.target-v.start)*f;
+   if(u===1&&!v.target){action.stop();layers.delete(action);continue}
+   action.setEffectiveWeight(v.weight);
+   action.setEffectiveTimeScale(v.rate);
+  }
+ }
+ function play(name,opts={}){
+  const clip=byName.get(name);if(!clip)return false;
+  const rate=Math.max(.01,Number(opts.speed??1)||1)*(opts.reverse?-1:1);
+  if(current?.getClip()===clip&&opts.loop&&mode==='loop'&&current.isRunning()){
+   layers.get(current).rate=rate;return true;
+  }
+  const next=layer(clip,opts.loop,opts.reverse,true);
+  for(const [action,v] of layers)v.target=action===next?1:0;
+  layers.get(next).rate=rate;
+  next.clampWhenFinished=opts.hold!==false;
+  mode=opts.loop?'loop':'once';current=next;paused=false;onFinish=opts.onFinish??null;
+  transition(opts.fade??.2);return true;
+ }
+ function locomotion({idle,walk,run,ratio,rate,chaseRate,fade}){
+  const stand=byName.get(idle),stride=byName.get(walk),sprint=byName.get(run);
+  const base=stride||sprint||stand;
+  if(!base)return false;
+  if(!stand&&ratio===0){if(mode==='motion'){for(const v of layers.values())v.target=0;current=null;mode='';transition(fade)}return true}
+  const t=stand?Math.min(1,ratio/.55):1;
+  const fast=sprint&&stride?Math.min(1,Math.max(0,(ratio-1)/Math.max(.05,chaseRate-1))):0;
+  const weights=new Map();
+  function add(c,w){if(c&&w>0)weights.set(c,(weights.get(c)||0)+w)}
+  add(stand,1-t);add(base,t*(1-fast));add(sprint,fast*t);
+  const previous=[...layers.keys()].find(a=>a.getClip()===stride||a.getClip()===sprint);
+  const phase=previous?(previous.time/previous.getClip().duration)%1:0;
+  const entering=mode!=='motion';
+  const empty=!layers.size;
+  if(entering){mode='motion';onFinish=null;paused=false}
+  for(const [c] of weights){
+   const exists=layers.has(mixer.clipAction(c));
+   const a=layer(c,true,false,entering&&current?.getClip()===c&&current.loop===T.LoopOnce);
+   if(!exists&&c!==stand)a.time=phase*c.duration;
+  }
+  let best=-1,changed=entering;
+  const period=base.duration*(1-fast)+(sprint?.duration||base.duration)*fast*chaseRate;
+  for(const [action,v] of layers){
+   const c=action.getClip(),w=weights.get(c)||0;
+   if(w>best){best=w;current=action}
+   if(w!==v.target)changed=true;
+   v.target=w;
+   if(w)v.rate=c===stand?1:rate*Math.max(.25,ratio)*c.duration/Math.max(.001,period);
+  }
+  if(changed)transition(empty?0:fade);
+  return true;
+ }
+ return {clips,play,locomotion,pause(){paused=true},resume(){paused=false},
+  seek(t){if(current){current.time=Math.max(0,Math.min(current.getClip().duration,Number(t)||0));mixer.update(0)}},
+  speed(v){if(current){const l=layers.get(current);l.rate=Math.max(.01,Number(v)||1)*Math.sign(l.rate)}},
+  stop(){onFinish=null;mixer.stopAllAction();layers.clear();current=null;mode='';paused=false},
+  tick(dt){if(!paused){advance(dt);mixer.update(dt)}}};
+}
+export function animationCommand(root,type,name,opts={}){let found=false;root?.traverse(o=>{const c=o.userData.animationController;if(c){if(type==='locomotion')found=c.locomotion(opts)||found;else if(type==='clipStop'){c.stop();found=true}else if(type==='clipPause'){c.pause();found=true}else if(type==='clipResume'){c.resume();found=true}else if(type==='clipSeek'){c.seek(name);found=true}else if(type==='clipSpeed'){c.speed(name);found=true}else found=c.play(name,{...opts,reverse:type==='clipReverse'||opts.reverse})||found}});return found}
 export function tickAnimations(root,dt){root?.traverse(o=>o.userData.animationController?.tick(dt))}
 
 export function releaseScenery(src,model){releaseAssetTree(model,true)}
