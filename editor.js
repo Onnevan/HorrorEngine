@@ -579,6 +579,40 @@ function colliderPeers(d){return data.filter(v=>v.id===d.id||(visualSource(d)&&v
 function colliderPatch(d,patch,share=true){const targets=share?colliderPeers(d):[d];for(const v of targets)Object.assign(v,patch);return targets}
 function fitCollider(d,base){const root=meshes.get(d.id);if(!root)return;root.updateWorldMatrix(true,true);const inv=root.matrixWorld.clone().invert(),pts=[],bounds=new T.Box3();root.traverseVisible(o=>{if(!o.isMesh||o.userData.colliderOutline)return;for(let n=o;n&&n!==root;n=n.parent)if(/^(COLLIDER_|TRIGGER_|SOCKET_)/i.test(n.name))return;const a=o.geometry?.attributes.position;if(!a)return;const m=inv.clone().multiply(o.matrixWorld),v=new T.Vector3();for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(m);bounds.expandByPoint(v);pts.push(v.clone())}});if(bounds.isEmpty()){status('Espera a que cargue el modelo');return}const span=bounds.max.y-bounds.min.y,low=base?pts.filter(v=>v.y<=bounds.min.y+span*.15):pts,b=new T.Box3().setFromPoints(low),c=b.getCenter(new T.Vector3()),size=b.getSize(new T.Vector3());let radius=0;for(const v of low)radius=Math.max(radius,Math.hypot(v.x-c.x,v.z-c.z));const height=base?Math.min(span,3):span;return {colliderShape:base?'cylinder':'box',colliderProfile:{x:c.x/d.w,z:c.z/d.depth,y:(bounds.min.y+height/2)/d.h,h:Math.max(.01,height/d.h),r:Math.max(.01,radius/Math.max(d.w,d.depth)),w:Math.max(.01,size.x/d.w),d:Math.max(.01,size.z/d.depth)}}}
 function attachGizmo(){syncMode();gizmo.detach();if(!transformMode&&!window.heRecordTarget)return;gizmo.setSpace(designLocal?'local':'world');gizmo.setTranslationSnap(toolSettings.translate?toolSettings.translateStep:null);gizmo.setRotationSnap(toolSettings.rotate?toolSettings.rotateStep*Math.PI/180:null);gizmo.setScaleSnap(toolSettings.scale?toolSettings.scaleStep/100:null);if(surfaceActive)return;if(colliderEditId===selected&&selectionIds().length===1&&!window.heRecordTarget){const root=meshes.get(selected),o=root?.children.find(n=>n.userData.colliderOutline&&!n.userData.compound);if(o){gizmo.camera=camera;gizmo.setMode(transformMode==='scale'?'scale':'translate');gizmo.showX=gizmo.showY=gizmo.showZ=true;gizmo.attach(o);return}}if(window.heRecordTarget&&meshes.has(window.heRecordTarget)){gizmo.camera=camera;gizmo.setMode(transformMode||'translate');gizmo.showX=gizmo.showY=gizmo.showZ=true;gizmo.attach(meshes.get(window.heRecordTarget));return;}if(tool==='Seleccionar'&&selectionIds().length>1){const ds=data.filter(d=>selectionIds().includes(d.id)&&meshes.has(d.id));if(!ds.length)return;multiPivot.position.set(0,0,0);for(const d of ds)multiPivot.position.add(new T.Vector3(d.x,d.y,d.z));multiPivot.position.multiplyScalar(1/ds.length);multiPivot.rotation.set(0,0,0);multiPivot.scale.set(1,1,1);gizmo.camera=camera;gizmo.setMode(transformMode);gizmo.showX=gizmo.showZ=transformMode!=='rotate'||mode==='3d'&&multiMembers().every(freeRotation);gizmo.showY=mode==='3d'||transformMode==='rotate'||transformMode==='scale';gizmo.attach(multiPivot);return}if(tool!=='Seleccionar'||!meshes.has(selected)||data.find(d=>d.id===selected)?.wallId||connection(data.find(d=>d.id===selected)))return;gizmo.camera=camera;gizmo.setMode(transformMode);gizmo.showX=gizmo.showZ=transformMode!=='rotate'||mode==='3d'&&freeRotation(data.find(d=>d.id===selected));gizmo.showY=mode==='3d'||transformMode==='rotate'||transformMode==='scale';gizmo.attach(meshes.get(selected));}
+// Shift + arrastrar: crea una copia en el mismo sitio antes de que TransformControls
+// procese el pointerdown. Así el propio gizmo mueve la copia y conserva el original.
+let shiftDragClone=false;
+renderer.domElement.addEventListener('pointerdown',e=>{
+ if(!e.shiftKey||e.button!==0||e.pointerType==='touch'||shiftDragClone||
+    transformMode!=='translate'||tool!=='Seleccionar'||!gizmo.object||
+    !gizmo.axis||!['X','Y','Z','XY','XZ','YZ','XYZ'].includes(gizmo.axis)||
+    colliderEditId===selected||window.heRecordTarget||window.heTimeline?.isRecording()||
+    surfaceActive||replacementPreview)return;
+ const originals=multiMembers().filter(d=>!d.wallId&&!d.terrain&&!d.structure?.locked);
+ if(!originals.length)return;
+ const selectedIds=new Set(originals.map(d=>d.id));
+ const idMap=new Map(originals.map(d=>[d.id,uid()]));
+ checkpoint();
+ const names=new Set(data.map(d=>d.name));
+ const copies=originals.map(d=>{
+  const q=JSON.parse(JSON.stringify(d));
+  q.id=idMap.get(d.id);delete q.duplicateFamily;delete q.cloneGroup;
+  const base=(d.name||d.type).replace(/(?:\\s+copia(?:\\s+\\d+)?|\\.\\d{3,})+$/i,'');
+  let n=1;do{q.name=base+'.'+String(n++).padStart(3,'0')}while(names.has(q.name));names.add(q.name);
+  if(idMap.has(q.parentId))q.parentId=idMap.get(q.parentId);
+  else if(q.parentId&&!data.some(p=>p.id===q.parentId))delete q.parentId;
+  for(const rule of q.logic||[])for(const a of [...(rule.yes||[]),...(rule.no||[])])if(idMap.has(a.target))a.target=idMap.get(a.target);
+  return q;
+ });
+ data.push(...copies);
+ selectionSet=new Set(copies.map(d=>d.id));
+ selected=selectionAnchor=copies.at(-1).id;
+ shiftDragClone=true;
+ build();
+ attachGizmo();
+ status('Copia creada · arrastra para colocarla');
+ queueMicrotask(()=>{shiftDragClone=false});
+},true);
 gizmo.addEventListener('dragging-changed',e=>{transforming=e.value;orbit.enabled=mode==='3d'&&!e.value;if(window.heTimeline?.isRecording()){if(!e.value)window.heTimeline.capture();return}if(gizmo.object?.userData.colliderOutline){if(e.value){checkpoint();return}const d=data.find(v=>v.id===selected),o=gizmo.object;if(d){const b=o.geometry.boundingBox|| (o.geometry.computeBoundingBox(),o.geometry.boundingBox),sz=b.getSize(new T.Vector3()).multiply(o.scale).abs?.()||b.getSize(new T.Vector3()).multiply(o.scale);const patch={x:o.position.x/d.w,z:o.position.z/d.depth,y:o.position.y/d.h,h:Math.max(.01,Math.abs(sz.y)/d.h),r:Math.max(.01,Math.max(Math.abs(sz.x),Math.abs(sz.z))/2/Math.max(d.w,d.depth)),w:Math.max(.01,Math.abs(sz.x)/d.w),d:Math.max(.01,Math.abs(sz.z)/d.depth)};refreshColliders(colliderPatch(d,{colliderProfile:patch},document.getElementById('shareCollider')?.checked??false));save()}return}if(gizmo.object===multiPivot){if(e.value){checkpoint();multiDrag={center:multiPivot.position.clone(),items:multiMembers().map(d=>({d,b:{...d},root:meshes.get(d.id)}))}}else if(multiDrag){applyMulti(true);multiDrag=null;finishModelChange('Transformación guardada')}return}if(e.value){checkpoint();const d=data.find(v=>v.id===selected);scaleDragPeers=transformMode==='scale'&&d&&!d.wallId&&!d.terrain&&d.type!=='Entorno'?scalePeers(d).map(v=>({root:meshes.get(v.id)})).filter(v=>v.root):[]}else {scaleDragPeers=[];const d=data.find(v=>v.id===selected),o=gizmo.object;if(d&&o){const before={...d};d.x=o.position.x;d.y=o.position.y;d.z=o.position.z;if(transformMode==='rotate')saveEntityRotation(T,d,o.quaternion);moveChildren(data,d,before);d.w*=Math.abs(o.scale.x);d.h*=Math.abs(o.scale.y);d.depth*=Math.abs(o.scale.z);d.w=Math.max(.05,d.w);d.h=Math.max(.05,d.h);d.depth=Math.max(.05,d.depth);
 if(d.type==='Imagen'&&d.imageLock!==false&&d.imageRatio){
  if(Math.abs(o.scale.y-1)>Math.abs(o.scale.x-1))d.w=d.h*d.imageRatio;
