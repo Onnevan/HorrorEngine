@@ -56,7 +56,7 @@ import {WINDOW_FRAME_COLOR,windowGlassPanel} from './window-material.js?v=6589';
 import {isOpening,placeOpening,openingOffset} from './architecture-openings.js?v=6565';
 import {createTimeline} from './timeline.js?v=516';
 import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
-import {events,conditions,actions} from './logic.js?v=648';
+import {events,conditions,actions} from './logic.js?v=6611';
 import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6592';
 import {library,publish,localWorld,saveWorld} from './level-library.js?v=647';
 import {catalog,material,materialId,materialName,mapKeys,materialKeys,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6600';
@@ -245,7 +245,7 @@ function architectureDimensions(el,items){
  }
 }
 // Character visuals belong to the existing agent; assigning one must never enter placement mode.
-const characterSlots=[['idleClip','Reposo'],['walkClip','Caminar'],['runClip','Perseguir'],['listenClip','Escuchar'],['attackClip','Atacar']];
+import {slots as characterSlots,choices,autoAssign} from './character-actions.js?v=6611';
 function assignCharacterModel(d,model,clips){
  const changed=visualSource(d)!==model.path;
  setVisual(d,model.path,model.id);
@@ -323,19 +323,82 @@ function characterInspector(el,d){
   if(!valid())return;
   list.textContent=clips.length?clips.length+' clips en el GLB':'Este GLB no incluye animaciones. Exporta el modelo con sus acciones desde Blender.';
   if(!clips.length)return;
-  for(const [key,title] of characterSlots){
-   const label=node('label',title,list),input=node('select','',label);
+  const assign=node('button','Asignar clips por nombre',list);
+  assign.type='button';assign.title='Completa los huecos sin sustituir asignaciones válidas';
+  assign.onclick=()=>{
+   if(!valid())return;
+   checkpoint();const count=autoAssign(d,clips);
+   finishModelChange(count+' asignaciones nuevas',true);
+  };
+  const names=new Set(clips.map(c=>c.name));
+  function line(parent,title){
+   const label=node('label',title,parent);
+   Object.assign(label.style,{display:'grid',gridTemplateColumns:'minmax(75px, 42%) minmax(0, 1fr)',alignItems:'center',gap:'6px'});
+   return label;
+  }
+  function selectClip(parent,title,value,saveClip,loop=false){
+   const input=node('select','',line(parent,title));
+   input.style.cssText='width:100%;min-width:0';input.setAttribute('aria-label',title);
    input.add(new Option('Sin animación',''));
    for(const c of clips)input.add(new Option(c.name,c.name));
-   input.value=d[key]||'';
+   if(value&&!names.has(value))input.add(new Option('Falta · '+value,value));
+   input.value=value||'';input.title=value||'Sin animación';
    input.onchange=()=>{
     if(!valid())return;
-    checkpoint();d[key]=input.value;
+    checkpoint();saveClip(input.value);
     const root=meshes.get(d.id);
-    if(root){if(input.value)animationCommand(root,'clipPlay',input.value,{loop:true,fade:.15});else animationCommand(root,'clipStop')}
+    if(root){if(input.value)animationCommand(root,'clipPlay',input.value,{loop,fade:.15,restart:true});else animationCommand(root,'clipStop')}
     finishModelChange(title+' actualizado',true);
    };
   }
+  function setting(title,key,values,initial){
+   const input=node('select','',line(list,title));input.style.cssText='width:100%;min-width:0';
+   for(const [v,label] of Object.entries(values))input.add(new Option(label,v));
+   input.value=String(d[key]??initial);
+   input.onchange=()=>{if(!valid())return;checkpoint();d[key]=typeof initial==='boolean'?input.value==='true':input.value;finishModelChange(title+' actualizado',true)};
+  }
+  for(const [key,title] of characterSlots){
+   if(key==='idleClip')node('h4','Movimiento',list);
+   if(key==='hitClip')node('h4','Combate y reacciones',list);
+   selectClip(list,title,d[key],value=>{
+    d[key]=value;
+    if(key==='deathClip')d.deathMode=value?'clip':'procedural';
+   },['idleClip','walkClip','runClip','listenClip'].includes(key));
+   if(key==='landClip')setting('Salto IA','autoJump',{true:'Escalones 26–37 cm',false:'Solo lógica'},true);
+  }
+  setting('Ataques IA','attackOrder',{cycle:'En orden',random:'Aleatorio',first:'Solo el primero'},'cycle');
+  node('small','Impacto y muerte requieren «Puede recibir daño». Los ataques de IA requieren un personaje hostil.',list);
+  node('h4','Acciones personalizadas',list);
+  for(const item of d.customAnimations||[]){
+   const group=node('div','',list);group.style.cssText='border-top:1px solid #49515b;padding:8px 0';
+   const name=node('input','',line(group,'Nombre'));name.value=item.label;name.maxLength=60;
+   name.style.cssText='width:100%;min-width:0';
+   name.onchange=()=>{
+    if(!valid())return;
+    const label=name.value.trim();
+    if(!label||Object.entries(choices(d)).some(([key,title])=>key!==item.id&&title.toLowerCase()===label.toLowerCase())){
+     name.value=item.label;status('Usa un nombre único');return;
+    }
+    checkpoint();item.label=label;finishModelChange('Nombre de acción actualizado',true);
+   };
+   selectClip(group,'Clip',item.clip,value=>item.clip=value);
+   const remove=node('button','Quitar acción',group);remove.type='button';
+   remove.onclick=()=>{
+    if(!valid())return;
+    const used=data.some(o=>o.logic?.some(r=>r.motionSlot===item.id||[...(r.yes||[]),...(r.no||[])].some(a=>a.type==='characterAction'&&a.value===item.id)));
+    if(used){status('Quita antes las referencias a esta acción en Lógica');return}
+    checkpoint();d.customAnimations=d.customAnimations.filter(x=>x.id!==item.id);finishModelChange('Acción eliminada',true);
+   };
+  }
+  const add=node('button','+ Acción personalizada',list);add.type='button';
+  add.onclick=()=>{
+   if(!valid())return;
+   checkpoint();const labels=Object.values(choices(d));let i=1;
+   while(labels.includes('Acción '+i))i++;
+   (d.customAnimations??=[]).push({id:'custom-'+uid(),label:'Acción '+i,clip:''});
+   finishModelChange('Asigna un nombre y un clip a la nueva acción',true);
+  };
+  node('h4','Reproducción',list);
   const rate=node('input','',node('label','Ritmo al caminar',list));
   Object.assign(rate,{type:'number',min:.1,max:4,step:.05,value:d.walkRate??1});
   rate.onchange=()=>{if(!valid()||!rate.checkValidity()||!rate.value)return;checkpoint();d.walkRate=Number(rate.value);finishModelChange('Ritmo actualizado',true)};
@@ -366,7 +429,7 @@ function inspector(){const current=data.find(v=>v.id===selected);$('selectionNam
   finishModelChange('Repetición actualizada');
  },()=>{if(!edgeEdit)$('edgeEdit').click()});
 }
-if(d.type==='Personaje')characterInspector(el,d);if(d.type==='Ventana'&&d.wallId){windowRunPanel(el,d);if(d.windowSource){$('cloneLinked').disabled=true;return}}if(isOpening(d))profileInspector(el,d,(profile,ratio)=>{
+if(d.type==='Personaje'||d.type==='GLB'&&['idle','wander','patrol'].includes(d.navMode))characterInspector(el,d);if(d.type==='Ventana'&&d.wallId){windowRunPanel(el,d);if(d.windowSource){$('cloneLinked').disabled=true;return}}if(isOpening(d))profileInspector(el,d,(profile,ratio)=>{
  if(d.structure?.locked||data.find(o=>o.id===d.wallId)?.structure?.locked){status('El vano o la pared están bloqueados');inspector();return}
  checkpoint();d.openingProfile=profile;
  if(ratio===undefined)delete d.archRatio;else d.archRatio=ratio;
@@ -703,7 +766,7 @@ window.heSaveProject=()=>save();function save(){
 $('export').onclick=async()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await portable({version:3,objects:data,levels,post}),null,2)],{type:'application/json'}));a.download='level.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){status(e.message)}};
 $('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const v=await portable(JSON.parse(await $('file').files[0].text()),true);if(!Array.isArray(v.objects)||v.objects.some(d=>!defs[d.type]||!['x','y','z','w','h','depth','rot','color'].every(k=>Number.isFinite(d[k]))))throw Error();checkpoint();data=v.objects;loadPost(v.post);levels=v.levels||[{id:'base',name:'Planta baja',height:0}];activeLevel=levels[0].id;refreshLevels();selected=null;build()}catch{status('JSON no válido')}};
 async function openGame(url){if(leavingEditor)return;leavingEditor=true;status('Liberando GPU del editor…');renderer.setAnimationLoop(null);shutdownShelf();await settleGPU(renderer,500);editorFX?.dispose?.();editorFX=null;releaseRenderer(renderer);location.href=url}window.addEventListener('pageshow',e=>{if(e.persisted&&leavingEditor)location.reload()});
-$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6610&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
+$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6611&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
 function refreshLevels(){$('level').replaceChildren();for(const l of levels){const o=document.createElement('option');o.value=l.id;o.textContent=l.name+' · '+l.height+' m';$('level').append(o)}$('level').value=activeLevel;const h=levels.find(l=>l.id===activeLevel)?.height||0;$('targetLevel').replaceChildren();for(const l of levels.filter(l=>l.height>h)){const o=document.createElement('option');o.value=l.id;o.textContent=l.name;$('targetLevel').append(o)}top.position.y=h+30;plane.constant=-h;scene.children.find(o=>o.type==='GridHelper').position.y=h}
 $('level').onchange=()=>{activeLevel=$('level').value;selected=null;chainEnd=null;refreshLevels();build()};$('addLevel').onclick=()=>{const name=prompt('Nombre de la planta','Planta '+levels.length);if(!name)return;const raw=prompt('Cota en metros',String(Math.max(...levels.map(l=>l.height))+3));if(raw===null||!Number.isFinite(Number(raw)))return;checkpoint();activeLevel=uid();levels.push({id:activeLevel,name,height:Number(raw)});selected=null;chainEnd=null;refreshLevels();build()};
 try{const m=localWorld().scenes[localStorage.getItem('horror-active-scene')];data=structuredClone(m?.objects??JSON.parse(localStorage.getItem('horror-level')||'[]'));levels=structuredClone(m?.levels??JSON.parse(localStorage.getItem('horror-levels')||'null')??levels);activeLevel=levels[0].id}catch{}
@@ -969,7 +1032,7 @@ function recoverGPU(error){
 window.heRecoverGPU=recoverGPU;
 const editorBudget=monitor($('profileMode').closest('section'),true);
 function editorFrame(){if(textureConversionBusy||leavingEditor||gpuRetryPending||gpuStopped||document.hidden||!gate?.ready())return;const now=performance.now();profiler.begin(now);const dt=Math.min(.05,(now-navLast)/1000);navLast=now;padTick(now);tickAnimations(group,dt);profiler.mark('Animaciones e input');if(mode!=='3d'||editingText())navKeys.clear();else if(!transforming&&navKeys.size){perspective.getWorldDirection(navForward);if(!flyLook)navForward.y=0;if(navForward.lengthSq()<1e-8)navForward.set(0,0,-1);navForward.normalize();navRight.crossVectors(navForward,perspective.up).normalize();navDelta.set(0,0,0).addScaledVector(navForward,Number(navKeys.has('KeyW'))-Number(navKeys.has('KeyS'))).addScaledVector(navRight,Number(navKeys.has('KeyD'))-Number(navKeys.has('KeyA')));navDelta.y=Number(navKeys.has('KeyE'))-Number(navKeys.has('KeyQ'));if(navDelta.lengthSq()>0){navDelta.normalize().multiplyScalar(dt*(navKeys.has('ShiftLeft')||navKeys.has('ShiftRight')?15:5));perspective.position.add(navDelta);orbit.target.add(navDelta)}}if(orbit.enabled)orbit.update();for(const {d,l} of animatedLights)animateLight(T,l,d,now/1000);profiler.mark('Cámara y luces');try{vpDraw(dt);gate.submitted();profiler.mark('Envío render CPU');profiler.end();editorBudget(now,renderer,meshes,data,editorQuality.id);if(gpuAwaitFrame){gpuAwaitFrame=false;recovery.style.display='none';status('GPU: render recuperado en modo ligero (modelos visibles; sin efectos ni sombras).')}}catch(e){if(!recoverGPU(e)){renderer.setAnimationLoop(null);console.error('Render del editor',e);assetError((isGPUFault(e)?'GPU: ':'Editor: ')+String(e?.message||e)+' · Render detenido. Intenta modo seguro o guarda y recarga.')}}}watchDevice(renderer);renderer.setAnimationLoop(editorFrame);
-let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6610&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
+let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6611&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
 
 const customModels=[];try{customModels.push(...JSON.parse(localStorage.getItem('horror-custom-models')||'[]'))}catch{}
 const libraryModels=registerAssets([...(catalog.models||[]),...customModels]);let chosenAsset=null;
@@ -1430,11 +1493,27 @@ $('structuralEdit').onclick=structuralPanel({getObjects:()=>data,getLevels:()=>l
 $('structureGroups').onclick=structureUI({objects:()=>data,selected:()=>selected,level:()=>activeLevel,commit:next=>{checkpoint();data=next;build()},select:id=>{selected=id;activeLevel=data.find(d=>d.id===id)?.level||'base';refreshLevels();build()},status,resize:()=>$('structuralEdit').click()});
 
 function inventoryObjectOptions(){const opts={'':'Por nombre (compatible)'};for(const d of data.filter(isPickup))opts[d.id]=d.name+' · '+(d.item||d.name);try{for(const scene of Object.values(localWorld().scenes||{}))for(const d of scene.objects||[])if(isPickup(d)&&!opts[d.id])opts[d.id]=scene.name+' / '+d.name+' · '+(d.item||d.name)}catch{}return opts}
-function renderLogic(){queueMicrotask(()=>timelineRefresh());const el=$('logicRules');if(!el)return;el.replaceChildren();const d=data.find(v=>v.id===selected);$('logicObject').textContent=d?.name||'Selecciona un objeto en la escena';if(!d)return;function field(parent,label,value,opts,change){const l=document.createElement('label'),i=document.createElement(opts?'select':'input');l.textContent=label;if(opts)for(const [v,n] of Object.entries(opts)){const o=document.createElement('option');o.value=v;o.textContent=n;i.append(o)}i.value=value??'';i.onchange=()=>{checkpoint();change(i.value);renderLogic()};l.append(i);parent.append(l)}function button(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{checkpoint();fn();renderLogic()};parent.append(b)}for(const [idx,r] of (d.logic||[]).entries()){const box=document.createElement('div');box.className='logicRule';el.append(box);field(box,'Evento',r.event,events,v=>{if(r.event==='pickup'&&d.type==='GLB'&&d.pickupEnabled==null&&isPickup(d))d.pickupEnabled=true;r.event=v;if(v==='pickup'&&d.type==='GLB'&&!d.terrain&&!d.wallId&&(!d.navMode||d.navMode==='off'))d.pickupEnabled=true});if(r.event==='pickup'){const note=document.createElement('small');note.textContent=isPickup(d)?'Al recoger se añade «'+inventoryName(d)+'» automáticamente. No hace falta Añadir inventario para el mismo objeto; se ignoran los nombres equivalentes.':'Este tipo de objeto no está marcado como recogible.';box.append(note)}field(box,'Condición',r.condition,conditions,v=>r.condition=v);if(['has','selected'].includes(r.condition)){field(box,'Objeto del inventario',r.value,null,v=>r.value=v);field(box,'Objeto concreto',r.itemId||'',inventoryObjectOptions(),v=>r.itemId=v)}else if(r.condition!=='always')field(box,['fearAbove','aggressionAbove','curiosityAbove','chance'].includes(r.condition)?'Umbral (%)':'Variable',r.value,null,v=>r.value=v);field(box,'Una vez',String(!!r.once),{false:'Repetir',true:'Una vez'},v=>r.once=v==='true');for(const branch of ['yes','no']){const h=document.createElement('b');h.textContent=branch==='yes'?'↓ Si se cumple':'↓ Si no se cumple';box.append(h);const list=r[branch]??=[];for(const [i,a] of list.entries()){const row=document.createElement('div');row.className='logicAction';box.append(row);field(row,'Acción',a.type,actions,v=>a.type=v);if(['open','close','toggle','light','show','hide','move','clipPlay','clipStop','clipPause','clipResume','clipReverse','clipSeek','clipSpeed'].includes(a.type))field(row,'Destino',a.target||'',{'':'Este objeto',...Object.fromEntries(data.map(x=>[x.id,x.name]))},v=>a.target=v);if(['listen','resumePatrol','aiFlee','aiChase','aiInvestigate','aiIdle','aiResume'].includes(a.type)){
+function renderLogic(){queueMicrotask(()=>timelineRefresh());const el=$('logicRules');if(!el)return;el.replaceChildren();const d=data.find(v=>v.id===selected);$('logicObject').textContent=d?.name||'Selecciona un objeto en la escena';if(!d)return;function field(parent,label,value,opts,change){const l=document.createElement('label'),i=document.createElement(opts?'select':'input');l.textContent=label;if(opts)for(const [v,n] of Object.entries(opts)){const o=document.createElement('option');o.value=v;o.textContent=n;i.append(o)}i.value=value??'';i.onchange=()=>{checkpoint();change(i.value);renderLogic()};l.append(i);parent.append(l)}function button(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{checkpoint();fn();renderLogic()};parent.append(b)}for(const [idx,r] of (d.logic||[]).entries()){const box=document.createElement('div');box.className='logicRule';el.append(box);field(box,'Evento',r.event,events,v=>{if(r.event==='pickup'&&d.type==='GLB'&&d.pickupEnabled==null&&isPickup(d))d.pickupEnabled=true;r.event=v;delete r.motionSlot;if(v==='pickup'&&d.type==='GLB'&&!d.terrain&&!d.wallId&&(!d.navMode||d.navMode==='off'))d.pickupEnabled=true});if(['motionStart','motionEnd','attackStart'].includes(r.event)){
+ const options=choices(d);
+ if(r.event==='attackStart')for(const k of Object.keys(options))if(!['attackClip','attack2Clip','attack3Clip'].includes(k))delete options[k];
+ field(box,'Acción de personaje',r.motionSlot||'',{'':'Cualquiera',...options},v=>r.motionSlot=v);
+}if(r.event==='pickup'){const note=document.createElement('small');note.textContent=isPickup(d)?'Al recoger se añade «'+inventoryName(d)+'» automáticamente. No hace falta Añadir inventario para el mismo objeto; se ignoran los nombres equivalentes.':'Este tipo de objeto no está marcado como recogible.';box.append(note)}field(box,'Condición',r.condition,conditions,v=>r.condition=v);if(['has','selected'].includes(r.condition)){field(box,'Objeto del inventario',r.value,null,v=>r.value=v);field(box,'Objeto concreto',r.itemId||'',inventoryObjectOptions(),v=>r.itemId=v)}else if(r.condition!=='always')field(box,['fearAbove','aggressionAbove','curiosityAbove','chance'].includes(r.condition)?'Umbral (%)':'Variable',r.value,null,v=>r.value=v);field(box,'Una vez',String(!!r.once),{false:'Repetir',true:'Una vez'},v=>r.once=v==='true');for(const branch of ['yes','no']){const h=document.createElement('b');h.textContent=branch==='yes'?'↓ Si se cumple':'↓ Si no se cumple';box.append(h);const list=r[branch]??=[];for(const [i,a] of list.entries()){const row=document.createElement('div');row.className='logicAction';box.append(row);field(row,'Acción',a.type,actions,v=>a.type=v);if(['open','close','toggle','light','show','hide','move','clipPlay','clipStop','clipPause','clipResume','clipReverse','clipSeek','clipSpeed'].includes(a.type))field(row,'Destino',a.target||'',{'':'Este objeto',...Object.fromEntries(data.map(x=>[x.id,x.name]))},v=>a.target=v);if(['listen','resumePatrol','aiFlee','aiChase','aiInvestigate','aiIdle','aiResume'].includes(a.type)){
  field(row,'Personaje',a.target||'',{'':'Este objeto',...Object.fromEntries(data.filter(x=>['Personaje','Enfermera'].includes(x.type)||x.type==='GLB'&&x.navMode&&x.navMode!=='off').map(x=>[x.id,x.name]))},v=>a.target=v);
  if(a.type==='listen')field(row,'Segundos',a.value||3.4,null,v=>a.value=Math.max(.5,Math.min(60,Number(v)||3.4)));
 }
-if(a.type==='drop')field(row,'Recogible de destino',a.target||'',{'':'Este objeto',...Object.fromEntries(data.filter(isPickup).map(x=>[x.id,x.name+' · '+inventoryName(x)]))},v=>a.target=v);if(['soundPlay','soundStop'].includes(a.type))field(row,'Sonido',a.target||'',{'':'Este objeto',...Object.fromEntries(data.filter(x=>x.type==='Sonido').map(x=>[x.id,x.name]))},v=>a.target=v);
+if(a.type==='drop')field(row,'Recogible de destino',a.target||'',{'':'Este objeto',...Object.fromEntries(data.filter(isPickup).map(x=>[x.id,x.name+' · '+inventoryName(x)]))},v=>a.target=v);if(['characterAction','characterStop'].includes(a.type)){
+ const candidates=data.filter(x=>['Personaje','Enfermera'].includes(x.type)||x.type==='GLB'&&['idle','wander','patrol'].includes(x.navMode));
+ field(row,'Personaje',a.target||'',{'':'Este objeto',...Object.fromEntries(candidates.map(x=>[x.id,x.name]))},v=>{a.target=v;a.value=''});
+ if(a.type==='characterAction'){
+  const dest=data.find(x=>x.id===(a.target||d.id));
+  const options=choices(dest);
+  field(row,'Movimiento',a.value||'',{'':'Seleccionar acción',...options},v=>a.value=v);
+  field(row,'Repetición',String(!!a.loop),{false:'Una vez',true:'Hasta detener'},v=>a.loop=v==='true');
+  field(row,'Velocidad',a.speed??1,null,v=>a.speed=Math.max(.01,Number(v)||1));
+  field(row,'Mezcla (s)',a.fade??.15,null,v=>a.fade=Math.max(0,Number(v)||0));
+  const note=document.createElement('small');note.textContent='Reproduce el gesto sin aplicar daño. La IA retoma el control al finalizar.';row.append(note);
+ }
+}if(['soundPlay','soundStop'].includes(a.type))field(row,'Sonido',a.target||'',{'':'Este objeto',...Object.fromEntries(data.filter(x=>x.type==='Sonido').map(x=>[x.id,x.name]))},v=>a.target=v);
 if(['clipSeek','clipSpeed'].includes(a.type))field(row,a.type==='clipSeek'?'Tiempo (s)':'Velocidad',a.value??1,null,v=>a.value=v);if(['clipPlay','clipReverse'].includes(a.type)){field(row,'Collider del objeto',a.collision||'keep',{'keep':'Mantener','start':'Desactivar al empezar','end':'Desactivar al finalizar'},v=>a.collision=v);field(row,'Último fotograma',String(a.hold!==false),{'true':'Mantener','false':'Restaurar'},v=>a.hold=v==='true');const target=data.find(x=>x.id===(a.target||d.id));if(target&&visualSource(target))assetClips(visualSource(target)).then(clips=>{if(row.isConnected)field(row,'Clip',a.value,{'':'Elegir animación',...Object.fromEntries(clips.map(c=>[c.name,c.name+' · '+c.duration.toFixed(2)+' s']))},v=>a.value=v)}).catch(console.warn);field(row,'Bucle',String(!!a.loop),{'false':'Una vez','true':'Repetir'},v=>a.loop=v==='true');field(row,'Velocidad',a.speed??1,null,v=>a.speed=Math.max(.01,Number(v)||1));field(row,'Mezcla (s)',a.fade??.2,null,v=>a.fade=Math.max(0,Number(v)||0))}if(['message','give','take','equip','set','clear','move','wait'].includes(a.type))field(row,({message:'Mensaje',give:'Objeto',take:'Objeto',equip:'Objeto del inventario',set:'Variable',clear:'Variable',move:'Delta Y (m)',wait:'Segundos'})[a.type],a.value,null,v=>a.value=v);button(row,'Quitar acción',()=>list.splice(i,1))}button(box,'+ Acción',()=>list.push({type:'message',value:''}))}button(box,'Eliminar regla',()=>{if(r.event==='pickup'&&d.type==='GLB'&&d.pickupEnabled==null&&isPickup(d))d.pickupEnabled=true;d.logic.splice(idx,1)})}button(el,'+ Nuevo evento',()=>{(d.logic??=[]).push({event:d.type==='Trigger'?'enter':'interact',condition:'always',value:'',yes:[{type:'message',value:'Hola'}],no:[]})});if(d.type==='Trigger'&&d.logic?.some(r=>r.event==='stay'))field(el,'Permanencia (s)',d.triggerDelay??1,null,v=>d.triggerDelay=Math.max(0,Number(v)||0));if(d.type!=='Trigger'&&d.logic?.some(r=>['enter','exit','stay'].includes(r.event)))field(el,'Radio trigger (m)',d.triggerRadius||1.5,null,v=>d.triggerRadius=Math.max(.1,Number(v)||1.5))}
 renderLogic();
 
@@ -1487,7 +1566,7 @@ function worldUI(){window.heWorldReady=true;window.heLoadScene=id=>action(async(
 $('worldSave').onclick=()=>action(async()=>{const id=$('worldId').value.trim();if(!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('ID: letras minúsculas, números, guiones');const w=localWorld();if(w.scenes[id]&&!confirm('¿Actualizar mapa '+id+'?'))return;w.scenes[id]={name:$('worldName').value.trim()||id,objects:structuredClone(data),levels:structuredClone(levels),post:structuredClone(post)};w.initial ||=id;saveWorld(w);activeSceneId=id;localStorage.setItem('horror-active-scene',id);worldUI();$('worldMaps').value=id;status('Mapa local guardado')});
 $('worldOpen').onclick=()=>action(async()=>activateScene($('worldMaps').value));
 $('worldInitial').onclick=()=>action(async()=>{const w=localWorld();if(!w.scenes[$('worldMaps').value])return;w.initial=$('worldMaps').value;saveWorld(w);worldUI()});
-$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6610&world=local&level='+encodeURIComponent(id))}};
+$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6611&world=local&level='+encodeURIComponent(id))}};
 $('worldPortal').onclick=()=>{choose('Portal');status('Coloca portal en el visor')};worldUI();
 $('worldNew').onclick=()=>action(async()=>{const name=prompt('Nombre de la nueva escena');if(!name?.trim())return;if(!activeSceneId&&data.length&&!adoptDraft())return;persistActiveScene();const w=localWorld(),id=crypto.randomUUID();w.scenes[id]={name:name.trim(),objects:[],levels:[{id:'base',name:'Planta 0',height:0}],post:{player:{lampItem:'Linterna',lampStartOwned:false}}};w.initial ||=id;saveWorld(w);activateScene(id);showTab(3)});
 $('worldRename').onclick=()=>action(async()=>{const w=localWorld(),m=w.scenes[activeSceneId];if(!m)return;const n=prompt('Nombre de escena',m.name);if(!n?.trim())return;m.name=n.trim();saveWorld(w);$('worldName').value=m.name;worldUI()});

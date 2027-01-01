@@ -200,7 +200,7 @@ function makeController(model,clips){
  function play(name,opts={}){
   const clip=byName.get(name);if(!clip)return false;
   const rate=Math.max(.01,Number(opts.speed??1)||1)*(opts.reverse?-1:1);
-  if(current?.getClip()===clip&&opts.loop&&mode==='loop'&&current.isRunning()){
+  if(current?.getClip()===clip&&opts.loop&&!opts.restart&&mode==='loop'&&current.isRunning()){
    layers.get(current).rate=rate;return true;
   }
   const next=layer(clip,opts.loop,opts.reverse,true);

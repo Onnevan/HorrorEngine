@@ -1,3 +1,4 @@
+import {actionPlayer,nextAttack} from './character-actions.js?v=6611';
 // Lazy, multi-level square navigation cells. Heights are support surfaces, not body centres.
 const size=.32, step=.37;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -132,6 +133,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
 export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify,visible=()=>true,event=()=>{},onDeath=()=>{}}){
+ const motion=actionPlayer(animate,event);
  const meshes=new Map(),agents=[],points=objects.filter(d=>d.type==='NavPoint');
  const hidden=id=>roots.get(id)?.visible===false;
  for(const d of objects.filter(isAgent)){
@@ -146,6 +148,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   for(const a of agents){a.path=[];a.search=null;a.wait=0;a.speed=0;a.unplaced=false}
  }
  function state(a,moving){
+  if(a.animation||a.killed)return;
   const d=a.d,chase=a.hostileState==='chase',listen=a.listen>0&&d.listenClip;
   const clip=listen||(moving?(chase?(d.runClip||d.walkClip):d.walkClip):d.idleClip);
   const ratio=moving&&!listen?Math.round(100*Math.max(0,a.speed||0)/Math.max(.01,d.navSpeed??1.25))/100:0;
@@ -172,7 +175,7 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  function command(id,mode){const a=agents.find(a=>a.d.id===id);if(!a)return;a.override=mode==='aiResume'?null:mode;a.path=[];a.search=null;a.wait=0;}
  function pose(dt,player,noise,playerFoot=player.y-1.65){
   for(const a of nurses){
-   if(a.killed||!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
+   if(a.killed||a.animation&&!a.animation.attack||!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
    const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
    const hears=!!noise&&Math.abs(noise.y-(p.y-(a.d.navFootOffset??a.d.h/2)))<1.6&&Math.hypot(noise.x-p.x,noise.z-p.z)<(a.d.hearing??5);
    a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const tracking=a.hostileState==='chase'||a.hostileState==='search';const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??(a.d.hostile==='yes'?12:0))&&(tracking||Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360)&&visible(a,player);if(sees)a.lastStimulus={x:player.x,y:playerFoot,z:player.z};else if(hears)a.lastStimulus={x:noise.x,y:noise.y,z:noise.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
@@ -180,14 +183,24 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     const d=a.d,foot=p.y-(d.navFootOffset??d.h/2),dist=Math.hypot(dx,dz),sameFloor=Math.abs(playerFoot-foot)<.65;
     if(a.hostileState==='attack'){
      const delta=a.attackYaw-a.root.rotation.y,turn=Math.atan2(Math.sin(delta),Math.cos(delta)),limit=(d.navTurnSpeed??180)*Math.PI/180*Math.min(.05,dt);if(Number.isFinite(turn)){const next=a.root.rotation.y+Math.max(-limit,Math.min(limit,turn));if(a.mesh.bodyOverlap(p.x,foot,p.z,next,d)<=a.mesh.bodyOverlap(p.x,foot,p.z,a.root.rotation.y,d)+1e-5)a.root.rotation.y=next}a.attackTime+=dt;
-     if(a.attackTime>=(d.attackDelay??.65)){if(sameFloor&&dist<=(d.attackRange??1.2)+.25&&visible(a,player)){if(onDeath(d)!==false){a.dead=true;event('playerDead',d.id)}else{a.hostileState='chase';a.clip=null;a.attackTime=0;a.wait=0}}else{a.hostileState='chase';a.clip=null;a.wait=0}}
+     if(!a.attackApplied&&a.attackTime>=(d.attackDelay??.65)){
+      a.attackApplied=true;
+      if(sameFloor&&dist<=(d.attackRange??1.2)+.25&&visible(a,player)&&onDeath(d)!==false){
+       a.dead=true;event('playerDead',d.id);
+      }
+     }
+     if(a.attackApplied&&!a.animation&&!a.dead){
+      a.hostileState='chase';a.clip=null;a.attackTime=0;a.wait=0;
+     }
      continue;
     }
     if(a.sees){a.lostTime=0;if(a.hostileState!=='chase'){a.hostileState='chase';a.path=[];a.search=null;a.wait=0;a.listen=0;event('chaseStart',d.id)}a.memory=d.searchSeconds??6;a.target={x:player.x,y:playerFoot,z:player.z}}
     else if(a.hostileState==='chase'){a.lostTime=(a.lostTime??0)+dt;if(a.lostTime>1.5){a.hostileState='search';event('chaseEnd',d.id)}}
     if(!a.sees&&a.hears&&noise&&a.hostileState!=='chase'&&a.heardNoise!==noise){a.heardNoise=noise;const fresh=a.hostileState!=='search';a.hostileState='search';a.memory=d.searchSeconds??6;a.target={...a.lastStimulus};a.listen=0;if(fresh){a.path=[];a.search=null;a.wait=0;a.repath=0;event('investigateStart',d.id)}}
     if(a.hostileState==='search'){a.memory-=dt;if(a.memory<=0){a.hostileState=null;a.target=null;a.path=[];a.search=null;a.wait=0}}
-    if(a.hostileState==='chase'&&sameFloor&&dist<=(d.attackRange??1.2)&&visible(a,player)){a.hostileState='attack';a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.attackYaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;animate(a.root,d.attackClip,1,false);event('attackStart',d.id);continue}
+    if(a.hostileState==='chase'&&sameFloor&&dist<=(d.attackRange??1.2)&&visible(a,player)){a.hostileState='attack';a.attackApplied=false;a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.attackYaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;const key=nextAttack(a);
+     if(key)motion.play(a,key,{attack:true,priority:1});
+     event('attackStart',d.id,key);continue}
     if(a.hostileState==='chase'||a.hostileState==='search'){a.repath=(a.repath??0)-dt;if(a.repath<=0&&(!a.search)&&(!a.path.length||!a.routeTarget||distance(a.target,a.routeTarget)>.65)){a.repath=.65;a.path=[];a.wait=0}}
    }
    if(a.listen>0&&hears){
@@ -199,14 +212,14 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  }
  let signature='',cursor=0;
  function actorOverlap(x,y,z,r,h,ignore=null){let overlap=0;for(const a of agents){if(a===ignore||a.killed||!a.root.visible)continue;const p=a.root.position,foot=p.y-(a.d.navFootOffset??a.d.h/2);if(y+h<=foot||y>=foot+a.height)continue;overlap+=Math.max(0,r+a.physicalRadius-Math.hypot(x-p.x,z-p.z));}return overlap}
- function shove(id,dx,dz,strength){const a=agents.find(a=>a.d.id===id),len=Math.hypot(dx,dz);if(!a?.ready||a.killed||a.dead||!a.root.visible||a.d.pushable===false||len<.001)return false;const speed=Math.min(3,Math.max(.15,strength/Math.max(20,Number(a.d.physicsMass)||70)));a.shove={x:dx/len*speed,z:dz/len*speed,time:.42};a.path=[];a.search=null;a.speed=0;a.wait=0;a.clip=null;if(a.hostileState==='attack'){a.hostileState='chase';a.attackTime=0}state(a,false);return true}
+ function shove(id,dx,dz,strength){const a=agents.find(a=>a.d.id===id),len=Math.hypot(dx,dz);if(!a?.ready||a.animation||a.killed||a.dead||!a.root.visible||a.d.pushable===false||len<.001)return false;const speed=Math.min(3,Math.max(.15,strength/Math.max(20,Number(a.d.physicsMass)||70)));a.shove={x:dx/len*speed,z:dz/len*speed,time:.42};a.path=[];a.search=null;a.speed=0;a.wait=0;a.clip=null;if(a.hostileState==='attack'){a.hostileState='chase';a.attackTime=0}state(a,false);return true}
  function tick(dt,playerBody=null){
   if(!agents.length)return;
   const doors=[...opened].join('|');if(doors!==signature){signature=doors;reset()}
   const deadline=performance.now()+2;
   for(let i=0;i<agents.length;i++){
    const a=agents[(i+cursor)%agents.length],{root,d,mesh}=a,p=root.position;
-   if(a.killed||!root.visible||a.unplaced)continue;
+   if(a.killed||a.animation&&!a.animation.moving||!root.visible||a.unplaced)continue;
    if(!a.ready){
     const start=mesh.nearest(a.home,.65);
     if(!start){a.unplaced=true;if(!a.warned)notify('Sin suelo navegable para '+d.name+' · revisa altura de apoyo y radio de navegación ('+(d.navClearance??Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45))).toFixed(2)+' m)');a.warned=true;state(a,false);continue}
@@ -257,7 +270,11 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     if((fraction>0||remaining>Math.PI/6)&&(sweptBlocked||mesh.bodyOverlap(nx,foot,nz,root.rotation.y,d)>Math.max(1e-5,mesh.bodyOverlap(p.x,p.y-(d.navFootOffset??d.h/2),p.z,root.rotation.y,d)-1e-6)||mesh.blocked(nx,foot,nz)||!mesh.heights(nx,nz).some(h=>Math.abs(h-foot)<step))){
      blocked=true;a.speed=0;a.hit={x:nx,y:foot,z:nz};a.blockReason=mesh.bodyBlocked(nx,foot,nz,root.rotation.y,d)?'Collider volumétrico':mesh.blocked(nx,foot,nz)?'Radio de navegación':'Sin apoyo';a.blockedFor=(a.blockedFor??0)+frame;
      if(a.blockedFor>.35){a.path=[];a.search=null;a.wait=.35;a.blockedFor=0;mesh.clear()}
-    }else{a.blockedFor=0;a.hit=null;a.blockReason='';if(fraction>0){p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
+    }else{a.blockedFor=0;a.hit=null;a.blockReason='';if(fraction>0){
+     if(!a.animation&&d.jumpClip&&d.autoJump!==false&&dy>=.26&&dy<=step&&Math.hypot(dx,dz)<=.55&&a.jumpNode!==n){
+      a.jumpNode=n;motion.play(a,'jumpClip',{priority:1,moving:true});
+     }
+     p.set(nx,ny,nz);moved=true;if(fraction===1)a.path.shift()}}
    }
    if(blocked){state(a,false);continue}
    state(a,moved||turning||a.path.length>0);
@@ -268,5 +285,5 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
   }
   cursor=(cursor+1)%agents.length;
  }
- return {tick,reset,agents,meshes,listen,pose,condition,command,actorOverlap,shove};
+ return {tick,reset,agents,motion,meshes,listen,pose,condition,command,actorOverlap,shove};
 }
