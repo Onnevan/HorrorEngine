@@ -150,7 +150,42 @@ export function releaseAssetTree(root,discard=false){root?.traverse(o=>{o.userDa
 export function isManagedResource(r){return pool.isManaged(r)}
 export async function assetStats(src){const g=await pool.get(src);return {...modelCost(g.scene),original:g.heOriginalCost,clips:g.animations.map(a=>a.name)}}
 export async function assetSize(src){const g=await pool.get(src);return visualBounds(g.scene).getSize(new T.Vector3())}
-export async function fittedAsset(d,isCurrent=()=>true){if(!isCurrent())return null;const src=visualSource(d),g=await pool.get(src);if(!isCurrent())return null;const model=clone(g.scene);const wrapper=new T.Group(),orientation=new T.Group();wrapper.add(orientation);orientation.add(model);const angles=d.visual?.rotation||[0,0,0];orientation.rotation.set(...[0,1,2].map(i=>T.MathUtils.degToRad(Number(angles[i])||0)));const bounds=visualBounds(orientation),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());orientation.position.sub(center);const visualScale=Math.max(.01,Math.min(10,Number(d.visualScale)||1));const sx=d.w/Math.max(.001,size.x),sy=d.h/Math.max(.001,size.y),sz=d.depth/Math.max(.001,size.z),fit=d.moduleArray?'stretch':d.visual?.fit||'stretch';if(fit==='height'){wrapper.scale.setScalar(sy*visualScale);wrapper.position.y=d.h*(visualScale-1)/2}else if(fit==='bridge'){orientation.position.set(0,0,0);wrapper.scale.setScalar(visualScale)}else if(fit==='contain'||fit==='original'){const k=fit==='original'?1:Math.min(sx,sy,sz);wrapper.scale.setScalar(k*visualScale);wrapper.position.y=(size.y*k*visualScale-d.h)/2}else wrapper.scale.set(sx,sy,sz).multiplyScalar(visualScale);hideHelpers(model);model.traverse(n=>{if(n.isSkinnedMesh)n.frustumCulled=false});if(d.navMode&&d.navMode!=='off')wrapper.position.y=d.navVisualOffset??0;if(g.animations.length){const controller=makeController(model,g.animations);wrapper.userData.animationController=controller;if(d.navInPlace!==false&&(d.type==='Personaje'||d.type==='Enfermera'||['idle','wander','patrol'].includes(d.navMode))){let bone=d.navBone?model.getObjectByName(d.navBone):null;if(!bone?.isBone)model.traverse(o=>{if(!bone&&o.isBone&&/^(root|rootmotion|root_motion|motion|hips|pelvis|mixamorighips)$/i.test(o.name.replace(/[:_ ]/g,'')))bone=o});if(bone?.isBone){const v=new T.Vector3(),base=model.position.clone();wrapper.updateWorldMatrix(true,true);const anchor=orientation.worldToLocal(bone.getWorldPosition(v)).clone();const tick=controller.tick.bind(controller);controller.tick=dt=>{model.position.copy(base);tick(dt);model.position.x=base.x;model.position.z=base.z;wrapper.updateWorldMatrix(true,true);const p=orientation.worldToLocal(bone.getWorldPosition(v));model.position.x=base.x+anchor.x-p.x;model.position.z=base.z+anchor.z-p.z}}}}if(d.moduleArray&&(g.animations.length||!repeatModel(T,wrapper,d)))wrapper.userData.arrayUnsupported=true;
+async function fittedAssembly(d,isCurrent){
+ const a=d.parametricAssembly,components=a?.components||{};
+ const roles=['base','shaft','capital'];
+ if(roles.some(role=>!components[role]?.src))throw Error('El ensamblaje necesita basa, fuste y capitel.');
+ const wrapper=new T.Group();wrapper.userData.parametricAssembly=true;
+ const loaded=[];
+ for(const role of roles){
+  const src=components[role].src,g=await pool.get(src);
+  if(!isCurrent()){pool.releaseTree(wrapper);return null}
+  const model=clone(g.scene),bounds=visualBounds(model),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+  if(size.y<.001)throw Error('El componente '+role+' no tiene altura válida.');
+  model.position.x-=center.x;model.position.z-=center.z;model.position.y-=bounds.min.y;
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+  pool.retain(src,model);wrapper.add(model);loaded.push({role,src,model,size});
+ }
+ const base=loaded.find(v=>v.role==='base'),shaft=loaded.find(v=>v.role==='shaft'),capital=loaded.find(v=>v.role==='capital');
+ const total=Math.max(.2,Math.min(30,Number(a.height)||Number(d.h)||4));
+ const available=total-base.size.y-capital.size.y;
+ if(available<.05){pool.releaseTree(wrapper);throw Error('La altura total debe superar la suma de la basa y el capitel.')}
+ base.model.position.y=0;
+ if(components.shaft.mode==='repeat'){
+  const count=Math.max(1,Math.min(128,Math.round(available/shaft.size.y))),segment=available/count;
+  shaft.model.visible=false;
+  for(let i=0;i<count;i++){
+   const part=clone(shaft.model);part.visible=true;part.scale.y=segment/shaft.size.y;part.position.y=base.size.y+i*segment;
+   part.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+   pool.retain(shaft.src,part);wrapper.add(part);
+  }
+ }else{
+  shaft.model.scale.y=available/shaft.size.y;shaft.model.position.y=base.size.y;
+ }
+ capital.model.position.y=base.size.y+available;
+ wrapper.userData.assemblyDimensions={height:total,base:base.size.y,shaft:available,capital:capital.size.y};
+ return wrapper;
+}
+export async function fittedAsset(d,isCurrent=()=>true){if(d.parametricAssembly)return fittedAssembly(d,isCurrent);if(!isCurrent())return null;const src=visualSource(d),g=await pool.get(src);if(!isCurrent())return null;const model=clone(g.scene);const wrapper=new T.Group(),orientation=new T.Group();wrapper.add(orientation);orientation.add(model);const angles=d.visual?.rotation||[0,0,0];orientation.rotation.set(...[0,1,2].map(i=>T.MathUtils.degToRad(Number(angles[i])||0)));const bounds=visualBounds(orientation),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());orientation.position.sub(center);const visualScale=Math.max(.01,Math.min(10,Number(d.visualScale)||1));const sx=d.w/Math.max(.001,size.x),sy=d.h/Math.max(.001,size.y),sz=d.depth/Math.max(.001,size.z),fit=d.moduleArray?'stretch':d.visual?.fit||'stretch';if(fit==='height'){wrapper.scale.setScalar(sy*visualScale);wrapper.position.y=d.h*(visualScale-1)/2}else if(fit==='bridge'){orientation.position.set(0,0,0);wrapper.scale.setScalar(visualScale)}else if(fit==='contain'||fit==='original'){const k=fit==='original'?1:Math.min(sx,sy,sz);wrapper.scale.setScalar(k*visualScale);wrapper.position.y=(size.y*k*visualScale-d.h)/2}else wrapper.scale.set(sx,sy,sz).multiplyScalar(visualScale);hideHelpers(model);model.traverse(n=>{if(n.isSkinnedMesh)n.frustumCulled=false});if(d.navMode&&d.navMode!=='off')wrapper.position.y=d.navVisualOffset??0;if(g.animations.length){const controller=makeController(model,g.animations);wrapper.userData.animationController=controller;if(d.navInPlace!==false&&(d.type==='Personaje'||d.type==='Enfermera'||['idle','wander','patrol'].includes(d.navMode))){let bone=d.navBone?model.getObjectByName(d.navBone):null;if(!bone?.isBone)model.traverse(o=>{if(!bone&&o.isBone&&/^(root|rootmotion|root_motion|motion|hips|pelvis|mixamorighips)$/i.test(o.name.replace(/[:_ ]/g,'')))bone=o});if(bone?.isBone){const v=new T.Vector3(),base=model.position.clone();wrapper.updateWorldMatrix(true,true);const anchor=orientation.worldToLocal(bone.getWorldPosition(v)).clone();const tick=controller.tick.bind(controller);controller.tick=dt=>{model.position.copy(base);tick(dt);model.position.x=base.x;model.position.z=base.z;wrapper.updateWorldMatrix(true,true);const p=orientation.worldToLocal(bone.getWorldPosition(v));model.position.x=base.x+anchor.x-p.x;model.position.z=base.z+anchor.z-p.z}}}}if(d.moduleArray&&(g.animations.length||!repeatModel(T,wrapper,d)))wrapper.userData.arrayUnsupported=true;
  pool.retain(src,wrapper);return wrapper}
 
 export async function fittedPreviewAsset(d,isCurrent=()=>true){
