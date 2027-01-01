@@ -123,6 +123,18 @@ export function materialPanel(el,d,change,users=1,objects=[]){
  for(const [key,name] of choices)select.add(new Option('Personalizada · '+name,key));
  select.value=id;select.onchange=()=>change('material',select.value);
  title.append(node('b','MATERIAL'),select);head.append(preview,title);panel.append(head);el.append(panel);const shared=node('div',`${materialName(d)||'Sin textura'} · ${users} usuarios`);panel.append(shared);if(id){const duplicate=node('button','Duplicar material');duplicate.onclick=()=>{const name=prompt('Nombre del nuevo material',materialName(d)+' copia');if(name?.trim())change('materialName',name.trim())};panel.append(duplicate)}
+ if(d.type==='Pared'){
+  const sideTitle=node('b','MATERIALES POR LADO');panel.append(sideTitle);
+  const choices=['',...Object.keys(catalog.materials)];
+  for(const [key,labelText] of [['front','Cara A (+Z)'],['back','Cara B (−Z)']]){
+   const row=node('label',labelText),selectSide=node('select');
+   for(const value of choices)selectSide.add(new Option(value.replaceAll('_',' ')||'Heredar material general',value));
+   selectSide.value=d.wallMaterials?.[key]||'';
+   selectSide.onchange=()=>change(key==='front'?'wallMaterialFront':'wallMaterialBack',selectSide.value);
+   row.append(selectSide);panel.append(row);
+  }
+  const note=node('small','Las dos caras pueden tener materiales distintos. Los cantos y el espesor conservan el material general.');panel.append(note);
+ }
  const upload=node('button','Albedo · elegir textura…');upload.type='button';
  upload.onclick=()=>pickImage(info=>{
   if(!panel.isConnected)return;
