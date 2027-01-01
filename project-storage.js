@@ -1,5 +1,5 @@
 import {driveRef,verifyPublic} from './drive-demo.js?v=6569';
-import {isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6551';
+import {isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6598';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
 const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','he-prefabs-v1','horror-themes-v1'];
@@ -44,11 +44,11 @@ export async function embed(p,linked=false){
  return mapStrings(structuredClone(p),async url=>{
   const drive=driveRef(url);if(!drive&&!url.startsWith(prefix)&&!url.startsWith('blob:')&&!isModelRef(url)&&!isTextureRef(url))return url;
   if(!cache.has(url)){
-   if(drive&&linked&&!p.media?.[url]?.startsWith('audio/')){await verifyPublic(url);cache.set(url,url);return url}
+   if(drive&&linked&&!p.media?.[url]?.startsWith('audio/')&&!p.media?.[url]?.startsWith('image/')&&!/\.(png|jpe?g|webp)(?:#|$)/i.test(url)){await verifyPublic(url);cache.set(url,url);return url}
    const [bytes,type]=await bytesOf(url,!!drive||isModelRef(url)||isTextureRef(url));
    if(drive&&drive.hash!==await digest(bytes))throw Error('Archivo de Drive modificado');
    if(url.startsWith(prefix)&&url.slice(prefix.length, prefix.length+64)!==await digest(bytes))throw Error('Hash incorrecto '+url);
-   cache.set(url,linked&&url.startsWith(prefix)&&!(p.media?.[url]||type).startsWith('audio/')?url:'data:'+(p.media?.[url]||type)+';base64,'+b64(bytes));
+   cache.set(url,linked&&url.startsWith(prefix)&&!/^(audio|image)\//.test(p.media?.[url]||type)?url:'data:'+(p.media?.[url]||type)+';base64,'+b64(bytes));
   }
   return cache.get(url);
  });
@@ -112,6 +112,20 @@ export async function remote(token,state){
  }
  return normalize(path===manifest?p:{version:1,storage:{'horror-world':p}});
 }
+export async function verifyResources(project,progress=()=>{},remoteOnly=false){
+ const refs=new Map();
+ function walk(v,path){if(typeof v==='string'){if(isModelRef(v)||isTextureRef(v)||driveRef(v)||v.startsWith(prefix)||/^(blob|data):/.test(v)){if(!refs.has(v))refs.set(v,[]);refs.get(v).push(path)}}else if(v&&typeof v==='object')for(const k of Object.keys(v))walk(v[k],path+'.'+k)}
+ walk(project.storage,'storage');
+ const report={checkedAt:new Date().toISOString(),total:refs.size,ok:0,errors:[],resources:[]};let i=0;
+ for(const [url,paths] of refs){progress('Verificando recurso '+(++i)+'/'+refs.size);const item={reference:url.startsWith('data:')?url.slice(0,40)+'…':url,paths};try{
+ if(remoteOnly&&(isModelRef(url)||isTextureRef(url)||url.startsWith('blob:')))throw Error('Referencia local en proyecto remoto');
+ const [bytes,type]=await bytesOf(url,true);if(!bytes.length)throw Error('Recurso vacío');
+ const hash=await digest(bytes),expected=isModelRef(url)||isTextureRef(url)?url.split(':')[1]:driveRef(url)?.hash|| (url.startsWith(prefix)?url.slice(prefix.length,prefix.length+64):null);
+ if(expected&&expected!==hash)throw Error('SHA-256 no coincide');
+ Object.assign(item,{hash,type,bytes:bytes.length,status:'ok'});report.ok++;
+ }catch(e){item.status='error';item.error=e.message;report.errors.push(item)}report.resources.push(item);await new Promise(r=>setTimeout(r,0))}
+ return report;
+}
 export async function upload(project,token,progress,expected,drive=null,previous=null){
  if(!token||!expected)throw Error('Falta autenticación o versión base');
  const req=client(token),{head,base,files,version}=await inspect(token);
@@ -137,6 +151,7 @@ export async function upload(project,token,progress,expected,drive=null,previous
   if(!/^(blob|data):/.test(url)&&!isModelRef(url)&&!isTextureRef(url))return url;
   if(seen.has(url))return seen.get(url);
   const [bytes,type]=await bytesOf(url,!!drive),hash=await digest(bytes);
+  if((isModelRef(url)||isTextureRef(url))&&url.split(':')[1]!==hash)throw Error('Recurso local dañado '+url);
   const ext=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','model/gltf+json':'gltf','audio/wav':'wav','audio/ogg':'ogg','audio/mpeg':'mp3','audio/mp4':'m4a','audio/flac':'flac','audio/aac':'aac'})[type.split(';')[0]]||'glb';
   const name=hash+'.'+ext,path='projects/assets/'+name;
   if(drive&&!files.has(path)){
