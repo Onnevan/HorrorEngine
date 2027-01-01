@@ -197,7 +197,8 @@ async function fittedAssembly(d,isCurrent){
   const shaftTopAfter=components.shaft.mode==='repeat'?baseSeat+available:baseSeat+available;
   const capBottom=socket(capital.model,['SOCKET_BOTTOM','SOCKET_BOTTOM_CAPITAL','SOCKET_CAPITAL_BOTTOM']);
   capital.model.position.y=shaftTopAfter-(capBottom?.y??0);
-  wrapper.position.y=-total/2;
+  // Assembly entity origin is the column foot/base plane, matching placement on floors.
+  wrapper.position.y=0;
   wrapper.userData.assemblyDimensions={height:total,base:baseSeat,shaft:available,capital:capital.size.y-capitalSeat,sockets:{base:!!baseTop,shaftBottom:!!shaftBottom,shaftTop:!!shaftTop,capitalBottom:!!capitalBottom}};
   return wrapper;
  }catch(error){pool.releaseTree(wrapper);throw error}
