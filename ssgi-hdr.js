@@ -384,8 +384,15 @@ class SSGINode extends TempNode {
 		if(signature!==this._historySignature||!temporal)this._historyReady=false;
 		this._historySignature=signature;
 		if(temporal){this._history.setSize(size.width,size.height);this._spatialTarget.setSize(size.width,size.height);for(const t of this._moments)t.setSize(size.width,size.height);this._historyValid.value=this._historyReady?1:0;this._reproject.value.multiplyMatrices(this._previousViewProjection,this._camera.matrixWorld);this._previousFromCurrent.value.multiplyMatrices(this._previousView,this._camera.matrixWorld);}
-		renderer.setRenderTarget( (filtering||temporal) ? this._filterTargets[0] : this._ssgiRenderTarget );
 		if(filtering||temporal){for(const target of this._filterTargets)target.setSize(size.width,size.height);}
+		// Allocate and clear both history sides before any shader samples them.
+		if(temporal&&!this._historyReady){
+			this._historyIndex=0;
+			for(const target of [this._history,this._filterTargets[1],...this._moments]){
+				renderer.setRenderTarget(target);renderer.clear(true,false,false);
+			}
+		}
+		renderer.setRenderTarget( (filtering||temporal) ? this._filterTargets[0] : this._ssgiRenderTarget );
 		_quadMesh.render( renderer );
 		this.filterCPU=0;
 		if(filtering){const start=performance.now();for(let i=0;i<2;i++){_quadMesh.material=this._filterMaterials[i];_quadMesh.name=i?'GI bilateral Y':'GI bilateral X';renderer.setRenderTarget(i?this._ssgiRenderTarget:this._filterTargets[1]);_quadMesh.render(renderer);}this.filterCPU=performance.now()-start;}
