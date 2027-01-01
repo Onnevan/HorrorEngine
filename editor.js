@@ -675,7 +675,7 @@ gizmo.addEventListener('dragging-changed',e=>{
   button('Instancia de recurso compartido','Transformación y lógica propias; referencia el mismo recurso gráfico y comparte geometría/materiales mediante la caché de modelos.','instance',true);
   button('Clon vinculado','Comparte las propiedades visuales sincronizadas con el original.','linked');
   const cancel=document.createElement('button');cancel.textContent='Cancelar copia';cancel.style.cssText='margin-top:8px;padding:8px 12px;background:transparent;border:1px solid #596575;border-radius:7px;color:#e8edf3;cursor:pointer';
-  cancel.onclick=()=>{checkpoint();const ids=new Set(pending.copies.map(d=>d.id));data=data.filter(d=>!ids.has(d.id));selected=pending.originals[0]?.id||null;selectionSet=new Set(pending.originals.map(d=>d.id));selected=selectionAnchor=selected;close();build();save();status('Copia cancelada')};
+  cancel.onclick=()=>{if(history.length)history.pop();const ids=new Set(pending.copies.map(d=>d.id));data=data.filter(d=>!ids.has(d.id));selected=selectionAnchor=pending.originals[0]?.id||null;selectionSet=new Set(pending.originals.map(d=>d.id));close();build();save();status('Copia cancelada')};
   panel.append(cancel);overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)cancel.click()});document.body.append(overlay);
  },0);
 });
