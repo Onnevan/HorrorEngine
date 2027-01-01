@@ -160,11 +160,15 @@ async function fittedAssembly(d,isCurrent){
   const src=components[role].src,g=await pool.get(src);
   if(!isCurrent()){pool.releaseTree(wrapper);return null}
   if(g.animations?.length){pool.releaseTree(wrapper);throw Error('Los ensamblajes arquitectónicos requieren GLB estáticos: '+role+' contiene animaciones.')}
-  const model=clone(g.scene),bounds=visualBounds(model),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+  // Isolate each GLB in a holder and normalize the measured mesh bounds,
+  // rather than relying on arbitrary object origins exported from Blender.
+  const model=clone(g.scene),holder=new T.Group();holder.add(model);
+  holder.updateMatrixWorld(true);
+  const bounds=visualBounds(holder),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
   if(size.y<.001){pool.releaseTree(wrapper);throw Error('El componente '+role+' no tiene altura válida.')}
-  model.position.x-=center.x;model.position.z-=center.z;model.position.y-=bounds.min.y;
-  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
-  pool.retain(src,model);wrapper.add(model);loaded.push({role,src,model,size});
+  holder.position.set(-center.x,-bounds.min.y,-center.z);
+  holder.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+  pool.retain(src,holder);wrapper.add(holder);loaded.push({role,src,model:holder,size});
  }
  const base=loaded.find(v=>v.role==='base'),shaft=loaded.find(v=>v.role==='shaft'),capital=loaded.find(v=>v.role==='capital');
  const total=Math.max(.2,Math.min(30,Number(a.height)||Number(d.h)||4));
