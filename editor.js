@@ -2,6 +2,7 @@ import {transformBar,contactCorners,faceNormal,contactPose} from './transform-ba
 import {windowInspector,releaseArray,unlinkDeletedWindows,syncWindowArrays} from './window-array.js?v=6595';
 import {addTrim,trimInspector} from './wall-trim.js?v=6594';
 import {arrayInspector} from './module-array.js?v=6592';
+import {parametricAssemblyInspector} from './parametric-assemblies.js?v=1';
 import {archMasonry,profileInspector} from './opening-profiles.js?v=6589';
 import {curved,shell,resizeWalls,wallVector} from './curved-roofs.js?v=6584';
 import {labelGLB,readLink,linkedTarget} from './bridge-link.js?v=6583';
@@ -422,7 +423,7 @@ function inspector(){const current=data.find(v=>v.id===selected);$('selectionNam
   },chooseClip,audition,status,libraryModels);
   return;
  }
- const d=data.find(v=>v.id===selected);if(!d){el.textContent='Selecciona un objeto en el visor o en Escena.';return}if(d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&(d.moduleArray||(!isPickup(d)&&(!d.navMode||d.navMode==='off')))){
+ const d=data.find(v=>v.id===selected);if(!d){el.textContent='Selecciona un objeto en el visor o en Escena.';return}if(d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&!d.navMode||d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&d.parametricAssembly){parametricAssemblyInspector(el,d,libraryModels,a=>{checkpoint();if(a){d.parametricAssembly=a;d.h=a.height}else delete d.parametricAssembly;finishModelChange(a?'Ensamblaje paramétrico actualizado':'Ensamblaje eliminado')})}if(d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&(d.moduleArray||(!isPickup(d)&&(!d.navMode||d.navMode==='off')))){
  arrayInspector(el,d,a=>{
   checkpoint();
   if(a)d.moduleArray=a;else delete d.moduleArray;
