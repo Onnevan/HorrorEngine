@@ -159,8 +159,9 @@ async function fittedAssembly(d,isCurrent){
  for(const role of roles){
   const src=components[role].src,g=await pool.get(src);
   if(!isCurrent()){pool.releaseTree(wrapper);return null}
+  if(g.animations?.length){pool.releaseTree(wrapper);throw Error('Los ensamblajes arquitectónicos requieren GLB estáticos: '+role+' contiene animaciones.')}
   const model=clone(g.scene),bounds=visualBounds(model),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
-  if(size.y<.001)throw Error('El componente '+role+' no tiene altura válida.');
+  if(size.y<.001){pool.releaseTree(wrapper);throw Error('El componente '+role+' no tiene altura válida.')}
   model.position.x-=center.x;model.position.z-=center.z;model.position.y-=bounds.min.y;
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
   pool.retain(src,model);wrapper.add(model);loaded.push({role,src,model,size});
