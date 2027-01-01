@@ -17,7 +17,8 @@ const all=[d,{...d,id:'b',src:'shared'},{...d,id:'c',src:'shared'},{...d,id:'d',
 let release=0,active=0;
 const st=scenery(all,{x:0,z:0},o=>o.src,async()=>({userData:{}}),()=>{},()=>release++,()=>false);
 assert.deepEqual(all.map(st.has),[true,false,false,false]);
-st.bind(d,{userData:{},add(){active++},remove(){active--}},null);
+st.bind(d,{parent:{},userData:{},add(){active++},remove(){active--}},null);
+st.initialReady(d);
 const tick=async(t,x)=>{st.tick(t,{x,z:0},100,()=>{});await new Promise(r=>setImmediate(r))};
 await tick(1,0);assert.equal(active,0);await tick(300,150);assert.equal(active,1);
 await tick(600,85);assert.equal(active,1);await tick(900,0);assert.equal(release,1);

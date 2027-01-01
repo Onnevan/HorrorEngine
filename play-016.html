@@ -110,12 +110,12 @@ import {collectSceneAudio} from './audio-preload.js?v=6572';
 import {imagePlane} from './image-plane.js?v=599';
 import {filterLight,filterSky,setSoftness} from './soft-shadows.js?v=597';
 import * as skyTSL from 'three/tsl';
-import {shadowBudget,bakeSky} from './shadow-budget.js?v=6527';
+import {shadowBudget,bakeSky,shadowSlots} from './shadow-budget.js?v=6635';
 import {createProfiler} from './profiler.js?v=650';
 import {createBenchmark} from './benchmark.js?v=3';
 import {createRenderer,createGI} from './rendering-016.js?v=6606';
 import {isGPUFault,settleGPU,disposeGPUResources,waitGPUReady,releaseRenderer,isStalledGPU,gameRestartURL,frameGate} from './gpu-recovery.js?v=6560';
-import {materialId,material as fullMaterial,materialName,materialKeys,catalog,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6600';
+import {materialId,material as fullMaterial,materialName,materialKeys,catalog,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6635';
 import {adaptiveUI} from './performance-budget.js?v=6527';
 import {scenery} from './scenery-stream.js?v=6574';
 import {stagedMaterials,refinementClock} from './progressive-boot.js?v=6574';
@@ -125,7 +125,7 @@ import {builtIn,visualSource,isPickup,inventoryName,samePickupName} from './enti
 import {wallParts,floorParts,connection,addConnection,local} from './architecture.js?v=5';import {slabGeometries,staticArchitectureIds} from './slab-surfaces.js?v=6570';import * as T from 'three';import {staticBatch,staticInstances} from './static-batch.js?v=650';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const gpuJournalKey='he-gpu-journal-v1';
 function gpuJournalRead(){try{return JSON.parse(localStorage.getItem(gpuJournalKey)||'[]')}catch{return []}}
-function gpuJournal(stage,detail={}){try{const rows=gpuJournalRead();rows.push({time:new Date().toISOString(),stage,version:'0.66.33',safe:new URLSearchParams(location.search).get('safe')==='1',...detail});localStorage.setItem(gpuJournalKey,JSON.stringify(rows.slice(-100)))}catch{}}
+function gpuJournal(stage,detail={}){try{const rows=gpuJournalRead();rows.push({time:new Date().toISOString(),stage,version:'0.66.35',safe:new URLSearchParams(location.search).get('safe')==='1',...detail});localStorage.setItem(gpuJournalKey,JSON.stringify(rows.slice(-100)))}catch{}}
 gpuJournal('Inicio de página',{retry:new URLSearchParams(location.search).get('bootRetry')==='1'});
 const startup=startupProfiler();window.heGameStarted=false;window.heGameBootRestarting=false;const bootParams=new URLSearchParams(location.search);
 const labCases=['base','shadows','particles','fog','post','gi','gi-temporal','ssr','aa','combined'];
@@ -503,7 +503,7 @@ const shadowManager=shadowBudget(T,scene,camera,lamp,!dualSky?singleSky:{install
  const farNode=skyTSL.shadow(far,far.shadow);
  light.shadow.shadowNode=skyTSL.mix(nearNode,farNode,blend);
  return scale;
-}});
+}},shadowSlots(renderer.backend?.device?.limits,!!outside));
 const skyWidthControl=$('skyShadowWidth');
 if(ipadMobile)skyWidthControl.value=String(ipadPreset.width);else if(touchSky&&!dualSky)skyWidthControl.value='64';
 try{const savedWidth=localStorage.getItem('heSkyShadowWidth');if(['0','24','40','64'].includes(savedWidth))skyWidthControl.value=savedWidth}catch{}
@@ -530,7 +530,7 @@ if(singleSky.baked){
  skyWidthControl.value='0';shadowManager.setSkyWidth(0);
  $('dualSkyStatus').textContent=retryBoot?'Reinicio de GPU · cobertura completa':'Mapa estático no disponible · cobertura completa';
 }
-shadowRefresh=()=>shadowManager.invalidate();const batchControl=document.createElement('button');batchControl.style.position='static';batchControl.textContent='Arquitectura: '+(architectureBatch?.stats||'sin lotes');batchControl.onclick=()=>{architectureBatch?.disable();batchControl.textContent='Arquitectura sin agrupar';batchControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(batchControl);const instanceControl=document.createElement('button');instanceControl.style.position='static';const instanceLabel=()=>{if(!instanceControl.disabled)instanceControl.textContent='Instancing: '+(instanceBatch?.stats||'sin lotes')};instanceLabel();instanceControl.onclick=()=>{instanceBatch?.disable();instanceControl.textContent='Instancing desactivado';instanceControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(instanceControl);const physicsInfo=document.createElement('div');$('graphics').append(physicsInfo);physicsInfo.textContent='Físicas: '+physics.stats();const profiler=createProfiler(renderer,'Juego · 0.66.33',()=>roots,()=>scene,()=>objects,shadowManager);
+shadowRefresh=()=>shadowManager.invalidate();const batchControl=document.createElement('button');batchControl.style.position='static';batchControl.textContent='Arquitectura: '+(architectureBatch?.stats||'sin lotes');batchControl.onclick=()=>{architectureBatch?.disable();batchControl.textContent='Arquitectura sin agrupar';batchControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(batchControl);const instanceControl=document.createElement('button');instanceControl.style.position='static';const instanceLabel=()=>{if(!instanceControl.disabled)instanceControl.textContent='Instancing: '+(instanceBatch?.stats||'sin lotes')};instanceLabel();instanceControl.onclick=()=>{instanceBatch?.disable();instanceControl.textContent='Instancing desactivado';instanceControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(instanceControl);const physicsInfo=document.createElement('div');$('graphics').append(physicsInfo);physicsInfo.textContent='Físicas: '+physics.stats();const profiler=createProfiler(renderer,'Juego · 0.66.35',()=>roots,()=>scene,()=>objects,shadowManager);
 let frozen=false,freezeTime=0,disabledControls=[];
 function freezeBenchmark(value){
  if(value===frozen)return;
@@ -723,7 +723,7 @@ function beginGameplay(){if(labActive){if(startupReduced||!renderer.backend?.dev
  if((startupReduced||!fx&&!refining)&&!document.getElementById('lightRenderNotice')){
   const notice=document.createElement('button');
   notice.style.cssText='position:fixed;top:12px;right:auto;bottom:auto;left:50%;transform:translateX(-50%);z-index:9999;background:#331e12;color:white;padding:10px;width:min(78vw,540px);height:auto;overflow-wrap:anywhere';
-  notice.textContent=(startupReduced?'0.66.33 · WebGL 2 · Sombras y efectos desactivados':'Postprocesado no disponible · '+fxError)+' · Reiniciar con efectos';
+  notice.textContent=(startupReduced?'0.66.35 · WebGL 2 · Sombras y efectos desactivados':'Postprocesado no disponible · '+fxError)+' · Reiniciar con efectos';
   notice.onclick=()=>{if(!confirm('¿Reiniciar la escena con efectos? Se perderá el progreso de esta partida.'))return;const u=new URL(location.href);u.searchParams.delete('safe');u.searchParams.set('bootRetry','1');location.replace(u.href)};
   document.body.append(notice);
  }

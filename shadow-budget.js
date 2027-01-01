@@ -1,6 +1,13 @@
 // Conservative shadow cache: moving casters invalidate only lights within reach.
 // Periodic full refresh catches external visibility, material and topology changes.
-export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
+// Reserve albedo, normal, packed AO/roughness and one renderer binding.
+// A second sky depth texture (baked or dynamic) also shares the fragment stage.
+export function shadowSlots(limits,secondSky=false){
+ if(!limits)return Infinity;
+ const slots=Math.min(limits.maxSampledTexturesPerShaderStage??16,limits.maxSamplersPerShaderStage??16);
+ return Math.max(0,slots-4-Number(secondSky));
+}
+export function shadowBudget(T,scene,camera,flashlight,skyFade=null,maxMaps=Infinity){
  const lights=[],casters=[],state=new WeakMap(),previous=new WeakMap();
  const q=new T.Vector3(),target=new T.Vector3();let mode='balanced',scan=-Infinity,stats='',dirty=true;
  // Shift only the orthographic projection. The celestial direction and depth range stay fixed.
@@ -78,7 +85,7 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
  },get stats(){return stats},tick(now,cap=Infinity,pressure=0){
   if(now-scan>1000){
    refresh(now);
-   if(Number.isFinite(cap)){
+   if(Number.isFinite(cap)||lights.length>maxMaps){
     const score=l=>l===flashlight?-2:l.isDirectionalLight?-1:q.setFromMatrixPosition(l.matrixWorld).distanceToSquared(camera.position);
     lights.sort((a,b)=>score(a)*(a.castShadow?.75:1)-score(b)*(b.castShadow?.75:1));
    }
@@ -93,12 +100,16 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
    if(!dirty&&v&&(changed||deform)){const a=bounds(o,matrix);if(a)moving.push(a);else dirty=true}
    if(changed){if(old){old.matrix.copy(matrix);old.visible=v;old.count=count}else previous.set(o,{visible:v,matrix:matrix.clone(),count})}
   }
-  let active=0,updates=0,dynamicCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];
+  let bound=0,active=0,updates=0,dynamicCount=0;for(let i=0;i<lights.length;i++){const l=lights[i];
    const s=state.get(l);
    // Only eligible lights consume the budget. Keep cached maps for reuse.
    const inactive=!visible(l)||l.intensity===0||(l===flashlight&&l.userData.lampActive===false);
    // Keep the spotlight shader variant warm without rendering its map while off.
+   if(bound>=maxMaps||(lights.length>maxMaps&&inactive&&l!==flashlight)){
+    l.castShadow=false;continue;
+   }
    if(l===flashlight&&inactive&&mode!=='full'){
+    bound++;
     l.castShadow=true;l.shadow.autoUpdate=false;
     // Keep a valid depth texture for newly visible materials, even at zero power.
     l.shadow.needsUpdate=!l.shadow.map?.depthTexture;
@@ -108,6 +119,7 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null){
     if(l.castShadow)l.castShadow=false;
     continue;
    }
+   bound++;
    if(!l.castShadow){l.castShadow=true;s.last=-Infinity}
    if(!visible(l))continue;if(l===flashlight&&l.userData.lampActive===false){l.shadow.autoUpdate=false;continue}
    active++;q.setFromMatrixPosition(l.matrixWorld);if(l.target)l.target.getWorldPosition(target);else target.set(0,0,0);

@@ -2,7 +2,7 @@ import {textureURL,isTextureRef} from './model-storage.js?v=6598';
 import {stochasticAtlas} from './stochastic-texture.js?v=1';
 import {configureShadow,spotAngle} from './shadow-quality.js?v=1';
 import * as T from 'three';
-import {procedural,woodProfiles,finishes} from './pbr.js?v=6580';
+import {procedural,woodProfiles,finishes} from './pbr.js?v=6635';
 export const catalog=await fetch('./assets/catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catálogo no disponible');return r.json()});
 try{const r=await fetch('./assets/texture-pack-v2.json',{cache:'no-cache'});if(r.ok){const pack=await r.json();for(const [id,m] of Object.entries(pack.materials||{}))catalog.materials[id]={...catalog.materials[id],...m}}}catch(e){console.warn('Texture pack unavailable',e)}
 for(const name of Object.keys(woodProfiles))for(const finish of ['madera','listones']){
@@ -87,11 +87,13 @@ export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.pr
   x:(base?.offset.x??0)+(Number(d.textureOffsetX)||0),y:(base?.offset.y??0)+(Number(d.textureOffsetY)||0),cx:base?.center.x??0,cy:base?.center.y??0,
   rotation:base?.rotation??0,channel:base?.channel??0,stochastic};
  const photo=(path,color=false,normal=false)=>tex(path,color,uv,normal);
- const p={};
+ const p={},copies=new Map();
  for(const [slot,t] of Object.entries(source)){
   if(slot==='bumpMap'&&source.normalMap)continue;
   if((slot==='normalMap'&&d.textureNormal)||(slot==='roughnessMap'&&d.textureRoughness))continue;
-  p[slot]=proceduralCopy(t,uv,slot==='normalMap')
+  // A second clone would allocate another shader binding even with identical pixels.
+  if(!copies.has(t))copies.set(t,proceduralCopy(t,uv,slot==='normalMap'));
+  p[slot]=copies.get(t)
  }
  const normal=photo(d.textureNormal||m?.normal,false,true)||p.normalMap;
  const strength=d.materialNormal??(d.textureNormal?1:m?.normalStrength??.65);
