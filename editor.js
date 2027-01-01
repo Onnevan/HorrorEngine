@@ -11,7 +11,7 @@ import {freeRotation,applyEntityRotation,entityQuaternion,saveEntityRotation} fr
 import {createPlacementSession,createPlacedGLB} from './asset-placement.js?v=6567';
 var lastBudgetScene;
 import {monitor} from './performance-budget.js?v=654';
-import {trimModels,releaseAssetTree,isManagedResource,modelMemoryReport,configureModelRenderer,readModelBinary,fittedPreviewAsset} from './model-assets.js?v=6593';
+import {trimModels,releaseAssetTree,isManagedResource,modelMemoryReport,configureModelRenderer,readModelBinary,fittedPreviewAsset} from './model-assets.js?v=6595';
 import {formatMiB,modelCostLabel} from './model-resources.js?v=6562';
 import {compound,proxyBoxes,defaultTolerance,preview} from './compound-collider.js?v=6567';
 import {versionOf,updateGroup} from './asset-review.js?v=6538';
