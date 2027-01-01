@@ -99,7 +99,22 @@ export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.pr
  const blend=!!alphaMap&&cutoff===0;
  const result=new T.MeshStandardMaterial({color:id==='sanatorium'?0xffffff:(d.materialTint??(m?0xffffff:d.color)),roughness:d.materialRoughness??(d.textureRoughness||m?.roughnessMap||p.roughnessMap?1:m?.roughness??.85),map:photo(m?.map,true)||p.map,normalMap:normal||null,normalScale:new T.Vector2(strength,d.textureNormal&&d.textureNormalDX?-strength:strength),roughnessMap:photo(d.textureRoughness||m?.roughnessMap,false)||p.roughnessMap||null,bumpMap:normal?null:photo(m?.height,false)||p.bumpMap||null,bumpScale:m?.bumpScale??.025,aoMap:photo(m?.ao,false)||p.aoMap||null,aoMapIntensity:.65,metalness:d.materialMetalness??m?.metalness??0,metalnessMap:photo(m?.metalnessMap,false),alphaMap,alphaTest:cutoff,transparent:blend,opacity:1,depthWrite:!blend});result.name=materialName(d);sharedMaterials.set(key,result);return result}
 export function box(w,h,d){const g=new T.BoxGeometry(w,h,d),uv=g.attributes.uv;for(let i=0;i<24;i++){const f=Math.floor(i/4),a=f<2?d:w,b=f<2?h:f<4?d:h;uv.setXY(i,uv.getX(i)*a,uv.getY(i)*b)}return g}
-export function wallBox(d,p){const g=box(p.w,p.h,d.depth);if(materialId(d)==='sanatorium'){const uv=g.attributes.uv;for(let i=0;i<24;i++)if(Math.floor(i/4)!==2&&Math.floor(i/4)!==3)uv.setY(i,uv.getY(i)+p.y+(d.h-p.h)/2);uv.needsUpdate=true}return g}
+export function wallBox(d,p){
+ const g=box(p.w,p.h,d.depth),pos=g.attributes.position,norm=g.attributes.normal,uv=g.attributes.uv;
+ // UVs in wall-local metric space, not fragment-local space. Every block
+ // around a door/window therefore samples the same continuous wall texture.
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i)+p.x+d.w/2;
+  const y=pos.getY(i)+p.y+d.h/2;
+  const z=pos.getZ(i)+d.depth/2;
+  const nx=Math.abs(norm.getX(i)),ny=Math.abs(norm.getY(i)),nz=Math.abs(norm.getZ(i));
+  if(nz>=nx&&nz>=ny)uv.setXY(i,x,y);       // front/back: wall width × height
+  else if(nx>=ny)uv.setXY(i,z,y);          // jambs and end faces: depth × height
+  else uv.setXY(i,x,z);                    // lintels/sills: width × depth
+ }
+ uv.needsUpdate=true;
+ return g
+}
 export function shadows(root){root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}})}
 export function setupRenderer(r){r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1}
 export function light(d,root){const l=d.lightType==='sun'?new T.DirectionalLight(d.color,d.intensity??1):d.lightType==='spot'?new T.SpotLight(d.color,d.intensity??35,d.range??8,spotAngle(d.angle),.5,2):new T.PointLight(d.color,d.intensity??35,d.range??8,2);l.castShadow=d.shadows!==false;if(!l.isDirectionalLight)configureShadow(l,d.range);else{l.shadow.bias=-.0002;l.shadow.normalBias=.025;const size=Math.max(5,d.sunExtent??40);Object.assign(l.shadow.camera,{left:-size,right:size,top:size,bottom:-size,near:.1,far:Math.max(100,size*4)});l.shadow.camera.updateProjectionMatrix();l.shadow.mapSize.set(1024,1024)}root.add(l);if(l.isSpotLight||l.isDirectionalLight){l.target.position.set(0,-Math.cos((d.tilt??0)*Math.PI/180),-Math.sin((d.tilt??0)*Math.PI/180));root.add(l.target)}return l}
