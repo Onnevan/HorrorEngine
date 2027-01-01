@@ -1,4 +1,4 @@
-import {driveRef,readWithDrive} from './drive-demo.js?v=6569';
+import {driveRef,readWithDrive} from './drive-demo.js?v=6613';
 import {storeModel,isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6598';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
@@ -64,6 +64,17 @@ async function readAsset(url,publicOnly=false){
   if(round<2)await new Promise(resolve=>setTimeout(resolve,500*2**round));
  }
  throw Error(name+' · '+failures.join(' · '));
+}
+// A project save verifies bytes as the owner. Public releases additionally require anonymous access.
+export async function verifyDriveWrite(url,size,hash,publicOnly=false){
+ const ref=driveRef(url);
+ if(!ref||ref.hash!==hash)throw Error('Referencia de Drive incoherente');
+ const [bytes]=await readAsset(url,publicOnly);
+ if(bytes.length!==size)throw Error('Tamaño incorrecto en Drive: '+hash.slice(0,12));
+}
+export function usesDrive(value){
+ if(typeof value==='string')return !!driveRef(value);
+ return !!value&&typeof value==='object'&&Object.keys(value).some(k=>usesDrive(value[k]));
 }
 export async function embed(p,linked=false,progress=()=>{}){
  const cache=new Map(),copy=structuredClone(p);
@@ -158,12 +169,24 @@ export async function verifyResources(project,progress=()=>{},remoteOnly=false){
  }catch(e){item.status='error';item.error=e.message;report.errors.push(item)}report.resources.push(item);await new Promise(r=>setTimeout(r,0))}
  return report;
 }
-export async function upload(project,token,progress,expected,drive=null,previous=null){
+export async function upload(project,token,progress,expected,drive=null,previous=null,publicOnly=false,audit=null){
  if(!token||!expected)throw Error('Falta autenticación o versión base');
  const req=client(token),{head,base,files,version}=await inspect(token);
  if(expected!==version)throw Error('La nube cambió. Exporta una copia y revisa las escenas.');
  const p=normalize(structuredClone(project)),seen=new Map(),pending=new Map(),tree=[];
  p.media={};
+ const checked=new Set();
+ if(!publicOnly)for(const item of audit?.resources||[]){
+  const ref=driveRef(item.reference);
+  if(ref&&item.status==='ok'&&item.hash===ref.hash&&item.bytes>0)checked.add(item.reference);
+ }
+ async function verifyExisting(url){
+  if(checked.has(url))return;
+  if(!publicOnly)await drive?.ensure?.();
+  progress((publicOnly?'Verificando acceso público · ':'Verificando Drive · ')+driveRef(url).hash.slice(0,12));
+  await readAsset(url,publicOnly);
+  checked.add(url);
+ }
  const published=new Map();
  for(const url of Object.keys(previous?.media||{})){
   const ref=driveRef(url);
@@ -171,8 +194,8 @@ export async function upload(project,token,progress,expected,drive=null,previous
  }
  await mapStrings(p.storage,async url=>{
   if(driveRef(url)){
-   if(!seen.has(url)){await readAsset(url,true);seen.set(url,url)}
-   if(project.media?.[url])p.media[url]=project.media[url];
+   if(!seen.has(url)){await verifyExisting(url);seen.set(url,url)}
+   if(project.media?.[url]||previous?.media?.[url])p.media[url]=project.media?.[url]||previous.media[url];
    return url
   }
   if(url.startsWith(prefix)){
@@ -189,10 +212,8 @@ export async function upload(project,token,progress,expected,drive=null,previous
   if(drive&&!files.has(path)){
    const existing=published.get(name);
    if(existing){
-    try{
-     await readAsset(existing,true);
-     seen.set(url,existing);seen.set(existing,existing);p.media[existing]=type;return existing;
-    }catch{/* An inaccessible published resource must be uploaded again. */}
+    await verifyExisting(existing);
+    seen.set(url,existing);seen.set(existing,existing);p.media[existing]=type;return existing;
    }
    progress('Drive · '+name.slice(0,10)+' · '+(bytes.length/1048576).toFixed(1)+' MiB');
    const ref=await drive(name,bytes,type,progress);

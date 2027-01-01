@@ -92,7 +92,7 @@ export async function verifyPublic(url,size,hash){
   await wait(600*(i+1))
  }
 }
-export function driveWriter(key){
+export function driveWriter(key,verify=verifyPublic){
  let folder;
  const seen=new Map();
  return async function put(name,bytes,type,progress){
@@ -110,8 +110,8 @@ export function driveWriter(key){
   const api=root+'/'+encodeURIComponent(f.id),permissions=(await json(api+'/permissions?fields=permissions(type,role)')).permissions||[];
   if(!permissions.some(p=>p.type==='anyone'&&p.role==='reader'))await json(api+'/permissions',{type:'anyone',role:'reader',allowFileDiscovery:false});
   const url=api+'?alt=media&key='+encodeURIComponent(key)+'#'+name;
-  progress('Verificando descarga pública · '+name.slice(0,10));
-  await verifyPublic(url,bytes.length,hash);
+  progress('Verificando archivo de Drive · '+name.slice(0,10));
+  await verify(url,bytes.length,hash);
   seen.set(name,url);return url
  }
 }
@@ -150,7 +150,7 @@ export function setupDrive(){
  }
  const ready=()=>!!activeAuth(config.client);
  function refresh(){
-  el('heStorage').textContent=config.enabled?'GitHub + Drive · '+(ready()?'Conectado':'Se autorizará si hay recursos nuevos'):'Solo GitHub';
+  el('heStorage').textContent=config.enabled?'GitHub + Drive · '+(ready()?'Conectado':'Se autorizará al verificar o subir recursos'):'Solo GitHub';
   el('heDrive').textContent=config.enabled?'Gestionar Google Drive':'Configurar Google Drive'
  }
  function open(){
@@ -201,11 +201,11 @@ export function setupDrive(){
   if(!config.enabled)return null;
   if(!ready()){open();return false}
   return driveWriter(config.key)
- },prepareWriter(){
+ },prepareWriter(verify){
   refresh();
   if(!config.enabled)return null;
   let put;
-  return async (...args)=>{
+  async function ensure(){
   if(!ready()){
    el('heStorage').textContent='Esperando autorización de Google…';
    try{
@@ -215,7 +215,12 @@ export function setupDrive(){
     if(!ready())throw Error('Google no ha autorizado el guardado.');
    }finally{refresh()}
   }
-  try{return await (put??=driveWriter(config.key))(...args)}finally{refresh()}
   }
+  const write=async (...args)=>{
+   await ensure();
+   try{return await (put??=driveWriter(config.key,verify))(...args)}finally{refresh()}
+  };
+  write.ensure=ensure;
+  return write;
  }}
 }
