@@ -182,6 +182,7 @@ async function fittedAssembly(d,isCurrent){
   shaft.model.scale.y=available/shaft.size.y;shaft.model.position.y=base.size.y;
  }
  capital.model.position.y=base.size.y+available;
+ wrapper.position.y=-total/2;
  wrapper.userData.assemblyDimensions={height:total,base:base.size.y,shaft:available,capital:capital.size.y};
  return wrapper;
 }
