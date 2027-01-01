@@ -22,9 +22,10 @@ function client(token){
   throw Error(['GitHub '+r.status,method+' '+path,msg,hint,r.headers.get('x-github-request-id')].filter(Boolean).join(' · '));
  };
 }
-async function mapStrings(v,fn){
+async function mapStrings(v,fn,visited=new WeakSet()){
+ if(v&&typeof v==="object"){if(visited.has(v))return v;visited.add(v)}
  if(typeof v==='string')return fn(v);
- if(v&&typeof v==='object')for(const k of Object.keys(v))v[k]=await mapStrings(v[k],fn);
+ if(v&&typeof v==='object')for(const k of Object.keys(v))v[k]=await mapStrings(v[k],fn,visited);
  return v;
 }
 async function digest(bytes){
