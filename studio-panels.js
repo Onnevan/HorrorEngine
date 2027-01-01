@@ -1,7 +1,7 @@
 import {storeTexture,textureURL} from './model-storage.js?v=6598';
 import {pickImage} from './image-plane.js?v=599';
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6598';
+import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6599';
 import {procedural} from './pbr.js?v=6580';
 
 const node=(tag,text,cls)=>{
@@ -100,7 +100,8 @@ function mapSlots(panel,d,m,change){
  }
  if(d.textureNormal){
   const dx=node('label','Normal DirectX · invertir Y'),box=node('input');box.type='checkbox';
-  box.checked=!!d.textureNormalDX;box.onchange=()=>change('textureNormalDX',box.checked);dx.append(box);panel.append(dx)
+  box.checked=!!d.textureNormalDX;box.onchange=()=>change('textureNormalDX',box.checked);dx.append(box);panel.append(dx);
+  const test=node('button','Comprobar relieve con luz rasante');test.type='button';test.onclick=()=>document.querySelector('[data-shade="relief"]')?.click();panel.append(test)
  }
  if(d.textureAlpha)panel.append(node('small','Alpha en gris · negro transparente, blanco opaco. Corte 0 para transparencia gradual.'))
 }
@@ -148,7 +149,7 @@ export function materialPanel(el,d,change,users=1,objects=[]){
   ['textureTileV','Tiling V · vertical',1,.05,16,.05],
   ...(d.textureAlpha?[['textureAlphaCutoff','Corte alpha',.5,0,1,.01]]:[]),
   ['materialRoughness','Rugosidad',d.textureRoughness||m.roughnessMap||m.procedural?1:m.roughness??.85,0,1,.01],
-  ['materialNormal','Relieve',m.normalStrength??.65,0,3,.05],
+  ['materialNormal','Relieve',d.textureNormal?1:m.normalStrength??.65,0,5,.05],
   ['materialMetalness','Metalizado',m.metalness??0,0,1,.01]
  ]){
   const row=node('label',name),number=node('input');

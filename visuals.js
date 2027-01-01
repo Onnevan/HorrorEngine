@@ -34,14 +34,18 @@ for(const [id,asset,meters,normalStrength] of [
 const loader=new T.TextureLoader(),cache=new Map();
 function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal,u,v]);if(!cache.has(k)){const ready=loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(u/(meters*4),v/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}};const failed=e=>{
  console.warn('Textura no disponible',path,e);
- const image=photoFallbacks.get(path)?.();
+ let image=photoFallbacks.get(path)?.();
+ if(!image&&isTextureRef(path)){
+  image=document.createElement('canvas');image.width=image.height=1;
+  const ctx=image.getContext('2d');ctx.fillStyle=normal?'#8080ff':'#ffffff';ctx.fillRect(0,0,1,1);
+  window.dispatchEvent(new CustomEvent('he-map-error',{detail:path}))
+ }
  if(image){t.image=image;t.needsUpdate=true}
 };
  let t;
  if(isTextureRef(path)){
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
-  const ctx=canvas.getContext('2d');ctx.fillStyle=normal?'#8080ff':'#ffffff';ctx.fillRect(0,0,1,1);
-  t=new T.CanvasTexture(canvas);
+  // Match TextureLoader: upload only after decoding at the final dimensions.
+  t=new T.Texture();
   textureURL(path).then(url=>new T.ImageLoader().load(url,image=>{
    t.image=image;ready(t);t.needsUpdate=true
   },undefined,failed)).catch(failed)
@@ -69,7 +73,7 @@ export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.pr
   p[slot]=copy
  }
  const normal=photo(d.textureNormal||m?.normal,false,true)||p.normalMap;
- const strength=d.materialNormal??m?.normalStrength??.65;
+ const strength=d.materialNormal??(d.textureNormal?1:m?.normalStrength??.65);
  const alphaMap=photo(d.textureAlpha),cutoff=alphaMap?Math.max(0,Math.min(1,d.textureAlphaCutoff??.5)):0;
  const blend=!!alphaMap&&cutoff===0;
  const result=new T.MeshStandardMaterial({color:id==='sanatorium'?0xffffff:(d.materialTint??(m?0xffffff:d.color)),roughness:d.materialRoughness??(d.textureRoughness||m?.roughnessMap||p.roughnessMap?1:m?.roughness??.85),map:photo(m?.map,true)||p.map,normalMap:normal||null,normalScale:new T.Vector2(strength,d.textureNormal&&d.textureNormalDX?-strength:strength),roughnessMap:photo(d.textureRoughness||m?.roughnessMap,false)||p.roughnessMap||null,bumpMap:normal?null:photo(m?.height,false)||p.bumpMap||null,bumpScale:m?.bumpScale??.025,aoMap:photo(m?.ao,false)||p.aoMap||null,aoMapIntensity:.65,metalness:d.materialMetalness??m?.metalness??0,metalnessMap:photo(m?.metalnessMap,false),alphaMap,alphaTest:cutoff,transparent:blend,opacity:1,depthWrite:!blend});result.name=materialName(d);sharedMaterials.set(key,result);return result}
