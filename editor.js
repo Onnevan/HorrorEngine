@@ -423,7 +423,7 @@ function inspector(){const current=data.find(v=>v.id===selected);$('selectionNam
   },chooseClip,audition,status,libraryModels);
   return;
  }
- const d=data.find(v=>v.id===selected);if(!d){el.textContent='Selecciona un objeto en el visor o en Escena.';return}if(d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&!d.navMode||d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&d.parametricAssembly){parametricAssemblyInspector(el,d,libraryModels,a=>{checkpoint();if(a){d.parametricAssembly=a;d.h=a.height}else delete d.parametricAssembly;finishModelChange(a?'Ensamblaje paramétrico actualizado':'Ensamblaje eliminado')})}if(d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&(d.moduleArray||(!isPickup(d)&&(!d.navMode||d.navMode==='off')))){
+ const d=data.find(v=>v.id===selected);if(!d){el.textContent='Selecciona un objeto en el visor o en Escena.';return}if(d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&(!d.navMode||d.navMode==='off'||d.parametricAssembly)){parametricAssemblyInspector(el,d,libraryModels,a=>{checkpoint();if(a){d.parametricAssembly=a;d.h=a.height}else delete d.parametricAssembly;finishModelChange(a?'Ensamblaje paramétrico actualizado':'Ensamblaje eliminado')},visualSource(d))}if(d.type==='GLB'&&!d.terrain&&visualSource(d)&&!d.wallId&&(d.moduleArray||(!isPickup(d)&&(!d.navMode||d.navMode==='off')))){
  arrayInspector(el,d,a=>{
   checkpoint();
   if(a)d.moduleArray=a;else delete d.moduleArray;
