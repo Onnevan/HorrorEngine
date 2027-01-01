@@ -93,6 +93,7 @@ class SSGINode extends TempNode {
 		 * @default 'frame'
 		 */
 		this.updateBeforeType = NodeUpdateType.FRAME;
+		this.updateHz=0;this._lastGIUpdate=-Infinity;this._lastGIPose=new Matrix4();this._lastGIKey='';this.reusedFrames=0;this.computedFrames=0;
 
 		/**
 		 * Number of per-pixel hemisphere slices. This has a big performance cost and should be kept as low as possible.
@@ -344,6 +345,12 @@ class SSGINode extends TempNode {
 
 		const { renderer } = frame;
 
+		const now=performance.now();
+		const buffer=renderer.getDrawingBufferSize(_size);
+		const key=[buffer.width,buffer.height,this.resolutionScale,this.updateHz,this.temporalEnabled,this.denoiseEnabled,this.denoiseRadius.value,this.denoiseStrength.value,this.radius.value,this.giIntensity.value,this.aoIntensity.value,this.sliceCount.value,this.stepCount.value,this.useScreenSpaceSampling.value,...this._camera.projectionMatrix.elements].join(':');
+		const pose=this._camera.matrixWorld.elements,previous=this._lastGIPose.elements;
+		const stationary=pose.every((v,i)=>Math.abs(v-previous[i])<0.0001);
+		if(this.updateHz>0&&stationary&&key===this._lastGIKey&&(!this.temporalEnabled||this._historyReady)&&now-this._lastGIUpdate<1000/this.updateHz){this.reusedFrames++;this.filterCPU=0;return;}
 		_rendererState = RendererUtils.resetRendererState( renderer, _rendererState );
 
 		//
@@ -401,6 +408,7 @@ class SSGINode extends TempNode {
 		// restore
 
 		RendererUtils.restoreRendererState( renderer, _rendererState );
+		this._lastGIUpdate=now;this._lastGIPose.copy(this._camera.matrixWorld);this._lastGIKey=key;this.computedFrames++;
 
 	}
 
