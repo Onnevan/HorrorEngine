@@ -6,7 +6,7 @@ import {smaa} from 'three/addons/tsl/display/SMAANode.js';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import * as T from 'three';
 import {renderOutput,screenCoordinate,mix,pass,mrt,output,normalView,diffuseColor,roughness,metalness,vec2,vec3,vec4,float,uv,texture,uniform,directionToColor,colorToDirection,sample,Fn,If,abs,perspectiveDepthToViewZ,getViewPosition,getScreenPosition} from 'three/tsl';
-import {ssgi} from './ssgi-hdr.js?v=11';
+import {ssgi} from './ssgi-hdr.js?v=6603';
 import {ssr} from 'three/addons/tsl/display/SSRNode.js';
 // Three r183 retries a failed placeholder through createDefaultTexture itself.
 function guardTextureFallback(renderer){
