@@ -1,5 +1,5 @@
-import {driveRef,verifyPublic} from './drive-demo.js?v=6569';
-import {isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6598';
+import {driveRef,readWithDrive} from './drive-demo.js?v=6569';
+import {storeModel,isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6598';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
 const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','he-prefabs-v1','horror-themes-v1'];
@@ -32,26 +32,57 @@ async function digest(bytes){
 }
 async function bytesOf(url,large=false){
  if(isModelRef(url)||isTextureRef(url)){const blob=await (isTextureRef(url)?textureBlob(url):modelBlob(url));if(!large&&blob.size>=100*1024*1024)throw Error('Recurso de 100 MiB o más');return [new Uint8Array(await blob.arrayBuffer()),blob.type]}
+ if(driveRef(url)||url.startsWith(prefix))return readAsset(url);
  const r=await fetch(url);
- if(!r.ok&&driveRef(url))throw Error('Recurso inaccesible en Drive '+r.status);
- if(!r.ok)throw Error('Recurso inaccesible '+r.status+' '+url.slice(-75));
+ if(!r.ok)throw Error('Recurso inaccesible '+r.status);
  const bytes=new Uint8Array(await r.arrayBuffer());
  if(!bytes.length||!large&&bytes.length>=100*1024*1024)throw Error('Recurso vacío o de 100 MiB o más');
- return [bytes,r.headers.get('content-type')||'application/octet-stream'];
+ return [bytes,r.headers.get('content-type')||'application/octet-stream','local'];
 }
-export async function embed(p,linked=false){
- const cache=new Map();
- return mapStrings(structuredClone(p),async url=>{
-  const drive=driveRef(url);if(!drive&&!url.startsWith(prefix)&&!url.startsWith('blob:')&&!isModelRef(url)&&!isTextureRef(url))return url;
+// Owner reads and anonymous publication checks must stay independent.
+async function readAsset(url,publicOnly=false){
+ const drive=driveRef(url),name=drive?url.split('#').pop():url.slice(prefix.length);
+ const hash=drive?.hash||name.slice(0,64);
+ if(!/^[a-f0-9]{64}$/.test(hash))throw Error('Referencia sin hash válido');
+ const failures=[];
+ for(let round=0;round<3;round++){
+  for(const owner of drive&&!publicOnly?[true,false]:[false]){
+   const mode=owner?'Drive OAuth':drive?'Drive público':'GitHub';
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),120000);
+   try{
+    const req=owner?readWithDrive(url,null,ctrl.signal):fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'origin',signal:ctrl.signal});
+    if(!req)continue;
+    const r=await req;
+    if(!r.ok)throw Error('HTTP '+r.status);
+    const bytes=new Uint8Array(await r.arrayBuffer());
+    if(!bytes.length||await digest(bytes)!==hash)throw Error('SHA-256 incorrecto o descarga incompleta');
+    return [bytes,r.headers.get('content-type')?.split(';')[0]||'application/octet-stream',mode];
+   }catch(e){failures.push(mode+' '+(round+1)+': '+(ctrl.signal.aborted?'tiempo agotado':e.message))}
+   finally{clearTimeout(timer)}
+  }
+  if(round<2)await new Promise(resolve=>setTimeout(resolve,500*2**round));
+ }
+ throw Error(name+' · '+failures.join(' · '));
+}
+export async function embed(p,linked=false,progress=()=>{}){
+ const cache=new Map(),copy=structuredClone(p);
+ await mapStrings(copy.storage,async url=>{
+  const drive=driveRef(url),github=url.startsWith(prefix);
+  if(!drive&&!github&&!url.startsWith('blob:')&&!isModelRef(url)&&!isTextureRef(url))return url;
   if(!cache.has(url)){
-   if(drive&&linked&&!p.media?.[url]?.startsWith('audio/')&&!p.media?.[url]?.startsWith('image/')&&!/\.(png|jpe?g|webp)(?:#|$)/i.test(url)){await verifyPublic(url);cache.set(url,url);return url}
-   const [bytes,type]=await bytesOf(url,!!drive||isModelRef(url)||isTextureRef(url));
-   if(drive&&drive.hash!==await digest(bytes))throw Error('Archivo de Drive modificado');
-   if(url.startsWith(prefix)&&url.slice(prefix.length, prefix.length+64)!==await digest(bytes))throw Error('Hash incorrecto '+url);
-   cache.set(url,linked&&url.startsWith(prefix)&&!/^(audio|image)\//.test(p.media?.[url]||type)?url:'data:'+(p.media?.[url]||type)+';base64,'+b64(bytes));
+   progress('Descargando y verificando recurso '+(cache.size+1));
+   const [bytes,type]=await bytesOf(url,true);
+   const mime=p.media?.[url]||type;
+   const glb=bytes.length>=12&&new DataView(bytes.buffer,bytes.byteOffset).getUint32(0,true)===0x46546c67;
+   if(linked&&glb){
+    const ref=await storeModel(new Blob([bytes],{type:'model/gltf-binary'}));
+    if((await digest(new Uint8Array(await (await modelBlob(ref)).arrayBuffer())))!==ref.slice(6))throw Error('Modelo local dañado '+ref);
+    cache.set(url,ref);
+   }else cache.set(url,'data:'+mime+';base64,'+b64(bytes));
   }
   return cache.get(url);
  });
+ return copy;
 }
 export function normalize(p){
  validate(p);
@@ -119,10 +150,10 @@ export async function verifyResources(project,progress=()=>{},remoteOnly=false){
  const report={checkedAt:new Date().toISOString(),total:refs.size,ok:0,errors:[],resources:[]};let i=0;
  for(const [url,paths] of refs){progress('Verificando recurso '+(++i)+'/'+refs.size);const item={reference:url.startsWith('data:')?url.slice(0,40)+'…':url,paths};try{
  if(remoteOnly&&(isModelRef(url)||isTextureRef(url)||url.startsWith('blob:')))throw Error('Referencia local en proyecto remoto');
- const [bytes,type]=await bytesOf(url,true);if(!bytes.length)throw Error('Recurso vacío');
+ const [bytes,type,source]=await bytesOf(url,true);if(!bytes.length)throw Error('Recurso vacío');
  const hash=await digest(bytes),expected=isModelRef(url)||isTextureRef(url)?url.split(':')[1]:driveRef(url)?.hash|| (url.startsWith(prefix)?url.slice(prefix.length,prefix.length+64):null);
  if(expected&&expected!==hash)throw Error('SHA-256 no coincide');
- Object.assign(item,{hash,type,bytes:bytes.length,status:'ok'});report.ok++;
+ Object.assign(item,{hash,type,source:source||"local",bytes:bytes.length,status:'ok'});report.ok++;
  }catch(e){item.status='error';item.error=e.message;report.errors.push(item)}report.resources.push(item);await new Promise(r=>setTimeout(r,0))}
  return report;
 }
@@ -139,7 +170,7 @@ export async function upload(project,token,progress,expected,drive=null,previous
  }
  await mapStrings(p.storage,async url=>{
   if(driveRef(url)){
-   if(!seen.has(url)){await verifyPublic(url);seen.set(url,url)}
+   if(!seen.has(url)){await readAsset(url,true);seen.set(url,url)}
    if(project.media?.[url])p.media[url]=project.media[url];
    return url
   }
@@ -158,7 +189,7 @@ export async function upload(project,token,progress,expected,drive=null,previous
    const existing=published.get(name);
    if(existing){
     try{
-     await verifyPublic(existing);
+     await readAsset(existing,true);
      seen.set(url,existing);seen.set(existing,existing);p.media[existing]=type;return existing;
     }catch{/* An inaccessible published resource must be uploaded again. */}
    }
@@ -166,7 +197,7 @@ export async function upload(project,token,progress,expected,drive=null,previous
    const ref=await drive(name,bytes,type,progress);
    seen.set(url,ref);seen.set(ref,ref);p.media[ref]=type;return ref;
   }
-  if(!files.has(path))pending.set(path,bytes);
+  if(!files.has(path))pending.set(path,bytes);else await readAsset(prefix+name,true);
   seen.set(url,prefix+name);
   p.media[prefix+name]=type;
   return prefix+name;
