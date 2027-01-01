@@ -1,7 +1,7 @@
 import {storeTexture,textureURL} from './model-storage.js?v=6598';
 import {pickImage} from './image-plane.js?v=599';
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6599';
+import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6600';
 import {procedural} from './pbr.js?v=6580';
 
 const node=(tag,text,cls)=>{

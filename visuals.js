@@ -32,7 +32,24 @@ for(const [id,asset,meters,normalStrength] of [
   roughness:1,source:'https://polyhaven.com/a/'+asset,license:'CC0'};
 }
 const loader=new T.TextureLoader(),cache=new Map();
-function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path)return null;const k=JSON.stringify([path,color,meters,stochastic,normal,u,v]);if(!cache.has(k)){const ready=loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.repeat.set(u/(meters*4),v/(meters*4));loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}};const failed=e=>{
+// Resolve the albedo UV transform once, before asynchronous image decoding.
+function applyUV(t,uv){
+ t.wrapS=uv.wrapS;t.wrapT=uv.wrapT;
+ t.repeat.set(uv.u,uv.v);t.offset.set(uv.x,uv.y);
+ t.center.set(uv.cx,uv.cy);t.rotation=uv.rotation;t.channel=uv.channel;
+ t.updateMatrix();return t
+}
+const atlasCache=new WeakMap();
+function proceduralCopy(t,uv,normal){
+ if(!uv.stochastic)return applyUV(t.clone(),uv);
+ let atlas=atlasCache.get(t);
+ if(!atlas){
+  atlas=new T.CanvasTexture(stochasticAtlas(t.image,normal));
+  atlas.colorSpace=t.colorSpace;atlas.anisotropy=t.anisotropy;atlasCache.set(t,atlas)
+ }
+ return applyUV(atlas.clone(),uv)
+}
+function tex(path,color,uv,normal=false){if(!path)return null;const {stochastic}=uv;const k=JSON.stringify([path,color,normal,uv]);if(!cache.has(k)){const ready=loaded=>{if(stochastic){try{loaded.image=stochasticAtlas(loaded.image,normal);loaded.needsUpdate=true}catch(e){console.warn('Atlas estocástico',e)}}};const failed=e=>{
  console.warn('Textura no disponible',path,e);
  let image=photoFallbacks.get(path)?.();
  if(!image&&isTextureRef(path)){
@@ -40,7 +57,7 @@ function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path
   const ctx=image.getContext('2d');ctx.fillStyle=normal?'#8080ff':'#ffffff';ctx.fillRect(0,0,1,1);
   window.dispatchEvent(new CustomEvent('he-map-error',{detail:path}))
  }
- if(image){t.image=image;t.needsUpdate=true}
+ if(image){t.image=image;ready(t);t.needsUpdate=true}
 };
  let t;
  if(isTextureRef(path)){
@@ -50,7 +67,7 @@ function tex(path,color,meters=1,stochastic=false,normal=false,u=1,v=1){if(!path
    t.image=image;ready(t);t.needsUpdate=true
   },undefined,failed)).catch(failed)
  }else t=loader.load(path,ready,undefined,failed);
- t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u/meters,v/meters);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
+ applyUV(t,uv);t.anisotropy=4;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;cache.set(k,t)}return cache.get(k)}
 export function materialId(d){if(d.type==='Pared'&&d.material==='sanatorium')return 'paint';if(d.type==='Puerta'&&(!d.material||['wallpaper','paint','plaster','wood'].includes(d.material)))return d.building==='Hospital'?'door_hospital':'door_wood';return d.material??({Pared:'plaster',Suelo:'tiles',Techo:'ceiling',Silla:'madera_haya',Armario:'madera_roble',Cama:'madera_pino',Mesa:'wood',Caja:'wood',Puerta:'wood',Escalera:'concrete',Rampa:'concrete'}[d.type]||'')}
 const sharedMaterials=new Map();
 export const mapKeys=['textureNormal','textureRoughness','textureAlpha','textureNormalDX','textureAlphaCutoff'];
@@ -62,15 +79,19 @@ export function surfaceSpec(d){
   return {map:d.textureImage,roughness:.72,meters:1};
  return catalog.materials[id]
 }
-export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.procedural?procedural(id,d.boardStagger):{};const meters=Math.max(.1,d.textureMeters??m?.meters??1);const stochastic=d.textureStochastic===true;const key=JSON.stringify([materialName(d),id,d.type==='Ventana',m?null:d.color,...materialKeys.map(k=>d[k]??null)]);if(sharedMaterials.has(key))return sharedMaterials.get(key);const factor=x=>Number.isFinite(x)?Math.max(.05,Math.min(16,x)):1;
+export function material(d){const id=materialId(d),m=surfaceSpec(d),source=m?.procedural?procedural(id,d.boardStagger):{};const meters=Math.max(.1,d.textureMeters??m?.meters??1);const base=source.map;const stochastic=d.textureStochastic===true&&(!base||(base.wrapS===T.RepeatWrapping&&base.wrapT===T.RepeatWrapping));const key=JSON.stringify([materialName(d),id,d.type==='Ventana',m?null:d.color,...materialKeys.map(k=>d[k]??null)]);if(sharedMaterials.has(key))return sharedMaterials.get(key);const factor=x=>Number.isFinite(x)?Math.max(.05,Math.min(16,x)):1;
  const u=factor(d.textureTileU),v=factor(d.textureTileV);
- const photo=(path,color=false,normal=false)=>tex(path,color,meters,stochastic,normal,u,v);
+ const span=meters*(stochastic?4:1);
+ const uv={u:(base?.repeat.x??1)*u/span,v:(base?.repeat.y??1)*v/span,
+  wrapS:base?.wrapS??T.RepeatWrapping,wrapT:base?.wrapT??T.RepeatWrapping,
+  x:base?.offset.x??0,y:base?.offset.y??0,cx:base?.center.x??0,cy:base?.center.y??0,
+  rotation:base?.rotation??0,channel:base?.channel??0,stochastic};
+ const photo=(path,color=false,normal=false)=>tex(path,color,uv,normal);
  const p={};
  for(const [slot,t] of Object.entries(source)){
   if(slot==='bumpMap'&&source.normalMap)continue;
-  const copy=t.clone();
-  copy.repeat.set(t.repeat.x*u/meters,t.repeat.y*v/meters);
-  p[slot]=copy
+  if((slot==='normalMap'&&d.textureNormal)||(slot==='roughnessMap'&&d.textureRoughness))continue;
+  p[slot]=proceduralCopy(t,uv,slot==='normalMap')
  }
  const normal=photo(d.textureNormal||m?.normal,false,true)||p.normalMap;
  const strength=d.materialNormal??(d.textureNormal?1:m?.normalStrength??.65);
