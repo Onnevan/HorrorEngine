@@ -96,7 +96,7 @@ if(heRetry){
 }
 window.heImports=heMap.imports;
 document.write('<script type="importmap">'+JSON.stringify(heMap)+'<\/script>');</script><script>window.addEventListener("error",e=>{document.getElementById("status").textContent="Error: "+(e.message||"No se pudo cargar el editor")},true);window.addEventListener("unhandledrejection",e=>{document.getElementById("status").textContent="Error: "+e.reason});</script><script defer src="https://unpkg.com/lucide@0.456.0/dist/umd/lucide.min.js" onload="window.lucide.createIcons()"></script><script type="module">async function checkModules(){
- const queue=[new URL('./editor.js?v=6614',location.href).href],seen=new Set(queue);
+ const queue=[new URL('./editor.js?v=6615',location.href).href],seen=new Set(queue);
  const imports=window.heImports;
  while(queue.length){
   const failed=await Promise.all(queue.splice(0,6).map(async url=>{
@@ -116,7 +116,7 @@ document.write('<script type="importmap">'+JSON.stringify(heMap)+'<\/script>');<
  }
  return 'Descargas disponibles al volver a comprobar. Safari no identificó el módulo.';
 }
-import("./editor.js?v=6614").catch(async e=>{
+import("./editor.js?v=6615").catch(async e=>{
  const url=new URL(location.href),status=document.getElementById("status");
  if(/importing a module script failed|failed to fetch dynamically imported module|error loading dynamically imported module/i.test(e.message)){
   if(!heRetry){
