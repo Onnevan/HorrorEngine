@@ -116,7 +116,7 @@ export function createClothInstance(T,root,mesh,config){
  const attrPart=(a,i,j)=>j===0?a.getX(i):j===1?a.getY(i):j===2?a.getZ(i):a.getW(i);
  function prepare(){
   root.updateWorldMatrix(true,true);mesh.updateMatrixWorld(true);
-  if(skin)boneMatrices=mesh.skeleton.bones.map((b,i)=>new T.Matrix4().multiplyMatrices(b.matrixWorld,mesh.skeleton.boneInverses[i]));
+  if(skin)mesh.skeleton.bones.forEach((b,i)=>(boneMatrices[i]??=new T.Matrix4()).multiplyMatrices(b.matrixWorld,mesh.skeleton.boneInverses[i]));
  }
  function matrix(i){
   if(!skin)return m.copy(mesh.matrixWorld);
@@ -155,13 +155,15 @@ export function createClothInstance(T,root,mesh,config){
    if(!suspended){for(const j of changed)position.setXYZ(j,attr.getX(j),attr.getY(j),attr.getZ(j));position.needsUpdate=true;normals.restore();suspended=true}
    return;
   }
-  prepare();readBase(solver.needed);
-  if(suspended||lastOrigin&&lastOrigin.distanceTo(origin)>2){reset();suspended=false}
-  lastOrigin=origin.clone();
-  const capsules=(config.capsules||[]).map(c=>capsulePose(T,root,c)).filter(Boolean);
-  acc=Math.min(acc+Math.max(0,Math.min(.1,dt)),.1);
   const step=1/30;
-  if(acc>=step)readDirections(solver.needed);
+  const restart=suspended||lastOrigin&&lastOrigin.distanceTo(origin)>2;
+  acc=Math.min(acc+Math.max(0,Math.min(.1,dt)),.1);
+  if(!restart&&acc<step)return;
+  prepare();readBase(solver.needed);
+  if(restart){reset();suspended=false;acc=step}
+  (lastOrigin??=new T.Vector3()).copy(origin);
+  const capsules=(config.capsules||[]).map(c=>capsulePose(T,root,c)).filter(Boolean);
+  readDirections(solver.needed);
   const pressureDirection=pressure&&acc>=step?clothPressureDirection(T,root,config):null;
   let stepped=false;while(acc>=step){time+=step;solver.step(step,base,capsules,time,directions,pressureDirection);acc-=step;stepped=true}
   if(!stepped)return;
