@@ -132,7 +132,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
 }
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
-export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify,visible=()=>true,event=()=>{},onDeath=()=>{}}){
+export function navigation({objects,roots,walk,solids,terrain,opened,animate,notify,visible=()=>true,eyePosition=a=>({x:a.root.position.x,y:a.root.position.y+(a.d.visionHeight!=null&&a.d.visionHeight>=0?a.d.visionHeight-(a.d.navFootOffset??a.d.h/2):a.d.h*.35),z:a.root.position.z}),event=()=>{},onDeath=()=>{}}){
  const motion=actionPlayer(animate,event);
  const meshes=new Map(),agents=[],points=objects.filter(d=>d.type==='NavPoint');
  const hidden=id=>roots.get(id)?.visible===false;
@@ -247,12 +247,30 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
  }
  function condition(c,id,v){const a=agents.find(a=>a.d.id===id);if(!a)return false;const keys={fearAbove:'fear',aggressionAbove:'aggression',curiosityAbove:'curiosity'};return keys[c]?(a.d[keys[c]]??50)>Number(v):c==='playerVisible'?!!a.sees:c==='playerAudible'?!!a.hears:false}
  function command(id,mode){const a=agents.find(a=>a.d.id===id);if(!a)return;interruptRoutine(a);a.override=mode==='aiResume'?null:mode;a.path=[];a.search=null;a.wait=0;}
+ // Perception is independent of movement, animation ownership, routines and placement.
+ function sense(a,dt,player,noise,playerFoot){
+  if(a.killed||!a.root.visible){a.sees=false;a.hears=false;a.sense=0;return;}
+  a.sense=(a.sense??0)-dt;if(a.sense>0)return;
+  a.sense=.2+Math.random()*.1;
+  const p=a.root.position,d=a.d,eye=eyePosition(a)||p;
+  const dx=player.x-eye.x,dz=player.z-eye.z,range=Math.max(0,Number(d.visionRange??12)||0);
+  const angle=Math.atan2(dx,dz)-a.root.rotation.y+(d.navOffset??0)*Math.PI/180;
+  const tracking=d.hostile==='yes'&&(a.hostileState==='chase'||a.hostileState==='search');
+  const sees=range>0&&Math.hypot(dx,dz,player.y-eye.y)<=range&&(tracking||Math.hypot(dx,dz)<.001||Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=Math.min(360,Math.max(0,d.visionFov??110))*Math.PI/360)&&visible(a,player,eye);
+  const hearing=Math.max(0,Number(d.hearing??5)||0);
+  const hears=hearing>0&&!!noise&&Math.abs(noise.y-(p.y-(d.navFootOffset??d.h/2)))<1.6&&Math.hypot(noise.x-p.x,noise.z-p.z)<hearing;
+  if(sees)a.lastStimulus={x:player.x,y:playerFoot,z:player.z};
+  else if(hears)a.lastStimulus={x:noise.x,y:noise.y,z:noise.z};
+  const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=!!sees;a.hears=!!hears;
+  if(a.sees!==oldSee)event(a.sees?'seePlayer':'losePlayer',d.id);
+  if(a.hears!==oldHear)event(a.hears?'hearPlayer':'loseSound',d.id);
+ }
  function pose(dt,player,noise,playerFoot=player.y-1.65){
-  for(const a of nurses){
+  for(const a of agents){
+   sense(a,dt,player,noise,playerFoot);
+   // Automatic hostility and procedural motion retain their existing animation guards.
    if(a.killed||a.animation&&!a.animation.attack&&!a.animation.routine||!a.root.visible||a.shove||(a.wait>0&&a.repath>0&&a.speed===0))continue;
-   const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z;
-   const hears=!!noise&&Math.abs(noise.y-(p.y-(a.d.navFootOffset??a.d.h/2)))<1.6&&Math.hypot(noise.x-p.x,noise.z-p.z)<(a.d.hearing??5);
-   a.sense=(a.sense??0)-dt;if(a.sense<=0){a.sense=.2+Math.random()*.1;const angle=Math.atan2(dx,dz)-a.root.rotation.y+(a.d.navOffset??0)*Math.PI/180;const tracking=a.hostileState==='chase'||a.hostileState==='search';const sees=Math.hypot(dx,dz,player.y-p.y)<(a.d.visionRange??(a.d.hostile==='yes'?12:0))&&(tracking||Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<=(a.d.visionFov??110)*Math.PI/360)&&visible(a,player);if(sees)a.lastStimulus={x:player.x,y:playerFoot,z:player.z};else if(hears)a.lastStimulus={x:noise.x,y:noise.y,z:noise.z};const oldSee=!!a.sees,oldHear=!!a.hears;a.sees=sees;a.hears=hears;if(sees!==oldSee)event(sees?'seePlayer':'losePlayer',a.d.id);if(hears!==oldHear)event(hears?'hearPlayer':'loseSound',a.d.id); }
+   const p=a.root.position,dx=player.x-p.x,dz=player.z-p.z,hears=a.hears;
    if(a.d.hostile==='yes'&&a.ready&&!a.dead){
     const d=a.d,foot=p.y-(d.navFootOffset??d.h/2),dist=Math.hypot(dx,dz),sameFloor=Math.abs(playerFoot-foot)<.65;
     if(a.hostileState==='attack'){

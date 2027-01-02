@@ -39,15 +39,17 @@ export function navInspector(el,d,change,src,clips){
  }
  const mode=d.navMode??(d.type==='Personaje'?'wander':'off');
  select('navMode','Conducta',[...(d.type==='GLB'?[['off','Objeto estático']]:[]),['idle','Quieto'],['wander','Deambular'],['patrol','Patrullar']],mode);
- if(mode!=='off'){
-  number('listenInterval','Escuchar cada (s) · 0 desactiva',d.type==='Enfermera'?9:0,0,180);
-  number('listenSeconds','Duración (s)',3.4,.5,60);
-  number('hearing','Oído (m)',5,0,30);
- }
  if(mode==='off')return;
- select('hostile','Hostilidad',[['no','Pasivo'],['yes','Enemigo letal']],'no');number('chaseMultiplier','Velocidad persecución ×',2,1,5,.1);number('searchSeconds','Buscar tras perder jugador (s)',6,0,60,.5);number('attackRange','Alcance ataque (m)',1.2,.2,5,.05);number('attackDelay','Impacto del ataque (s)',.65,0,10,.05);
- number('visionRange','Visión (m) · 0 desactiva',d.hostile==='yes'?12:0,0,80);
+ const senses=document.createElement('b');senses.textContent='Percepción · independiente de la conducta';card.append(senses);
+ number('visionRange','Visión (m) · 0 desactiva',12,0,80);
  number('visionFov','Campo visual (°)',110,10,360,5);
+ number('visionHeight','Altura ojos desde suelo (m) · -1 automática',-1,-1,8,.05);
+ number('hearing','Oído (m) · 0 desactiva',5,0,30);
+ const note=document.createElement('small');note.textContent='Detecta incluso en reposo o durante una animación. Altura automática: usa el hueso Head si existe.';card.append(note);
+ const behaviour=document.createElement('b');behaviour.textContent='Reacción y movimiento';card.append(behaviour);
+ number('listenInterval','Escuchar cada (s) · 0 desactiva',d.type==='Enfermera'?9:0,0,180);
+ number('listenSeconds','Duración (s)',3.4,.5,60);
+ select('hostile','Hostilidad',[['no','Pasivo'],['yes','Enemigo letal']],'no');number('chaseMultiplier','Velocidad persecución ×',2,1,5,.1);number('searchSeconds','Buscar tras perder jugador (s)',6,0,60,.5);number('attackRange','Alcance ataque (m)',1.2,.2,5,.05);number('attackDelay','Impacto del ataque (s)',.65,0,10,.05);
  number('fear','Miedo (%)',50,0,100,1);
  number('aggression','Agresividad (%)',50,0,100,1);
  number('curiosity','Curiosidad (%)',50,0,100,1);
@@ -80,7 +82,7 @@ export function navDisplay(scene,nav){
  const info=document.createElement('div');info.style.fontSize='12px';label.after(info);check.onchange=()=>{clear();last=-Infinity;info.textContent=''};
  return now=>{
   if(!check.checked||now-last<350)return;
-  last=now;clear();info.textContent=nav.agents.map(a=>a.d.name+': '+(a.unplaced?'Sin suelo':a.hostileState||a.blockReason|| (a.search?'Buscando ruta':a.path.length?'Siguiendo ruta':'En espera'))).join(' · ');
+  last=now;clear();info.textContent=nav.agents.map(a=>a.d.name+': '+(a.unplaced?'Sin suelo':a.hostileState||a.blockReason|| (a.search?'Buscando ruta':a.path.length?'Siguiendo ruta':'En espera'))+(a.sees?' · Ve al jugador':'')+(a.hears?' · Oye al jugador':'')).join(' · ');
   const points=[];
   for(const mesh of nav.meshes.values())for(const nodes of mesh.cache.values())for(const {x,y,z} of nodes){
    const b=y+.04,r=.148;
