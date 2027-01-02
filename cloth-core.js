@@ -1,6 +1,6 @@
 // Cloth topology: weld only matching triangle edges (UV seams), not arbitrary nearby vertices.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const clothDefaults={enabled:true,weld:true,radius:.35,strength:1,weight:1,gradientLength:.8,maxAngle:180,material:-1,gravity:1,stiffness:.9,bend:.35,damping:.035,iterations:4,thickness:.025,wind:0,distance:25,capsules:[]};
+export const clothDefaults={enabled:true,weld:true,radius:.35,strength:1,weight:1,gradientLength:.8,maxAngle:180,material:-1,gradientMask:true,particles:500,gravity:1,stiffness:.9,bend:.35,damping:.035,iterations:4,thickness:.025,wind:0,distance:25,capsules:[]};
 export function buildClothTopology(positions,index,groups=[],weld=true,scale=[1,1,1]){
  const count=positions.length/3,idx=index||Array.from({length:count},(_,i)=>i),parent=Array.from({length:count},(_,i)=>i);
  const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i};
@@ -45,23 +45,24 @@ export function buildClothTopology(positions,index,groups=[],weld=true,scale=[1,
  }
  return {nodes,map,edges:[...edges.values()],bends:[...bends.values()],count};
 }
-export function geodesic(topology,seed,{radius=Infinity,material=-1,maxAngle=180}={}){
+export function geodesic(topology,seed,{radius=Infinity,material=-1,maxAngle=180,allowed=null}={}){
  const dist=new Float64Array(topology.nodes.length);dist.fill(Infinity);if(!Number.isInteger(seed)||seed<0||seed>=dist.length)return dist;
  if(material>=0&&!topology.nodes[seed].materials.has(material))return dist;
  const heap=[];
  function push(row){let i=heap.length;heap.push(row);while(i&&heap[(i-1)>>1][0]>row[0]){heap[i]=heap[(i-1)>>1];i=(i-1)>>1}heap[i]=row}
  function pop(){const a=heap[0],last=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(heap[j+1]?.[0]<heap[j][0])j++;if(heap[j][0]>=last[0])break;heap[i]=heap[j];i=j}heap[i]=last}return a}
  dist[seed]=0;push([0,seed]);
- while(heap.length){const [d,i]=pop();if(d!==dist[i])continue;if(d>radius)break;for(const {to,e} of topology.nodes[i].adj){if(e.angle>maxAngle+.001||material>=0&&!e.materials.has(material))continue;const n=d+e.length;if(n<=radius&&n<dist[to]){dist[to]=n;push([n,to])}}}
+ while(heap.length){const [d,i]=pop();if(d!==dist[i])continue;if(d>radius)break;for(const {to,e} of topology.nodes[i].adj){if(allowed&&!allowed[to]||e.angle>maxAngle+.001||material>=0&&!e.materials.has(material))continue;const n=d+e.length;if(n<=radius&&n<dist[to]){dist[to]=n;push([n,to])}}}
  return dist;
 }
 export function paintCloth(topology,weights,vertex,opts={}){
  const {mode='paint',radius=.35,weight=1,strength=1,material=-1,maxAngle=180,gradientLength=.8}=opts;
- const d=geodesic(topology,topology.map[vertex],{radius:mode==='gradient'?Infinity:Math.max(.001,radius),material,maxAngle});
+ const allowed=mode==='gradient'&&opts.gradientMask?topology.nodes.map(n=>n.members.some(i=>weights[i]>0)):null;
+ const d=geodesic(topology,topology.map[vertex],{radius:mode==='gradient'?Infinity:Math.max(.001,radius),material,maxAngle,allowed});
  const smooth=t=>t*t*(3-2*t);
  const result=Array.from(weights.length===topology.count?weights:new Uint8Array(topology.count));
  for(let i=0;i<d.length;i++){
-  if(!Number.isFinite(d[i]))continue;const n=topology.nodes[i],old=n.members.reduce((a,j)=>a+result[j],0)/n.members.length;
+  if(!Number.isFinite(d[i])||allowed&&!allowed[i])continue;const n=topology.nodes[i],old=n.members.reduce((a,j)=>a+result[j],0)/n.members.length;
   let value;
   if(mode==='gradient')value=255*smooth(clamp(d[i]/Math.max(.001,gradientLength),0,1));
   else if(mode==='smooth'){const avg=n.adj.filter(({e})=>e.angle<=maxAngle+.001&&(material<0||e.materials.has(material))).map(({to})=>topology.nodes[to].members.reduce((a,j)=>a+(weights[j]||0),0)/topology.nodes[to].members.length);value=old+((avg.length?avg.reduce((a,b)=>a+b,0)/avg.length:old)-old)*strength*(1-smooth(clamp(d[i]/radius,0,1)))}
@@ -108,4 +109,61 @@ export function createClothSolver(topology,weights,initial,config={}){
   }
  }
  return {p,active,needed:[...needed],mass,step,reset};
+}
+
+// Sparse persistent masks; legacy dense arrays remain readable.
+export function clothWeights(c,count){
+ if(Array.isArray(c?.weights))return c.weights.length===count?Uint8Array.from(c.weights):null;
+ if(c?.weightCount!==count||!Array.isArray(c.weightRuns))return null;
+ const out=new Uint8Array(count);
+ for(const [start,values] of c.weightRuns){if(!Number.isInteger(start)||start<0||!Array.isArray(values)||start+values.length>count)return null;out.set(values,start)}
+ return out;
+}
+export function writeClothWeights(c,weights){
+ const runs=[];let i=0;
+ while(i<weights.length){while(i<weights.length&&!weights[i])i++;if(i===weights.length)break;const start=i,values=[];while(i<weights.length&&weights[i])values.push(weights[i++]);runs.push([start,values])}
+ c.weightCount=weights.length;c.weightRuns=runs;delete c.weights;
+}
+export const hasClothWeights=c=>Array.isArray(c?.weights)?c.weights.some(w=>w>0):Array.isArray(c?.weightRuns)&&c.weightRuns.some(r=>r[1]?.some(w=>w>0));
+
+// Compress only active surface islands; pinned boundary nodes remain exact.
+export function regionalCloth(topology,weights,budget=500){
+ const mass=nodeWeights(topology,weights),active=mass.map((w,i)=>w>0?i:-1).filter(i=>i>=0);
+ if(!active.length)throw Error('Pinta al menos un vértice libre');
+ const parent=new Int32Array(mass.length).fill(-1),sizes=new Int32Array(mass.length);for(const i of active){parent[i]=i;sizes[i]=1}
+ const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i};
+ const edges=topology.edges.filter(e=>mass[e.a]&&mass[e.b]).sort((a,b)=>(a.length*(1+5*Math.abs(mass[a.a]-mass[a.b])))-(b.length*(1+5*Math.abs(mass[b.a]-mass[b.b]))));
+ let groups=active.length,cap=Math.max(2,Math.ceil(active.length/budget));
+ if(groups>budget)while(groups>budget){
+  let merged=0;
+  for(const e of edges){const a=find(e.a),b=find(e.b);if(a===b||sizes[a]+sizes[b]>cap)continue;const [big,small]=sizes[a]>=sizes[b]?[a,b]:[b,a];parent[small]=big;sizes[big]+=sizes[small];groups--;merged++;if(groups<=budget)break}
+  if(groups<=budget)break;if(cap>=active.length&&!merged)throw Error('Demasiadas islas de tela desconectadas para el presupuesto físico');cap=Math.min(active.length,cap*2);
+ }
+ const members=[],byRoot=new Map(),mapping=new Int32Array(mass.length).fill(-1);
+ for(const i of active){const r=find(i);if(!byRoot.has(r)){byRoot.set(r,members.length);members.push([])}const k=byRoot.get(r);members[k].push(i);mapping[i]=k}
+ const activeGroups=members.length;
+ const relevant=[...topology.edges,...topology.bends].filter(e=>mass[e.a]||mass[e.b]);
+ for(const e of relevant)for(const i of [e.a,e.b])if(mapping[i]<0){mapping[i]=members.length;members.push([i])}
+ const proxyNodes=[],proxyWeights=[],samples=[];
+ for(const ids of members){
+  const center=[0,0,0];for(const i of ids)for(let j=0;j<3;j++)center[j]+=topology.nodes[i].p[j]/ids.length;
+  const weight=ids.reduce((sum,i)=>sum+mass[i],0)/ids.length;
+  const k=proxyNodes.length;proxyNodes.push({members:[k],p:center,adj:[]});proxyWeights.push(Math.min(255,Math.max(weight>0?1:0,Math.round(weight*255))));
+  // Sample up to four source nodes per cluster to preserve animated motion cheaply.
+  if(ids.length<=4)samples.push(ids.slice());else{const ordered=ids.slice().sort((a,b)=>{const pa=topology.nodes[a].p,pb=topology.nodes[b].p;return pa[0]-pb[0]||pa[1]-pb[1]||pa[2]-pb[2]});samples.push([0,1,2,3].map(i=>ordered[Math.round(i*(ordered.length-1)/3)]))}
+ }
+ const proxyEdges=new Map(),proxyBends=new Map();
+ function add(e,target){const a=mapping[e.a],b=mapping[e.b];if(a<0||b<0||a===b)return;const k=a<b?a+':'+b:b+':'+a;if(target===proxyBends&&proxyEdges.has(k))return;if(!target.has(k))target.set(k,{a,b,length:Math.hypot(...proxyNodes[a].p.map((v,i)=>v-proxyNodes[b].p[i]))})}
+ for(const e of topology.edges)if(mass[e.a]||mass[e.b])add(e,proxyEdges);
+ for(const e of topology.bends)if(mass[e.a]||mass[e.b])add(e,proxyBends);
+ const reduced=activeGroups<active.length;
+ const render=active.map(i=>{
+  const own=mapping[i];if(!reduced||members[own].length===1)return {source:i,blend:[[own,1]],weight:mass[i],direct:!reduced};
+  const candidates=new Set([own]);for(const {to} of topology.nodes[i].adj){const k=mapping[to];if(k>=0&&k!==own)candidates.add(k)}
+  const p=topology.nodes[i].p,dist=k=>Math.hypot(...p.map((v,j)=>v-proxyNodes[k].p[j]));
+  const nearest=[...candidates].sort((a,b)=>dist(a)-dist(b)).slice(0,4);
+  const values=nearest.map(k=>[k,1/Math.max(.00001,dist(k))]);const sum=values.reduce((s,v)=>s+v[1],0);
+  return {source:i,blend:values.map(([k,w])=>[k,w/sum]),weight:mass[i],direct:false}
+ });
+ return {topology:{nodes:proxyNodes,edges:[...proxyEdges.values()],bends:[...proxyBends.values()],count:proxyNodes.length},weights:proxyWeights,samples,render,active:activeGroups,sourceActive:active.length,reduced};
 }

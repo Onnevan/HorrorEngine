@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {clothWeights,writeClothWeights,paintCloth,buildClothTopology,regionalCloth,clothDefaults} from '../cloth-core.js';
+import {clothSignature,clothEnabled,createClothInstance,geometryTopology} from '../cloth-runtime.js';
+const n=110,count=n*n,positions=[],index=[];
+for(let z=0;z<n;z++)for(let x=0;x<n;x++)positions.push(x*.02,1,z*.02);
+for(let z=0;z<n-1;z++)for(let x=0;x<n-1;x++){const i=z*n+x;index.push(i,i+n,i+1,i+1,i+n,i+n+1)}
+const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(index);geo.computeVertexNormals();
+const root=new T.Group(),mesh=new T.Mesh(geo,new T.MeshBasicMaterial());root.add(mesh);root.updateMatrixWorld(true);
+const weights=new Uint8Array(count);for(let z=2;z<42;z++)for(let x=2;x<42;x++)weights[z*n+x]=255;
+const config={...clothDefaults,signature:clothSignature(mesh),particles:128,stiffness:.8,wind:.25};writeClothWeights(config,weights);
+assert.equal(config.weights,undefined);assert.equal(config.weightRuns.length,40);assert.deepEqual(clothWeights(config,count),weights);assert.equal(clothEnabled({cloth:[config]}),true);
+assert.equal(clothWeights({weights:[1,2]},2)[1],2);
+const region=geometryTopology(T,mesh,true,weights);assert.ok(region.nodes.length<count/2);const proxy=regionalCloth(region,weights,128);assert.equal(proxy.sourceActive,1600);assert.ok(proxy.active<=128);
+const cloth=createClothInstance(T,root,mesh,config);assert.equal(cloth.sourceActive,1600);assert.ok(cloth.active<=128);
+for(let i=0;i<30;i++)cloth.update(1/30);
+const p=mesh.geometry.attributes.position,unpainted=100*n+100,painted=20*n+20;
+assert.equal(p.getY(unpainted),1);assert.equal(geo.attributes.position.getY(painted),1);assert.ok(p.getY(painted)<.99);
+assert.ok(p.array.every(Number.isFinite));assert.equal(mesh.geometry.attributes.normal.getY(unpainted),geo.attributes.normal.getY(unpainted));
+cloth.dispose();assert.equal(mesh.geometry,geo);
+const simple=buildClothTopology([0,0,0,1,0,0,0,1,0,1,1,0],[0,1,2,1,3,2],[],false);
+const mask=paintCloth(simple,[0,255,255,0],0,{mode:'gradient',gradientLength:2,gradientMask:true});assert.equal(mask[3],0);assert.ok(mask[1]>0&&mask[1]<255);
+console.log('Dense cloth: 12,100 vertex mesh, 1,600 painted vertices, <=128 simulated particles, sparse mask, bounded gradient and untouched original geometry OK');
