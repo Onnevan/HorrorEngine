@@ -1054,7 +1054,7 @@ try{const saved=JSON.parse(localStorage.getItem('he.viewport.1')||'{}');for(cons
 function vpNotice(){
  const lit=$('lighting').checked;
  $('vpEffects').disabled=!lit;
- $('vpHint').textContent=lit?'GI y reflejos se pueden probar aquí. Los demás efectos dependen de la escena.':'Elige iluminación completa para previsualizar los efectos.';
+ $('vpHint').textContent=lit?'GI y reflejos se pueden probar aquí. Los demás efectos dependen de la escena.':'Texturas usa luz de trabajo y sombras de 512 px. Activa iluminación completa para ver las luces y efectos de la escena.';
 }
 function vpSync(){
  for(const el of vpControls){
@@ -1086,6 +1086,34 @@ function vpPost(v){
  return p
 }
 const vpHidden=[];
+const workDirection=new T.Vector3(4,8,5).normalize().multiplyScalar(44);
+let lastWorkShadow=-Infinity;
+sun.shadow.mapSize.set(512,512);
+sun.shadow.autoUpdate=false;
+sun.shadow.normalBias=.035;
+sun.shadow.bias=-.00045;
+Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:.1,far:96});
+sun.shadow.camera.updateProjectionMatrix();
+function textureLighting(now){
+ // Keep the light list stable as assets arrive. Markers stay selectable.
+ for(const {l} of animatedLights)if(l.visible){vpHidden.push(l);l.visible=false}
+ for(const l of scene.children)if(l.userData.particleLight&&l.visible){vpHidden.push(l);l.visible=false}
+ sun.castShadow=renderer.shadowMap.enabled&&!gpuReduced;
+ if(!sun.castShadow){lastWorkShadow=-Infinity;return}
+ // Move the shadow camera in whole metres, retaining the previous map between refreshes.
+ const p=orbit.target,t=sun.target.position;
+ if(now-lastWorkShadow>=160||t.distanceToSquared(p)>16||transforming){
+  t.set(Math.round(p.x),Math.round(p.y),Math.round(p.z));
+  sun.target.updateMatrixWorld(true);
+  sun.position.copy(t).add(workDirection);
+  sun.shadow.needsUpdate=true;
+  lastWorkShadow=now;
+ }
+}
+function restoreWorkLight(){
+ sun.castShadow=false;lastWorkShadow=-Infinity;
+ sun.position.set(4,8,5);sun.target.position.set(0,0,0);sun.target.updateMatrixWorld(true);
+}
 // Editor-only selection cage. Projection stays outside the scene, raycasts and shadow passes.
 const selectionHUD=document.createElementNS('http://www.w3.org/2000/svg','svg');
 selectionHUD.style.cssText='position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:2';
@@ -1159,6 +1187,7 @@ function vpDraw(dt){
  const shadows=renderer.shadowMap.enabled;
  try{
   if(!vp.Shadows)renderer.shadowMap.enabled=false;
+  if(mode==='3d'&&viewportStyle==='texture')textureLighting(performance.now());else if(lastWorkShadow!==-Infinity||sun.castShadow||sun.target.position.lengthSq())restoreWorkLight();
   if(!vp.Grid&&vpGrid.visible){vpHidden.push(vpGrid);vpGrid.visible=false}
   if(soloIds||!vp.Trees||!vp.Scatter||!vp.Zones||!vp.Markers)for(const o of group.children)if(!vpAllowed(o)){
    if(o.visible){vpHidden.push(o);o.visible=false}
@@ -1234,7 +1263,7 @@ function recoverGPU(error){
 }
 window.heRecoverGPU=recoverGPU;
 const editorBudget=monitor($('profileMode').closest('section'),true);
-function editorFrame(){if(textureConversionBusy||leavingEditor||gpuRetryPending||gpuStopped||document.hidden||!gate?.ready())return;const now=performance.now();profiler.begin(now);const dt=Math.min(.05,(now-navLast)/1000);navLast=now;padTick(now);tickAnimations(group,dt);clothEditor?.tick(dt);profiler.mark('Animaciones e input');if(mode!=='3d'||editingText())navKeys.clear();else if(!transforming&&navKeys.size){perspective.getWorldDirection(navForward);if(!flyLook)navForward.y=0;if(navForward.lengthSq()<1e-8)navForward.set(0,0,-1);navForward.normalize();navRight.crossVectors(navForward,perspective.up).normalize();navDelta.set(0,0,0).addScaledVector(navForward,Number(navKeys.has('KeyW'))-Number(navKeys.has('KeyS'))).addScaledVector(navRight,Number(navKeys.has('KeyD'))-Number(navKeys.has('KeyA')));navDelta.y=Number(navKeys.has('KeyE'))-Number(navKeys.has('KeyQ'));if(navDelta.lengthSq()>0){navDelta.normalize().multiplyScalar(dt*(navKeys.has('ShiftLeft')||navKeys.has('ShiftRight')?15:5));perspective.position.add(navDelta);orbit.target.add(navDelta)}}if(orbit.enabled)orbit.update();for(const {d,l} of animatedLights)animateLight(T,l,d,now/1000);profiler.mark('Cámara y luces');try{vpDraw(dt);gate.submitted();profiler.mark('Envío render CPU');profiler.end();editorBudget(now,renderer,meshes,data,editorQuality.id);if(gpuAwaitFrame){gpuAwaitFrame=false;recovery.style.display='none';status('GPU: render recuperado en modo ligero (modelos visibles; sin efectos ni sombras).')}}catch(e){if(!recoverGPU(e)){renderer.setAnimationLoop(null);console.error('Render del editor',e);assetError((isGPUFault(e)?'GPU: ':'Editor: ')+String(e?.message||e)+' · Render detenido. Intenta modo seguro o guarda y recarga.')}}}watchDevice(renderer);renderer.setAnimationLoop(editorFrame);
+function editorFrame(){if(textureConversionBusy||leavingEditor||gpuRetryPending||gpuStopped||document.hidden||!gate?.ready())return;const now=performance.now();profiler.begin(now);const dt=Math.min(.05,(now-navLast)/1000);navLast=now;padTick(now);tickAnimations(group,dt);clothEditor?.tick(dt);profiler.mark('Animaciones e input');if(mode!=='3d'||editingText())navKeys.clear();else if(!transforming&&navKeys.size){perspective.getWorldDirection(navForward);if(!flyLook)navForward.y=0;if(navForward.lengthSq()<1e-8)navForward.set(0,0,-1);navForward.normalize();navRight.crossVectors(navForward,perspective.up).normalize();navDelta.set(0,0,0).addScaledVector(navForward,Number(navKeys.has('KeyW'))-Number(navKeys.has('KeyS'))).addScaledVector(navRight,Number(navKeys.has('KeyD'))-Number(navKeys.has('KeyA')));navDelta.y=Number(navKeys.has('KeyE'))-Number(navKeys.has('KeyQ'));if(navDelta.lengthSq()>0){navDelta.normalize().multiplyScalar(dt*(navKeys.has('ShiftLeft')||navKeys.has('ShiftRight')?15:5));perspective.position.add(navDelta);orbit.target.add(navDelta)}}if(orbit.enabled)orbit.update();if(mode!=='3d'||viewportStyle!=='texture')for(const {d,l} of animatedLights)animateLight(T,l,d,now/1000);profiler.mark('Cámara y luces');try{vpDraw(dt);gate.submitted();profiler.mark('Envío render CPU');profiler.end();editorBudget(now,renderer,meshes,data,editorQuality.id);if(gpuAwaitFrame){gpuAwaitFrame=false;recovery.style.display='none';status('GPU: render recuperado en modo ligero (modelos visibles; sin efectos ni sombras).')}}catch(e){if(!recoverGPU(e)){renderer.setAnimationLoop(null);console.error('Render del editor',e);assetError((isGPUFault(e)?'GPU: ':'Editor: ')+String(e?.message||e)+' · Render detenido. Intenta modo seguro o guarda y recarga.')}}}watchDevice(renderer);renderer.setAnimationLoop(editorFrame);
 let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6646&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
 
 const customModels=[];try{customModels.push(...JSON.parse(localStorage.getItem('horror-custom-models')||'[]'))}catch{}
