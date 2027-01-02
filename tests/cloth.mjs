@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {buildClothTopology,paintCloth,geodesic,projectCapsule,clothDefaults} from '../cloth-core.js';
+import {createClothInstance,clothMeshes,clothSignature,capsulePose,createClothRuntime} from '../cloth-runtime.js';
+
+const close=(a,b,t=.00001)=>assert.ok(Math.abs(a-b)<t,a+' != '+b);
+const verts=[0,0,0,1,0,0,0,1,0,1,1,0,0,0,.001,1,0,.001,0,1,.001];
+const top=buildClothTopology(verts,[0,1,2,1,3,2,4,5,6]);
+let w=paintCloth(top,Array(7).fill(0),0,{radius:3,weight:1});
+assert.ok(w[3]>0);assert.equal(w[4],0);assert.equal(w[5],0);
+w=paintCloth(top,Array(7).fill(0),0,{mode:'gradient',gradientLength:1});assert.equal(w[0],0);assert.equal(w[1],255);assert.equal(w[4],0);
+const seam=[0,0,0,1,0,0,0,1,0,1,0,0,1,1,0,0,1,0];
+const seamTop=buildClothTopology(seam,null);assert.equal(seamTop.nodes.length,4);assert.equal(buildClothTopology(seam,null,[],false).nodes.length,6);
+assert.equal(buildClothTopology(seam,null,[{start:0,count:3,materialIndex:0},{start:3,count:3,materialIndex:1}]).nodes.length,6);
+const masked=buildClothTopology(verts,[0,1,2,1,3,2,4,5,6],[{start:0,count:3,materialIndex:0},{start:3,count:3,materialIndex:1},{start:6,count:3,materialIndex:0}]);
+assert.equal(geodesic(masked,0,{material:0})[3],Infinity);
+const p=[.5,.5,.5];projectCapsule(p,[0,0,0],[1,1,1],.2);close(Math.hypot(...p.map(v=>v-.5)),.2);close(p.reduce((a,b)=>a+b),1.5);
+function geo(){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-.3,0,0,.3,0,0,-.3,1,0,.3,1,0],3));g.setIndex([0,1,2,1,3,2]);g.computeVertexNormals();return g}
+const root=new T.Group(),g=geo(),mesh=new T.Mesh(g,new T.MeshBasicMaterial());mesh.name='Cloth';root.add(mesh);root.updateMatrixWorld(true);
+const config={...clothDefaults,mesh:'Cloth#0',signature:clothSignature(mesh),weights:[0,0,255,255],gravity:1,stiffness:.5,bend:.1};
+const simulation=createClothInstance(T,root,mesh,config);assert.notEqual(mesh.geometry,g);assert.equal(simulation.active,2);
+for(let i=0;i<60;i++)simulation.update(1/30);
+assert.equal(mesh.geometry.attributes.position.getY(0),0);assert.ok(mesh.geometry.attributes.position.getY(2)<1);assert.equal(g.attributes.position.getY(2),1);
+simulation.update(.05,new T.Vector3(100,0,0));assert.equal(mesh.geometry.attributes.position.getY(2),1);
+simulation.dispose();assert.equal(mesh.geometry,g);
+assert.throws(()=>createClothInstance(T,root,mesh,{...config,signature:'wrong'}));
+const runtime=createClothRuntime(T,[{id:'a',cloth:[config]}],new Map([['a',root]]));assert.equal(runtime.count,1);runtime.tick(.05,new T.Vector3());runtime.dispose();assert.equal(mesh.geometry,g);
+const rig=new T.Group(),sg=geo(),skin=new T.SkinnedMesh(sg,new T.MeshBasicMaterial()),bone=new T.Bone();bone.name='Neck';skin.name='Skirt';skin.add(bone);rig.add(skin);
+sg.setAttribute('skinIndex',new T.Uint16BufferAttribute(Array(16).fill(0),4));sg.setAttribute('skinWeight',new T.Float32BufferAttribute([1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],4));rig.updateMatrixWorld(true);skin.bind(new T.Skeleton([bone]));rig.updateMatrixWorld(true);
+const anim=createClothInstance(T,rig,skin,{...config,signature:clothSignature(skin)});bone.position.x=.5;
+for(let i=0;i<30;i++)anim.update(1/30);
+rig.updateMatrixWorld(true);skin.skeleton.update();const q=skin.getVertexPosition(0,new T.Vector3());close(q.x,.2);assert.ok(skin.getVertexPosition(2,new T.Vector3()).toArray().every(Number.isFinite));
+const capsule=capsulePose(T,rig,{bone:'Neck',radius:.1,length:.4,offset:[0,.1,0]});close(capsule.center.x,.5);close(capsule.center.y,.1);anim.dispose();assert.equal(skin.geometry,sg);
+assert.equal(clothMeshes(rig).length,1);
+console.log('Cloth: disconnected surfaces, seams, materials, gradient, capsules, static and skinned simulation, suspend and restore OK');
