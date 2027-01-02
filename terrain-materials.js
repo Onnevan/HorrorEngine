@@ -1,7 +1,7 @@
 import * as T from 'three';
-import {textureURL} from './model-storage.js?v=6551';
+import {textureURL} from './model-storage.js?v=6636';
 import {automaticProfile} from './graphics-profiles.js?v=6534';
-import {catalog} from './visuals.js?v=437';
+import {catalog} from './visuals.js?v=6636';
 
 // Existing paint IDs remain unchanged. Poly Haven assets are CC0; use the
 // OpenGL (+Y) normal maps. No full-size textures are loaded for unused layers.

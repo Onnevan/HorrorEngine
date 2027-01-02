@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {storeTexture,textureURL,isTextureRef} from './model-storage.js?v=6636';
 
 const textures=new Map();
 export function pruneImages(objects){
@@ -9,10 +10,13 @@ export function pruneImages(objects){
 export function imagePlane(d,plan=false){
  if(plan)return new T.Mesh(new T.BoxGeometry(d.w,.02,Math.max(d.depth,.16)),new T.MeshBasicMaterial({color:0x78c6f7}));
  const src=d.imageData;
- if((/^data:image\/(png|jpeg|webp);base64,/i.test(src)||src?.startsWith("https://raw.githubusercontent.com/Onnevan/HorrorEngine/main/projects/assets/"))&&!textures.has(src)){
-  const map=new T.TextureLoader().load(src);
+ if((isTextureRef(src)||/^data:image\/(png|jpeg|webp);base64,/i.test(src)||src?.startsWith('https://'))&&!textures.has(src)){
+  const map=new T.Texture();
   map.colorSpace=T.SRGBColorSpace;
   textures.set(src,map);
+  textureURL(src).then(url=>new T.ImageLoader().load(url,image=>{
+   if(textures.get(src)===map){map.image=image;map.needsUpdate=true}
+  },undefined,e=>console.warn('Imagen no disponible',e))).catch(e=>console.warn('Imagen no disponible',e));
  }
  const params={map:textures.get(src)||null,color:d.color??0xffffff,side:T.DoubleSide,
   transparent:true,alphaTest:.01,opacity:d.imageOpacity??1,depthWrite:false};
@@ -30,18 +34,20 @@ export function pickImage(done,status){
   try{
    const img=new Image();img.src=url;await img.decode();
    const ratio=img.naturalWidth/img.naturalHeight;
+   // Keep the existing image import size/quality policy, but save a binary blob.
    const canvas=document.createElement('canvas');
-   let size=Math.min(1536,Math.max(img.naturalWidth,img.naturalHeight));
-   let imageData;
+   let size=Math.min(1536,Math.max(img.naturalWidth,img.naturalHeight)),blob;
    do{
     canvas.width=Math.max(1,Math.round(size*Math.min(1,ratio)));
     canvas.height=Math.max(1,Math.round(size*Math.min(1,1/ratio)));
     canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-    imageData=canvas.toDataURL('image/webp',.9);
+    blob=await new Promise(ok=>canvas.toBlob(ok,'image/webp',.9));
+    if(!blob)throw Error('No se pudo convertir la imagen');
     size*=.8;
-   }while(imageData.length>420000&&size>100);
+   }while(blob.size>315000&&size>100);
+   const imageData=await storeTexture(blob);
    done({imageData,imageRatio:ratio,imageName:file.name});
-  }catch{status('No se pudo cargar la imagen. Prueba con PNG, JPEG o WebP.')}
+  }catch(e){status('No se pudo cargar la imagen: '+e.message)}
   finally{URL.revokeObjectURL(url)}
  };
  input.click();

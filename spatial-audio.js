@@ -1,6 +1,6 @@
 import {createAudioCache,audioKey} from './audio-preload.js?v=6572';
 import {publishedAudioHash,audioStreamCandidate,audioStreamURL,preferAudioStream,createMediaStream,disposeMediaStream} from './audio-stream.js?v=6572';
-import {portableModels} from './model-storage.js?v=6598';
+import {portableModels} from './model-storage.js?v=6636';
 // Store imported audio separately so scene history only contains lightweight references.
 let db;
 function store(key,file){
@@ -15,15 +15,16 @@ function store(key,file){
   const tx=database.transaction('clips',file?'readwrite':'readonly'),clips=tx.objectStore('clips');
   const req=file?clips.put(file,key):clips.get(key);
   tx.oncomplete=()=>resolve(req.result);
-  tx.onabort=()=>reject(tx.error);
+  tx.onabort=()=>reject(tx.error||req.error||Error('No se pudo guardar el audio local'));
  }));
 }
-async function saveClip(blob){
+export async function saveClip(blob){
  const bytes=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
  const key=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
  await store(key,blob);
  return key;
 }
+export async function storedClip(hash){return store(hash)}
 async function localClip(d){
  const key=d.audioData?publishedAudioHash(d.audioData):d.audioKey;
  if(!key)return null;

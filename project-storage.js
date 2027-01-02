@@ -1,11 +1,48 @@
+import {saveClip,storedClip} from './spatial-audio.js?v=6636';
 import {driveRef,readWithDrive} from './drive-demo.js?v=6613';
-import {storeModel,isModelRef,modelBlob,isTextureRef,textureBlob} from './model-storage.js?v=6598';
+import {storeModel,isModelRef,modelBlob,isTextureRef,textureBlob,storeTexture,isTextureField} from './model-storage.js?v=6636';
 // Project snapshots: one atomic Git commit, assets stored as independent blobs.
 const repo='Onnevan/HorrorEngine',api='https://api.github.com/repos/'+repo,manifest='projects/current.json';
 const keys=['horror-world','horror-level','horror-levels','horror-active-scene','horror-draft-post','horror-post','horror-custom-models','horror-prefabs-v1','he-prefabs-v1','horror-themes-v1'];
 export function snapshot(){const storage={};for(const k of keys){const v=localStorage.getItem(k);if(v!==null)storage[k]=k==='horror-active-scene'?v:JSON.parse(v)}storage['he-prefabs-v1']??=[];return {version:1,savedAt:new Date().toISOString(),storage}}
 function validate(p){if(p?.version!==1||!p.storage||typeof p.storage!=='object')throw Error('Formato de proyecto inválido');const prefabs=p.storage['he-prefabs-v1'];if(prefabs!==undefined&&(!Array.isArray(prefabs)||prefabs.some(x=>!x||typeof x.id!=='string'||typeof x.name!=='string'||!x.entity||typeof x.entity.id!=='string'||(x.entities!==undefined&&(!Array.isArray(x.entities)||!x.entities.length||x.entities.some(d=>!d||typeof d.id!=='string'))))))throw Error('Biblioteca de prefabs inválida');const w=p.storage['horror-world'];if(!w?.scenes||typeof w.scenes!=='object'||Array.isArray(w.scenes))throw Error('Proyecto sin mundo válido');for(const m of Object.values(w.scenes))if(!m||!Array.isArray(m.objects)||!Array.isArray(m.levels)||!m.levels.length)throw Error('Escena inválida');return p}
-export function restore(p){validate(p);const old=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));try{for(const k of keys){if(!(k in p.storage)){if(k!=='he-prefabs-v1')localStorage.removeItem(k);}else localStorage.setItem(k,k==='horror-active-scene'?p.storage[k]:JSON.stringify(p.storage[k]))}}catch(e){for(const k of keys)localStorage.removeItem(k);for(const k of keys)if(old[k]!==null)localStorage.setItem(k,old[k]);throw Error('No hay espacio local suficiente; se ha intentado restaurar la copia anterior')} }
+const formatMiB=n=>(n/1048576).toFixed(2)+' MiB';
+const byteSize=(k,v)=>v===null?0:2*(k.length+v.length); // approximate UTF-16 metadata, not browser quota
+function quotaError(e){return e?.name==='QuotaExceededError'||e?.code===22||e?.code===1014||/quota|cuota/i.test(e?.message||'')}
+export async function estimateStorage(){
+ try{
+  const {usage,quota}=await globalThis.navigator?.storage?.estimate?.()||{};
+  if(Number.isFinite(usage)&&Number.isFinite(quota)&&quota>0)return {usage,quota,available:Math.max(0,quota-usage)};
+ }catch{}
+ return null;
+}
+export function storageMessage(info){return info?'Almacenamiento del navegador: '+formatMiB(info.usage)+' usados · '+formatMiB(info.available)+' disponibles (estimación global; localStorage tiene su propio límite)':'El navegador no informa de su cuota de almacenamiento';}
+function serializeProject(p){
+ validate(p);
+ const old=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+ const next=Object.fromEntries(keys.map(k=>[k,k in p.storage?(k==='horror-active-scene'?p.storage[k]:JSON.stringify(p.storage[k])):k==='he-prefabs-v1'?old[k]:null]));
+ const sum=entries=>keys.reduce((n,k)=>n+byteSize(k,entries[k]),0);
+ return {old,next,previousBytes:sum(old),incomingBytes:sum(next)};
+}
+export function projectStorageSize(p){
+ const {previousBytes,incomingBytes}=serializeProject(p);
+ return {previousBytes,incomingBytes,additionalBytes:Math.max(0,incomingBytes-previousBytes)};
+}
+export function restore(p){
+ // Serialize before modifying storage. Free shrinking keys first, to avoid temporary quota spikes.
+ const {old,next,previousBytes,incomingBytes}=serializeProject(p);
+ const changed=keys.filter(k=>next[k]!==old[k]).sort((a,b)=>(byteSize(a,next[a])-byteSize(a,old[a]))-(byteSize(b,next[b])-byteSize(b,old[b])));
+ const written=[],write=(k,v)=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v);
+ try{for(const k of changed){write(k,next[k]);written.push(k)}}
+ catch(e){
+  let recovered=true;
+  // Remove only values written by this operation; leave preferences and unrelated data alone.
+  try{for(const k of written)localStorage.removeItem(k);for(const k of written)write(k,old[k])}
+  catch(rollback){recovered=false;console.error('No se pudo restaurar por completo la copia local',rollback)}
+  const reason=quotaError(e)?'No hay espacio local suficiente':'No se pudo escribir el proyecto local: '+e.message;
+  throw Error(reason+' · JSON local anterior '+formatMiB(previousBytes)+' · nuevo '+formatMiB(incomingBytes)+' (estimados). '+(recovered?'Copia anterior conservada.':'La restauración local no se completó; usa Recuperación local antes de volver a guardar.'));
+ }
+}
 export function download(p){const u=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='HorrorEngine-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
 const prefix='https://raw.githubusercontent.com/'+repo+'/main/projects/assets/';
@@ -22,10 +59,10 @@ function client(token){
   throw Error(['GitHub '+r.status,method+' '+path,msg,hint,r.headers.get('x-github-request-id')].filter(Boolean).join(' · '));
  };
 }
-async function mapStrings(v,fn,visited=new WeakSet()){
+async function mapStrings(v,fn,visited=new WeakSet(),key='',inTerrain=false){
  if(v&&typeof v==="object"){if(visited.has(v))return v;visited.add(v)}
- if(typeof v==='string')return fn(v);
- if(v&&typeof v==='object')for(const k of Object.keys(v))v[k]=await mapStrings(v[k],fn,visited);
+ if(typeof v==='string')return fn(v,key,inTerrain);
+ if(v&&typeof v==='object')for(const k of Object.keys(v))v[k]=await mapStrings(v[k],fn,visited,k,inTerrain||k==='terrainTiles');
  return v;
 }
 async function digest(bytes){
@@ -76,24 +113,66 @@ export function usesDrive(value){
  if(typeof value==='string')return !!driveRef(value);
  return !!value&&typeof value==='object'&&Object.keys(value).some(k=>usesDrive(value[k]));
 }
+function remoteHash(url){
+ const drive=driveRef(url);
+ return drive?.hash||(url.startsWith(prefix)?url.slice(prefix.length,prefix.length+64):null);
+}
+function remoteMime(url,hint){
+ const ext=url.split('#').pop().split('?')[0].split('.').pop().toLowerCase();
+ return hint||({'glb':'model/gltf-binary','png':'image/png','jpg':'image/jpeg','jpeg':'image/jpeg','webp':'image/webp'})[ext]||'';
+}
+async function verifiedLocal(ref,read){
+ try{
+  const blob=await read(ref);
+  if(await digest(new Uint8Array(await blob.arrayBuffer()))===ref.split(':')[1])return true;
+ }catch{}
+ return false;
+}
 export async function embed(p,linked=false,progress=()=>{}){
- const cache=new Map(),copy=structuredClone(p);
- await mapStrings(copy.storage,async url=>{
+ const cache=new Map(),verifiedByHash=new Map(),copy=structuredClone(p);
+ let downloads=0,reused=0;
+ const info=linked?await estimateStorage():null;
+ if(linked)progress(storageMessage(info));
+ await mapStrings(copy.storage,async (url,key,inTerrain)=>{
   const drive=driveRef(url),github=url.startsWith(prefix);
   if(!drive&&!github&&!url.startsWith('blob:')&&!isModelRef(url)&&!isTextureRef(url))return url;
-  if(!cache.has(url)){
-   progress('Descargando y verificando recurso '+(cache.size+1));
-   const [bytes,type]=await bytesOf(url,true);
-   const mime=p.media?.[url]||type;
-   const glb=bytes.length>=12&&new DataView(bytes.buffer,bytes.byteOffset).getUint32(0,true)===0x46546c67;
-   if(linked&&glb){
-    const ref=await storeModel(new Blob([bytes],{type:'model/gltf-binary'}));
-    if((await digest(new Uint8Array(await (await modelBlob(ref)).arrayBuffer())))!==ref.slice(6))throw Error('Modelo local dañado '+ref);
-    cache.set(url,ref);
-   }else cache.set(url,'data:'+mime+';base64,'+b64(bytes));
+  const imageField=isTextureField(key,inTerrain),audioField=key==='audioData',cacheKey=(imageField?'image:':audioField?'audio:':'other:')+url;
+  if(cache.has(cacheKey))return cache.get(cacheKey);
+  const hash=remoteHash(url),mimeHint=remoteMime(url,p.media?.[url]);
+  const candidate=linked&&(audioField&&hash&&/^[a-f0-9]{64}$/.test(hash)?'heaudio:'+hash:isModelRef(url)?url:isTextureRef(url)&&imageField?url:hash&&/^[a-f0-9]{64}$/.test(hash)?
+   (mimeHint==='model/gltf-binary'?'heglb:'+hash:imageField&&/^image\/(png|jpeg|webp)$/.test(mimeHint)?'hetex:'+hash:null):null);
+  if(candidate){
+   if(!verifiedByHash.has(candidate))verifiedByHash.set(candidate,await verifiedLocal(candidate,candidate.startsWith('heaudio:')?r=>storedClip(r.split(':')[1]):isTextureRef(candidate)?textureBlob:modelBlob));
+   if(verifiedByHash.get(candidate)){
+    reused++;cache.set(cacheKey,candidate);progress('Recursos verificados · '+downloads+' descargados · '+reused+' reutilizados');return candidate;
+   }
+   if(isModelRef(url)||isTextureRef(url))throw Error('Recurso local dañado o ausente: '+url);
   }
-  return cache.get(url);
+  progress('Descargando y verificando recurso '+(downloads+1)+' · '+reused+' reutilizados');
+  const [bytes,type]=await bytesOf(url,true);downloads++;
+  const mime=(mimeHint||type).split(';')[0];
+  const glb=bytes.length>=12&&new DataView(bytes.buffer,bytes.byteOffset).getUint32(0,true)===0x46546c67;
+  if(linked&&(glb||imageField&&/^image\/(png|jpeg|webp)$/.test(mime)||audioField&&/^audio\//.test(mime))){
+   let ref;
+   try{
+    ref=glb?await storeModel(new Blob([bytes],{type:'model/gltf-binary'}),{repair:!!candidate}):
+     audioField?'heaudio:'+await saveClip(new Blob([bytes],{type:mime})):
+     await storeTexture(new Blob([bytes],{type:mime}),{repair:!!candidate});
+   }catch(e){
+    if(quotaError(e))throw Error('Sin espacio para guardar el recurso de '+formatMiB(bytes.length)+'. '+storageMessage(await estimateStorage()));
+    throw e;
+   }
+   if(!await verifiedLocal(ref,glb?modelBlob:audioField?r=>storedClip(r.split(':')[1]):textureBlob))throw Error('Recurso local dañado '+ref);
+   verifiedByHash.set(ref,true);cache.set(cacheKey,ref);
+  }else cache.set(cacheKey,'data:'+mime+';base64,'+b64(bytes));
+  return cache.get(cacheKey);
  });
+ if(linked){
+  // Convert the staged audio marker into the existing local audio-key format.
+  const fixAudio=v=>{if(!v||typeof v!=='object')return;if(typeof v.audioData==='string'&&/^heaudio:[a-f0-9]{64}$/.test(v.audioData)){v.audioKey=v.audioData.slice(8);delete v.audioData}for(const child of Object.values(v))fixAudio(child)};
+  fixAudio(copy.storage);
+  progress('Recursos verificados · '+downloads+' descargados · '+reused+' reutilizados');
+ }
  return copy;
 }
 export function normalize(p){

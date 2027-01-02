@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {texture,uv,vec2,vec3,vec4,float,normalMap} from 'three/tsl';
-import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6557';
+import {terrainSpec,acquireTerrainTexture,terrainMobile} from './terrain-materials.js?v=6636';
 import {paintWeights,writeAlphas,mergeBounds,paintWet} from './terrain-mask.js?v=6557';
 
 import {terrainSampler,terrainRotation} from './terrain-variation.js?v=6557';

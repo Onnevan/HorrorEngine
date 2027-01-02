@@ -1,4 +1,4 @@
-import {textureURL,isTextureRef} from './model-storage.js?v=6598';
+import {textureURL,isTextureRef} from './model-storage.js?v=6636';
 import {stochasticAtlas} from './stochastic-texture.js?v=1';
 import {configureShadow,spotAngle} from './shadow-quality.js?v=1';
 import * as T from 'three';
@@ -75,7 +75,7 @@ export const materialKeys=[...mapKeys,'materialTint','boardStagger','textureMete
 export function materialName(d){return d.materialName||materialId(d)}
 export function surfaceSpec(d){
  const id=materialId(d);
- if(id?.startsWith('custom_')&&typeof d.textureImage==='string'&&/^(data:image\/(png|jpeg|webp);base64,|https:\/\/)/i.test(d.textureImage))
+ if(id?.startsWith('custom_')&&typeof d.textureImage==='string'&&(isTextureRef(d.textureImage)||/^(data:image\/(png|jpeg|webp);base64,|https:\/\/)/i.test(d.textureImage)))
   return {map:d.textureImage,roughness:.72,meters:1};
  return catalog.materials[id]
 }

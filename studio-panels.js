@@ -1,7 +1,7 @@
-import {storeTexture,textureURL} from './model-storage.js?v=6598';
-import {pickImage} from './image-plane.js?v=599';
+import {storeTexture,textureURL} from './model-storage.js?v=6636';
+import {pickImage} from './image-plane.js?v=6636';
 import {surfaceMenu,surfaceIndex,surfaces} from './footsteps.js?v=601';
-import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6600';
+import {catalog,materialId,materialName,surfaceSpec} from './visuals.js?v=6636';
 import {procedural} from './pbr.js?v=6580';
 
 const node=(tag,text,cls)=>{
@@ -110,7 +110,7 @@ export function materialPanel(el,d,change,users=1,objects=[]){
  const panel=node('section',null,'matCard'),head=node('div',null,'matHead');
  const preview=node('div',null,'matPreview');
  preview.style.backgroundColor='#'+(d.materialTint??(id?0xffffff:d.color)).toString(16).padStart(6,'0');
- if(m.map){const img=node('img');img.src=m.map;img.alt='';preview.append(img)}
+ if(m.map){const img=node('img');img.alt='';textureURL(m.map).then(url=>img.src=url).catch(()=>img.hidden=true);preview.append(img)}
  else if(m.procedural){
   const source=procedural(id,d.boardStagger).map?.image;
   if(source){const c=node('canvas');c.width=c.height=72;c.getContext('2d').drawImage(source,0,0,72,72);preview.append(c)}

@@ -11,7 +11,7 @@ import {freeRotation,applyEntityRotation,entityQuaternion,saveEntityRotation} fr
 import {createPlacementSession,createPlacedGLB} from './asset-placement.js?v=6567';
 var lastBudgetScene;
 import {monitor} from './performance-budget.js?v=654';
-import {trimModels,releaseAssetTree,isManagedResource,modelMemoryReport,configureModelRenderer,readModelBinary,fittedPreviewAsset} from './model-assets.js?v=6602';
+import {trimModels,releaseAssetTree,isManagedResource,modelMemoryReport,configureModelRenderer,readModelBinary,fittedPreviewAsset} from './model-assets.js?v=6636';
 import {formatMiB,modelCostLabel} from './model-resources.js?v=6562';
 import {compound,proxyBoxes,defaultTolerance,preview} from './compound-collider.js?v=6567';
 import {versionOf,updateGroup} from './asset-review.js?v=6538';
@@ -25,7 +25,7 @@ import {prefabInspector,componentInspector,changeComponent,syncPrefabProperties,
 import {structureUI} from './structure-groups.js?v=1';
 import {structuralPanel} from './structural-edit.js?v=2';
 import {architectureHandleUI} from './architecture-handle-ui.js?v=6593';
-import {storeModel,modelURL,migrateLegacyModels} from './model-storage.js?v=6598';
+import {storeModel,modelURL,textureURL,migrateLegacyModels} from './model-storage.js?v=6636';
 import {particleInspector,createParticles} from './particles.js?v=8';
 let particlePreview=null;
 import {physicsInspector} from './physics.js?v=2';
@@ -33,15 +33,15 @@ import {testDraft} from './test-storage.js?v=1';
 import {navInspector,navMarker} from './nav-tools.js?v=621';
 import {playerRow,inspectPlayer,playerStart} from './player.js?v=6532';
 import {hudLayoutEditor} from './game-controls.js?v=640';
-import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=6598';
-import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=599';
-import {outliner,materialPanel,importMaterialMap,wallMaterialPicker} from './studio-panels.js?v=6616';
+import {spatialAudio,chooseClip,portable} from './spatial-audio.js?v=6636';
+import {imagePlane,pickImage,pruneImages} from './image-plane.js?v=6636';
+import {outliner,materialPanel,importMaterialMap,wallMaterialPicker} from './studio-panels.js?v=6636';
 import {groups,defaults as extraPost,effective,capture,playerMotionKeys} from './post-settings.js?v=647';
 import {outdoorPerformance} from './outdoor-performance.js?v=6566';
 import {stampMaterialRotation} from './terrain-orientation.js?v=6557';
 import {smoothPath} from './terrain-path.js?v=6557';
 import {BUILTIN_BRUSHES,BRUSH_SIZE,brushPixels,encodeBrush,imageBrush} from './terrain-brush.js?v=6557';
-import {generateOutdoor,outdoorLighting as buildSky,outdoorPlaceholder,terrainHeight,sculpt,settle,orientGround,updateGround,updateSkyBody,terrainTile,releaseTerrainPaint,refreshTerrainPaint,prepareTerrainPaint,refreshTerrainPaintMasks,terrainPaintDiagnostics,setTerrainQuality} from './outdoor.js?v=6557';
+import {generateOutdoor,outdoorLighting as buildSky,outdoorPlaceholder,terrainHeight,sculpt,settle,orientGround,updateGround,updateSkyBody,terrainTile,releaseTerrainPaint,refreshTerrainPaint,prepareTerrainPaint,refreshTerrainPaintMasks,terrainPaintDiagnostics,setTerrainQuality} from './outdoor.js?v=6636';
 import {themeRole,builtinThemes,applyTheme,captureThemeSlot,readThemes,saveThemes} from './themes.js?v=06234';
 import {readPrefabs,savePrefabs,capturePrefab,applyPrefab,detachPrefab} from './prefabs.js?v=1';
 import {registerAsset,registerAssets} from './asset-registry.js?v=1';
@@ -52,15 +52,15 @@ import {filterLight,filterSky,setSoftness} from './soft-shadows.js?v=597';
 import {createProfiler} from './profiler.js?v=650';
 import {createGI,createRenderer} from './rendering-016.js?v=6576';
 import {isGPUFault,settleGPU,releaseRenderer,frameGate,waitGPUReady,disposeGPUResources} from './gpu-recovery.js?v=657';
-import {doorAssembly,windowAssembly,syncDoors} from './doors.js?v=6589';
+import {doorAssembly,windowAssembly,syncDoors} from './doors.js?v=6636';
 import {WINDOW_FRAME_COLOR,windowGlassPanel} from './window-material.js?v=6589';
 import {isOpening,placeOpening,openingOffset} from './architecture-openings.js?v=6565';
 import {createTimeline} from './timeline.js?v=516';
 import {sampleKeys,applyKeys,baseTransform} from './keyframes.js?v=516';
 import {events,conditions,actions} from './logic.js?v=6611';
-import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6602';
+import {assetStats,assetSize,fittedAsset,attachVisual,assetSockets,assetClips,animationCommand,tickAnimations} from './model-assets.js?v=6636';
 import {library,publish,localWorld,saveWorld} from './level-library.js?v=647';
-import {catalog,material,materialId,materialName,mapKeys,materialKeys,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6635';
+import {catalog,material,materialId,materialName,mapKeys,materialKeys,box,wallBox,shadows,setupRenderer,light as makeLight} from './visuals.js?v=6636';
 import {generateBuilding} from './generator.js?v=41';
 import {wallParts,floorParts,connection,addConnection} from './architecture.js?v=5';
 import {slabGeometries,staticArchitectureIds} from './slab-surfaces.js?v=6570';
@@ -69,7 +69,7 @@ import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 let modelMigrationWarning='';
-try{await migrateLegacyModels()}catch(e){modelMigrationWarning='No se migraron los GLB anteriores: '+e.message;console.warn(modelMigrationWarning)}
+try{await migrateLegacyModels()}catch(e){modelMigrationWarning='No se migraron los recursos anteriores: '+e.message;console.warn(modelMigrationWarning)}
 const $=id=>document.getElementById(id), host=$('viewport'), scene=new T.Scene();scene.background=new T.Color(0x20262c);
 // Compatibility with a cached editor.html from 0.63.8.
 if(!$('cloneLinked')){const b=document.createElement('button');b.id='cloneLinked';b.textContent='Clonar vinculado';$('duplicate').after(b);$('duplicate').textContent='Duplicar independiente'}
@@ -535,7 +535,7 @@ if(k==='imageOpacity')d[k]=Math.max(0,Math.min(1,d[k]));if(k==='imageLock'&&d[k]
  field('audioAuto','Reproducir al inicio',null,true);
 }else if(d.type==='Imagen'){
  const card=document.createElement('section');card.className='matCard';
- const preview=document.createElement('img');preview.className='imagePreview';preview.alt=d.imageName||'Imagen';preview.src=d.imageData;
+ const preview=document.createElement('img');preview.className='imagePreview';preview.alt=d.imageName||'Imagen';if(d.imageData)textureURL(d.imageData).then(url=>preview.src=url).catch(e=>console.warn('Imagen no disponible',e));
  const replace=document.createElement('button');replace.textContent='Sustituir imagen';
  replace.onclick=()=>pickImage(info=>{if(!data.includes(d))return;checkpoint();Object.assign(d,info);if(d.imageLock!==false)d.h=d.w/d.imageRatio;build()},status);
  card.append(preview,replace);el.append(card);
@@ -942,7 +942,7 @@ window.heSaveProject=()=>save();function save(){
 $('export').onclick=async()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await portable({version:3,objects:data,levels,post}),null,2)],{type:'application/json'}));a.download='level.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){status(e.message)}};
 $('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const v=await portable(JSON.parse(await $('file').files[0].text()),true);if(!Array.isArray(v.objects)||v.objects.some(d=>!defs[d.type]||!['x','y','z','w','h','depth','rot','color'].every(k=>Number.isFinite(d[k]))))throw Error();checkpoint();data=v.objects;loadPost(v.post);levels=v.levels||[{id:'base',name:'Planta baja',height:0}];activeLevel=levels[0].id;refreshLevels();selected=null;build()}catch{status('JSON no válido')}};
 async function openGame(url){if(leavingEditor)return;leavingEditor=true;status('Liberando GPU del editor…');renderer.setAnimationLoop(null);shutdownShelf();await settleGPU(renderer,500);editorFX?.dispose?.();editorFX=null;releaseRenderer(renderer);location.href=url}window.addEventListener('pageshow',e=>{if(e.persisted&&leavingEditor)location.reload()});
-$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6635&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
+$('play').onclick=async()=>{const b=$('play');b.disabled=true;try{status('Preparando prueba…');await testDraft({objects:data,post,levels,id:activeSceneId||'draft'});await openGame('./play-016.html?v=6636&mode=draft&temporary=2')}catch(e){assetError('No se puede guardar la prueba en IndexedDB: '+e.message)}finally{b.disabled=false}};
 function refreshLevels(){$('level').replaceChildren();for(const l of levels){const o=document.createElement('option');o.value=l.id;o.textContent=l.name+' · '+l.height+' m';$('level').append(o)}$('level').value=activeLevel;const h=levels.find(l=>l.id===activeLevel)?.height||0;$('targetLevel').replaceChildren();for(const l of levels.filter(l=>l.height>h)){const o=document.createElement('option');o.value=l.id;o.textContent=l.name;$('targetLevel').append(o)}top.position.y=h+30;plane.constant=-h;scene.children.find(o=>o.type==='GridHelper').position.y=h}
 $('level').onchange=()=>{activeLevel=$('level').value;selected=null;chainEnd=null;refreshLevels();build()};$('addLevel').onclick=()=>{const name=prompt('Nombre de la planta','Planta '+levels.length);if(!name)return;const raw=prompt('Cota en metros',String(Math.max(...levels.map(l=>l.height))+3));if(raw===null||!Number.isFinite(Number(raw)))return;checkpoint();activeLevel=uid();levels.push({id:activeLevel,name,height:Number(raw)});selected=null;chainEnd=null;refreshLevels();build()};
 try{const m=localWorld().scenes[localStorage.getItem('horror-active-scene')];data=structuredClone(m?.objects??JSON.parse(localStorage.getItem('horror-level')||'[]'));levels=structuredClone(m?.levels??JSON.parse(localStorage.getItem('horror-levels')||'null')??levels);activeLevel=levels[0].id}catch{}
@@ -1208,7 +1208,7 @@ function recoverGPU(error){
 window.heRecoverGPU=recoverGPU;
 const editorBudget=monitor($('profileMode').closest('section'),true);
 function editorFrame(){if(textureConversionBusy||leavingEditor||gpuRetryPending||gpuStopped||document.hidden||!gate?.ready())return;const now=performance.now();profiler.begin(now);const dt=Math.min(.05,(now-navLast)/1000);navLast=now;padTick(now);tickAnimations(group,dt);profiler.mark('Animaciones e input');if(mode!=='3d'||editingText())navKeys.clear();else if(!transforming&&navKeys.size){perspective.getWorldDirection(navForward);if(!flyLook)navForward.y=0;if(navForward.lengthSq()<1e-8)navForward.set(0,0,-1);navForward.normalize();navRight.crossVectors(navForward,perspective.up).normalize();navDelta.set(0,0,0).addScaledVector(navForward,Number(navKeys.has('KeyW'))-Number(navKeys.has('KeyS'))).addScaledVector(navRight,Number(navKeys.has('KeyD'))-Number(navKeys.has('KeyA')));navDelta.y=Number(navKeys.has('KeyE'))-Number(navKeys.has('KeyQ'));if(navDelta.lengthSq()>0){navDelta.normalize().multiplyScalar(dt*(navKeys.has('ShiftLeft')||navKeys.has('ShiftRight')?15:5));perspective.position.add(navDelta);orbit.target.add(navDelta)}}if(orbit.enabled)orbit.update();for(const {d,l} of animatedLights)animateLight(T,l,d,now/1000);profiler.mark('Cámara y luces');try{vpDraw(dt);gate.submitted();profiler.mark('Envío render CPU');profiler.end();editorBudget(now,renderer,meshes,data,editorQuality.id);if(gpuAwaitFrame){gpuAwaitFrame=false;recovery.style.display='none';status('GPU: render recuperado en modo ligero (modelos visibles; sin efectos ni sombras).')}}catch(e){if(!recoverGPU(e)){renderer.setAnimationLoop(null);console.error('Render del editor',e);assetError((isGPUFault(e)?'GPU: ':'Editor: ')+String(e?.message||e)+' · Render detenido. Intenta modo seguro o guarda y recarga.')}}}watchDevice(renderer);renderer.setAnimationLoop(editorFrame);
-let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6635&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
+let shared=null;async function refreshLibrary(){shared=await library();const el=$('published');el.replaceChildren();for(const [id,v] of Object.entries(shared.scenes)){const o=document.createElement('option');o.value=id;o.textContent=v.name+(id===shared.initial?' (inicial)':'');el.append(o)}}async function action(fn){try{await fn()}catch(e){status(e.message)}}$('refreshPublished').onclick=()=>action(refreshLibrary);$('openPublished').onclick=()=>action(async()=>{await refreshLibraryIfNeeded();const v=shared.scenes[$('published').value];if(!v)return;if(data.length&&!confirm('¿Abrir nivel publicado y sustituir el borrador actual?'))return;checkpoint();const imported=await portable(v,true);data=imported.objects;levels=structuredClone(v.levels);loadPost(imported.post);activeLevel=levels[0].id;selected=null;chainEnd=null;refreshLevels();build();save()});async function refreshLibraryIfNeeded(){if(!shared)await refreshLibrary()}$('publishLevel').onclick=()=>action(async()=>{if(!data.length)throw Error('Escena vacía');const name=prompt('Nombre del nivel publicado');if(!name)return;const id=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(!id)throw Error('Nombre no válido');await refreshLibraryIfNeeded();if(shared.scenes[id]&&!confirm('¿Actualizar nivel existente?'))return;if(await publish(id,await portable({name,version:3,objects:data,levels,post}),$('makeInitial').checked))status('Publicado en GitHub. Espera al despliegue y pulsa Actualizar biblioteca')});$('setInitial').onclick=()=>action(async()=>{if(await publish($('published').value,null,true))status('Nivel inicial actualizado; pendiente de despliegue')});$('playPublished').onclick=()=>{if($('published').value)void openGame('./play-016.html?v=6636&level='+encodeURIComponent($('published').value))};action(refreshLibrary);
 
 const customModels=[];try{customModels.push(...JSON.parse(localStorage.getItem('horror-custom-models')||'[]'))}catch{}
 const libraryModels=registerAssets([...(catalog.models||[]),...customModels]);let chosenAsset=null;
@@ -1551,7 +1551,7 @@ async function sendBridge(baseOnly){
  try{
   status('Preparando GLB…');
   const sceneId=activeSceneId;
-  const raw=src?await readModelBinary(src):await (await import('./bridge-kit.js?v=6582')).exportReference(d,data);
+  const raw=src?await readModelBinary(src):await (await import('./bridge-kit.js?v=6636')).exportReference(d,data);
   const blob=await labelGLB(raw,d,sceneId,!src);
   const header=new DataView(await blob.slice(0,12).arrayBuffer());
   if(header.byteLength<12||header.getUint32(0,true)!==0x46546c67)throw Error('GLB no válido');
@@ -1742,7 +1742,7 @@ function worldUI(){window.heWorldReady=true;window.heLoadScene=id=>action(async(
 $('worldSave').onclick=()=>action(async()=>{const id=$('worldId').value.trim();if(!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('ID: letras minúsculas, números, guiones');const w=localWorld();if(w.scenes[id]&&!confirm('¿Actualizar mapa '+id+'?'))return;w.scenes[id]={name:$('worldName').value.trim()||id,objects:structuredClone(data),levels:structuredClone(levels),post:structuredClone(post)};w.initial ||=id;saveWorld(w);activeSceneId=id;localStorage.setItem('horror-active-scene',id);worldUI();$('worldMaps').value=id;status('Mapa local guardado')});
 $('worldOpen').onclick=()=>action(async()=>activateScene($('worldMaps').value));
 $('worldInitial').onclick=()=>action(async()=>{const w=localWorld();if(!w.scenes[$('worldMaps').value])return;w.initial=$('worldMaps').value;saveWorld(w);worldUI()});
-$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6635&world=local&level='+encodeURIComponent(id))}};
+$('worldPlay').onclick=()=>{const id=$('worldMaps').value;if(id){persistActiveScene();void openGame('./play-016.html?v=6636&world=local&level='+encodeURIComponent(id))}};
 $('worldPortal').onclick=()=>{choose('Portal');status('Coloca portal en el visor')};worldUI();
 $('worldNew').onclick=()=>action(async()=>{const name=prompt('Nombre de la nueva escena');if(!name?.trim())return;if(!activeSceneId&&data.length&&!adoptDraft())return;persistActiveScene();const w=localWorld(),id=crypto.randomUUID();w.scenes[id]={name:name.trim(),objects:[],levels:[{id:'base',name:'Planta 0',height:0}],post:{player:{lampItem:'Linterna',lampStartOwned:false}}};w.initial ||=id;saveWorld(w);activateScene(id);showTab(3)});
 $('worldRename').onclick=()=>action(async()=>{const w=localWorld(),m=w.scenes[activeSceneId];if(!m)return;const n=prompt('Nombre de escena',m.name);if(!n?.trim())return;m.name=n.trim();saveWorld(w);$('worldName').value=m.name;worldUI()});

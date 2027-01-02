@@ -1,4 +1,4 @@
-import {material} from './visuals.js?v=437';
+import {material} from './visuals.js?v=6636';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 export function outdoorSettings(objects){return objects.find(d=>d.type==='Entorno')}
@@ -83,9 +83,9 @@ export function orientGround(d,root){
   root.position.addScaledVector(n,d.h/2);root.position.y-=d.h/2
  }
 }
-export {terrainTile,setTerrainQuality} from './terrain-materials.js?v=6557';
-export {releaseTerrainPaint,refreshTerrainPaint,prepareTerrainPaint,refreshTerrainPaintMasks,terrainPaintDiagnostics} from './terrain-paint.js?v=6557';
-import {updateTerrainPaint} from './terrain-paint.js?v=6557';
+export {terrainTile,setTerrainQuality} from './terrain-materials.js?v=6636';
+export {releaseTerrainPaint,refreshTerrainPaint,prepareTerrainPaint,refreshTerrainPaintMasks,terrainPaintDiagnostics} from './terrain-paint.js?v=6636';
+import {updateTerrainPaint} from './terrain-paint.js?v=6636';
 export function updateGround(d,root,paint){
  const base=root?.children.find(o=>o.userData.terrainBase);if(!base)return;
  const g=base.geometry;

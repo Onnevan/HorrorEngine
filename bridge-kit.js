@@ -3,7 +3,7 @@ import * as T from 'three';
 import {fixture,furniture} from './fixtures.js?v=6581';
 import {wallParts,floorParts,addConnection} from './architecture.js?v=5';
 import {blockGeometry} from './blockout.js?v=1';
-import {box,wallBox,materialId} from './visuals.js?v=6580';
+import {box,wallBox,materialId} from './visuals.js?v=6636';
 
 export function reference(d,objects){
  const root=new T.Group();
