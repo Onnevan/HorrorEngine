@@ -18,7 +18,7 @@ import {collisionOnly,collisionOnlyEligible,localCollisionParts,modelWalkCandida
 import {compound,proxyBoxes,defaultTolerance,preview} from './compound-collider.js?v=6567';
 import {versionOf,updateGroup} from './asset-review.js?v=6538';
 import {profileNames,profileDefaults,normalizeProfiles,automaticProfile,resolveProfile,applyProfile,setEffectQuality} from './graphics-profiles.js?v=6534';
-import {createShelf} from './asset-shelf.js?v=6567';
+import {createShelf} from './asset-shelf.js?v=6650';
 import {sameShelfAsset,shelfRemovalImpact} from './shelf-removal.js?v=6558';
 import {blockGeometry,blockEligible} from './blockout.js?v=1';
 import {healthInspector} from './combat.js?v=2';
@@ -1521,7 +1521,35 @@ function removeShelfAsset(item){
   status('Recurso quitado · Guardado local · Sincroniza el proyecto para aplicar en la nube');
  }catch(e){status('No se pudo quitar el recurso · '+e.message)}
 }
-const shelfUI=createShelf({T,models:libraryModels,custom:customModels,modules:readModules,source:visualSource,fit:fittedPreviewAsset,geometry:blockGeometry,place:placeCustom,placeModule:placeShelfModule,canRemove:item=>customModels.some(m=>sameShelfAsset(m,item)),remove:removeShelfAsset,releasePreview:releaseAssetTree,afterPreview:item=>trimModels(new Set([...data.map(visualSource),pending?.src,chosenAsset?.path].filter(Boolean)),item.path?[item.path]:(item.entities||[]).map(visualSource).filter(Boolean)),previewsEnabled:()=>!textureConversionBusy&&!assetSafe&&!gpuReduced&&!leavingEditor});shutdownShelf=()=>shelfUI.suspend();
+function describeVersion(items){
+ const groups=new Map(),result=new Map();
+ for(const m of items){
+  if(!m.path||!m.name)continue;
+  const name=m.name.trim().toLocaleLowerCase();
+  if(!groups.has(name))groups.set(name,[]);
+  groups.get(name).push(m)
+ }
+ for(const group of groups.values())if(group.length>1){
+  const tags=group.map(m=>{const v=versionOf(m.path);return /^[a-f0-9]{64}$/.test(v)?v.slice(0,8):''});
+  group.forEach((m,i)=>{
+   const tag=tags[i]&&tags.indexOf(tags[i])===tags.lastIndexOf(tags[i])?tags[i]:'Ficha '+(i+1);
+   result.set(m,{tag,details(){
+    const match=d=>d.visual?.assetId&&m.id===d.visual.assetId||versionOf(visualSource(d))===versionOf(m.path);
+    const rows=[m.name+' · '+tag,'Escena abierta · '+data.filter(match).length+' usos directos'];
+    const saved=[];
+    for(const scene of Object.values(localWorld().scenes||{})){
+     const hits=(scene.objects||[]).filter(match);
+     if(hits.length)saved.push(scene.name+' · '+hits.map(d=>d.name||d.id).join(', '))
+    }
+    rows.push('Escenas guardadas',...saved.length?saved:['Sin usos directos encontrados']);
+    rows.push('No incluye referencias indirectas de prefabs, lógica ni otras bibliotecas.');
+    return rows.join('\n')
+   }})
+  })
+ }
+ return result
+}
+const shelfUI=createShelf({T,describeVersion,models:libraryModels,custom:customModels,modules:readModules,source:visualSource,fit:fittedPreviewAsset,geometry:blockGeometry,place:placeCustom,placeModule:placeShelfModule,canRemove:item=>customModels.some(m=>sameShelfAsset(m,item)),remove:removeShelfAsset,releasePreview:releaseAssetTree,afterPreview:item=>trimModels(new Set([...data.map(visualSource),pending?.src,chosenAsset?.path].filter(Boolean)),item.path?[item.path]:(item.entities||[]).map(visualSource).filter(Boolean)),previewsEnabled:()=>!textureConversionBusy&&!assetSafe&&!gpuReduced&&!leavingEditor});shutdownShelf=()=>shelfUI.suspend();
 function customRefresh(){
  document.querySelector('#inspector [data-character-models]')?.refreshCharacterModels?.();
  shelfUI.refresh();

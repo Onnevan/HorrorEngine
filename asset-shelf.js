@@ -1,7 +1,7 @@
 import {applyEntityRotation} from './entity-transform.js?v=6567';
 // HorrorEngine Studio — on-demand CPU previews and project shelf
 import {renderThumbnailCPU} from './thumbnail-raster.js?v=6562';
-export function createShelf({T,models,custom,modules,source,fit,geometry,place,placeModule,canRemove=()=>false,remove=()=>{},afterPreview=()=>{},releasePreview=()=>{},previewOnly=false,previewsEnabled=()=>true}){
+export function createShelf({T,models,custom,modules,describeVersion,source,fit,geometry,place,placeModule,canRemove=()=>false,remove=()=>{},afterPreview=()=>{},releasePreview=()=>{},previewOnly=false,previewsEnabled=()=>true}){
  const by=id=>document.getElementById(id);
  const shelf=by('assetShelf'),grid=by('shelfGrid'),search=by('shelfSearch'),filter=by('shelfFilter');
  const cache=new Map(),jobs=new Map();
@@ -99,8 +99,10 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
   const q=search.value.trim().toLocaleLowerCase(),mode=filter.value;
   const items=mode==='models'?[]:modules().map(p=>({...p,entities:p.entities?.length?p.entities:[p.entity]}));
   if(mode!=='prefabs')items.push(...(mode==='custom'?custom:models));
+  const versions=describeVersion?.(items);
   for(const item of items){
-   if(!item.name?.toLocaleLowerCase().includes(q))continue;
+   const info=versions?.get(item);
+   if(!item.name?.toLocaleLowerCase().includes(q)&&!info?.tag.includes(q))continue;
    const b=document.createElement('button'),name=document.createElement('span');
    b.type='button';name.textContent=item.name;b.append(name);b.title='Colocar '+item.name;
    if(item.path){
@@ -108,6 +110,12 @@ export function createShelf({T,models,custom,modules,source,fit,geometry,place,p
     b.onclick=()=>place(item);
    }else b.onclick=()=>placeModule(item);
    const card=document.createElement('div');card.className='shelfItem';card.append(b);
+   if(info){
+    const tag=document.createElement('button');tag.type='button';tag.textContent=info.tag;
+    tag.style.cssText='position:absolute;top:5px;left:4px;z-index:2;padding:5px 6px;width:auto;height:auto;min-width:0;min-height:0;border:1px solid #59978c;border-radius:5px;background:#0e2024ed;color:#abf2e4;font:11px monospace';
+    tag.title='Ver usos de '+item.name+' · '+info.tag;tag.setAttribute('aria-label',tag.title);
+    tag.onclick=e=>{e.stopPropagation();window.alert(info.details())};card.append(tag);
+   }
    if(item.path&&canRemove(item)){
     const del=document.createElement('button');del.type='button';del.className='shelfDelete';del.textContent='×';del.title='Quitar de la biblioteca: '+item.name;del.setAttribute('aria-label',del.title);
     del.onclick=e=>{e.stopPropagation();remove(item)};card.append(del);
