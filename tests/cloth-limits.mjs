@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {projectClothLimits,clothDefaults,writeClothWeights} from '../cloth-core.js';
+import {createClothInstance,clothBackstopAxis,clothSignature} from '../cloth-runtime.js';
+const eps=1e-5,close=(a,b)=>assert.ok(Math.abs(a-b)<eps,a+' != '+b);
+const base=[1,2,3],sphere={maxDistanceEnabled:true,maxDistance:.2},plane={backstopEnabled:true,backstopDistance:.02};
+let p=[4,2,3];projectClothLimits(p,base,.5,sphere);close(p[0],1.1);
+p=[3,0,4];projectClothLimits(p,base,1,plane,[0,1,0]);close(p[1],1.98);close(p[0],3);close(p[2],4);
+p=[3,0,4];projectClothLimits(p,base,1,{...sphere,...plane,backstopDistance:-.1},[0,1,0]);close(p[1],2.1);assert.ok(Math.hypot(...p.map((v,i)=>v-base[i]))<=.2+eps);
+p=[3,0,4];projectClothLimits(p,base,1,{...sphere,...plane,backstopDistance:-3},[0,1,0]);close(p[1],2.2);close(p[0],1);close(p[2],3);
+p=[4,5,6];projectClothLimits(p,base,1,{...sphere,maxDistance:0});assert.deepEqual(p,base);
+p=[4,5,6];projectClothLimits(p,base,1,{});assert.deepEqual(p,[4,5,6]);
+const root=new T.Group(),bone=new T.Bone();bone.name='Chest';root.add(bone);bone.rotation.z=Math.PI/2;root.rotation.y=Math.PI/2;root.updateMatrixWorld(true);
+const d=clothBackstopAxis(T,root,{backstopSpace:'bone',backstopBone:'Chest',backstopAxis:'+X'});close(d[1],1);close(d[0],0);
+const e=clothBackstopAxis(T,root,{backstopSpace:'object',backstopAxis:'+Z',backstopInvert:true});close(e[0],-1);close(e[1],0);close(e[2],0);
+assert.equal(clothBackstopAxis(T,root,{backstopSpace:'normal'}),null);
+const meshRoot=new T.Group(),g=new T.PlaneGeometry(1,1,39,39).rotateX(-Math.PI/2).translate(0,1,0),mesh=new T.Mesh(g,new T.MeshBasicMaterial());meshRoot.add(mesh);meshRoot.updateMatrixWorld(true);
+const n=g.attributes.position.count,weights=new Uint8Array(n).fill(255);weights.fill(0,0,40);
+const cfg={...clothDefaults,...sphere,...plane,backstopDistance:.025,maxDistance:.12,backstopSpace:'normal',particles:128,signature:clothSignature(mesh),wind:1};
+writeClothWeights(cfg,weights);
+const cloth=createClothInstance(T,meshRoot,mesh,cfg);assert.ok(cloth.active<=128&&cloth.sourceActive>1000);
+for(let i=0;i<60;i++)cloth.update(1/30);
+const source=g.attributes.position,result=mesh.geometry.attributes.position;
+let moved=false;for(let i=0;i<n;i++){const dx=result.getX(i)-source.getX(i),dy=result.getY(i)-source.getY(i),dz=result.getZ(i)-source.getZ(i);assert.ok(Math.hypot(dx,dy,dz)<=.12+eps);assert.ok(dy>=-.025-eps);if(Math.hypot(dx,dy,dz)>.001)moved=true;if(!weights[i])close(dy,0)}
+assert.ok(moved);cloth.dispose();assert.equal(mesh.geometry,g);
+console.log('Cloth limits: distance sphere, one-sided plane, weighted limits, combined constraints, bone/object axes and dense reconstruction OK');

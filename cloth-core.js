@@ -1,6 +1,6 @@
 // Cloth topology: weld only matching triangle edges (UV seams), not arbitrary nearby vertices.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const clothDefaults={enabled:true,weld:true,radius:.35,strength:1,weight:1,gradientLength:.8,maxAngle:180,material:-1,gradientMask:true,particles:500,gravity:1,stiffness:.9,bend:.35,damping:.035,iterations:4,thickness:.025,wind:0,distance:25,capsules:[]};
+export const clothDefaults={enabled:true,weld:true,radius:.35,strength:1,weight:1,gradientLength:.8,maxAngle:180,material:-1,gradientMask:true,particles:500,gravity:1,stiffness:.9,bend:.35,damping:.035,iterations:4,thickness:.025,wind:0,distance:25,maxDistanceEnabled:false,maxDistance:.25,backstopEnabled:false,backstopDistance:0,backstopSpace:'normal',backstopAxis:'-Z',backstopBone:'',backstopInvert:false,capsules:[]};
 export function buildClothTopology(positions,index,groups=[],weld=true,scale=[1,1,1]){
  const count=positions.length/3,idx=index||Array.from({length:count},(_,i)=>i),parent=Array.from({length:count},(_,i)=>i);
  const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i};
@@ -79,6 +79,32 @@ export function projectCapsule(p,a,b,radius){
  if(d>=radius)return false;if(d<1e-8){if(!len){v[0]=1;v[1]=0;v[2]=0}else if(Math.abs(x)<Math.abs(y)){v[0]=0;v[1]=z;v[2]=-y}else{v[0]=-z;v[1]=0;v[2]=x}d=Math.hypot(...v)||1}
  for(let i=0;i<3;i++)p[i]=c[i]+v[i]*radius/d;return true;
 }
+// Intersection of a weight-scaled distance sphere and a one-sided plane at the animated pose.
+// Positive backstop distance permits inward travel; a negative value pushes out.
+export function projectClothLimits(p,base,weight,options={},direction=null){
+ const limited=options.maxDistanceEnabled===true,backstop=options.backstopEnabled===true;
+ if(!limited&&!backstop)return p;
+ const w=clamp(Number(weight)||0,0,1);
+ let x=p[0]-base[0],y=p[1]-base[1],z=p[2]-base[2];
+ if(!w){p[0]=base[0];p[1]=base[1];p[2]=base[2];return p}
+ const max=Number(options.maxDistance),radius=limited?Math.max(0,Number.isFinite(max)?max:.25)*w:Infinity;
+ let len=Math.hypot(x,y,z);
+ if(len>radius){const k=radius/len;x*=k;y*=k;z*=k}
+ if(backstop&&direction){
+  const n=Math.hypot(...direction);
+  if(n>1e-8){
+   const nx=direction[0]/n,ny=direction[1]/n,nz=direction[2]/n;
+   const d=Number(options.backstopDistance),plane=clamp(-(Number.isFinite(d)?d:0)*w,-radius,radius);
+   const dot=x*nx+y*ny+z*nz;
+   if(dot<plane){
+    let tx=x-nx*dot,ty=y-ny*dot,tz=z-nz*dot;
+    if(limited){const tangent=Math.hypot(tx,ty,tz),allowed=Math.sqrt(Math.max(0,radius*radius-plane*plane));if(tangent>allowed){const k=allowed/tangent;tx*=k;ty*=k;tz*=k}}
+    x=tx+nx*plane;y=ty+ny*plane;z=tz+nz*plane;
+   }
+  }
+ }
+ p[0]=base[0]+x;p[1]=base[1]+y;p[2]=base[2]+z;return p;
+}
 export function createClothSolver(topology,weights,initial,config={}){
  const options={...clothDefaults,...config},mass=nodeWeights(topology,weights),active=mass.map((w,i)=>w>0?i:-1).filter(i=>i>=0);
  const edges=[...topology.edges.map(e=>({...e,k:options.stiffness})),...topology.bends.map(e=>({...e,k:options.bend}))].filter(e=>(mass[e.a]||mass[e.b])&&e.k>0);
@@ -86,7 +112,7 @@ export function createClothSolver(topology,weights,initial,config={}){
  const p=initial.map(v=>v.slice()),prev=initial.map(v=>v.slice());
  for(const e of edges)e.rest=Math.hypot(...p[e.a].map((v,i)=>v-p[e.b][i]));
  function reset(base){for(const i of needed){p[i]=base[i].slice();prev[i]=base[i].slice()}}
- function step(dt,base,capsules=[],time=0){
+ function step(dt,base,capsules=[],time=0,directions=null){
   const damp=clamp(options.damping,0,.99),wind=Number(options.wind)||0;
   for(const i of needed){
    if(!mass[i]){p[i]=base[i].slice();prev[i]=base[i].slice();continue}
@@ -105,6 +131,7 @@ export function createClothSolver(topology,weights,initial,config={}){
     const tether=(1-mass[i])*.8;
     for(let j=0;j<3;j++)p[i][j]+=(base[i][j]-p[i][j])*tether;
     for(const c of capsules)projectCapsule(p[i],c.a,c.b,c.radius+options.thickness);
+    if(options.maxDistanceEnabled||options.backstopEnabled)projectClothLimits(p[i],base[i],mass[i],options,directions?.[i]);
    }
   }
  }

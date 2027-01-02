@@ -1,5 +1,5 @@
-import {clothDefaults,paintCloth,clothWeights,writeClothWeights} from './cloth-core.js?v=6641';
-import {clothMeshes,clothRows,clothSignature,geometryTopology,createClothInstance,capsulePose} from './cloth-runtime.js?v=6641';
+import {clothDefaults,paintCloth,clothWeights,writeClothWeights} from './cloth-core.js?v=6642';
+import {clothMeshes,clothRows,clothSignature,geometryTopology,createClothInstance,capsulePose} from './cloth-runtime.js?v=6642';
 
 export function createClothEditor(T,{scene,getRoot,getCamera,getCanvas,checkpoint,save,refresh,status,clips,play}){
  let id=null,choice='',mode='',overlay=null,preview=null,ctx=null,stroke=null,capsuleViews=[],opened=false,lastPaint=0;
@@ -64,6 +64,19 @@ export function createClothEditor(T,{scene,getRoot,getCamera,getCanvas,checkpoin
   for(const [k,l,min,max,step] of [['particles','Partículas físicas máximas',16,500,16],['gravity','Gravedad',-2,3,.1],['stiffness','Rigidez',0,1,.05],['bend','Flexión',0,1,.05],['damping','Amortiguación',0,.95,.01],['iterations','Iteraciones',1,10,1],['thickness','Margen de colisión (m)',0,.2,.005],['wind','Viento',0,10,.1],['distance','Distancia de simulación (m; 0 sin límite)',0,100,1]])number(physics,l,config[k]??clothDefaults[k],min,max,step,v=>edit(k,v));
   const cap=document.createElement('details'),cs=document.createElement('summary');cs.textContent='Cápsulas de colisión ('+(config.capsules||[]).length+')';cap.append(cs);box.append(cap);
   const bones=[];root.traverse(o=>{if(o.isBone&&o.name&&!bones.includes(o.name))bones.push(o.name)});
+  const limits=document.createElement('details'),ls=document.createElement('summary');ls.textContent='Límites de movimiento · Backstop';limits.append(ls);box.insertBefore(limits,cap);
+  const editLimit=(k,v)=>{const running=!!preview;edit(k,v);if(running)beginPreview()};
+  check(limits,'Limitar distancia máxima desde pose animada',config.maxDistanceEnabled===true,v=>editLimit('maxDistanceEnabled',v));
+  number(limits,'Desplazamiento máximo (m)',config.maxDistance??.25,0,10,.01,v=>editLimit('maxDistance',v));
+  check(limits,'Activar Backstop · barrera interior',config.backstopEnabled===true,v=>editLimit('backstopEnabled',v));
+  number(limits,'Margen hacia el interior (m)',config.backstopDistance??0,-1,3,.005,v=>editLimit('backstopDistance',v));
+  select(limits,'Referencia de dirección exterior',[['normal','Normal animada de la tela'],['object','Eje local del objeto'],['bone','Eje local de un hueso']],config.backstopSpace??'normal',v=>editLimit('backstopSpace',v));
+  select(limits,'Hueso de referencia',[['','Raíz del objeto'],...bones.map(n=>[n,n])],config.backstopBone||'',v=>editLimit('backstopBone',v));
+  select(limits,'Eje exterior (objeto / hueso)',['+X','-X','+Y','-Y','+Z','-Z'].map(a=>[a,a]),config.backstopAxis||'-Z',v=>editLimit('backstopAxis',v));
+  check(limits,'Invertir dirección exterior',config.backstopInvert===true,v=>editLimit('backstopInvert',v));
+  small(limits,'0 impide entrar respecto a la pose animada. Un margen positivo permite penetrar esa distancia; uno negativo desplaza la barrera hacia fuera. Los límites siguen el peso pintado y pueden combinarse con cápsulas.');
+  small(limits,'Si la tela se bloquea hacia el lado incorrecto, invierte la dirección. Una barrera no es una colisión exacta con el cuerpo.');
+
   const changeCaps=fn=>{releaseStroke();stopPreview();checkpoint();config.capsules??=[];fn(config.capsules);save();opened=true;refresh()};
   button(cap,'Añadir cápsula',()=>changeCaps(a=>a.push({bone:'',radius:.15,length:.45,offset:[0,0,0],rotation:[0,0,0]})));
   for(const [i,c] of (config.capsules||[]).entries()){
@@ -76,7 +89,8 @@ export function createClothEditor(T,{scene,getRoot,getCamera,getCanvas,checkpoin
   }
   button(cap,'Mostrar cápsulas',()=>{if(capsuleViews.length)clearCapsules();else makeCapsules()});
   if(clips&&play){const clipSelect=select(box,'Animación de prueba',[['','Sin animación']], '',v=>{if(v)play(d.id,v)});Promise.resolve(clips(d)).then(names=>{if(clipSelect.isConnected)for(const n of names||[])clipSelect.add(new Option(typeof n==='string'?n:n.name,typeof n==='string'?n:n.name))}).catch(()=>{})}
-  button(box,'Simular en el visor',()=>{setMode('');try{preview=createClothInstance(T,root,row.mesh,{...clothDefaults,...config,distance:0});makeCapsules();status('Tela: '+preview.sourceActive+' vértices de superficie · '+preview.active+' partículas físicas')}catch(e){status('Tela: '+e.message)}});
+  function beginPreview(){setMode('');try{preview=createClothInstance(T,root,row.mesh,{...clothDefaults,...config,distance:0});makeCapsules();status('Tela: '+preview.sourceActive+' vértices de superficie · '+preview.active+' partículas físicas')}catch(e){status('Tela: '+e.message)}}
+  button(box,'Simular en el visor',beginPreview);
   button(box,'Detener simulación',()=>{stopPreview();clearCapsules();status('Simulación detenida')});
   button(box,'Eliminar tela de esta malla',()=>{if(!confirm('¿Eliminar los pesos y propiedades de esta tela?'))return;detach();checkpoint();d.cloth=clothRows(d).filter(c=>c!==config);save();refresh()});
   if(oldMode&&box.open)setMode(oldMode);

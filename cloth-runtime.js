@@ -1,4 +1,4 @@
-import {clothDefaults,buildClothTopology,createClothSolver,clothWeights,hasClothWeights,regionalCloth} from './cloth-core.js?v=6641';
+import {clothDefaults,buildClothTopology,createClothSolver,clothWeights,hasClothWeights,regionalCloth,projectClothLimits} from './cloth-core.js?v=6642';
 const finite=(v,f)=>Number.isFinite(Number(v))?Number(v):f;
 export const clothRows=d=>Array.isArray(d?.cloth)?d.cloth:[];
 export const clothEnabled=d=>clothRows(d).some(c=>c.enabled!==false&&hasClothWeights(c));
@@ -51,6 +51,17 @@ export function capsulePose(T,root,c){
  const length=Math.max(0,finite(c.length,.45)),radius=Math.max(.005,finite(c.radius,.15)),half=new T.Vector3(0,length/2,0).applyQuaternion(q);
  return {a:center.clone().sub(half).toArray(),b:center.clone().add(half).toArray(),radius,length,center,q};
 }
+// The outward direction follows either the model root, a named bone or animated normals.
+export function clothBackstopAxis(T,root,c){
+ if(c.backstopSpace==='normal')return null;
+ const folder=c.backstopSpace==='bone'&&c.backstopBone?root.getObjectByName(c.backstopBone):null;
+ const target=folder?.isBone?folder:root;
+ const axis=typeof c.backstopAxis==='string'?c.backstopAxis:'-Z';
+ const sign=(axis.startsWith('-')?-1:1)*(c.backstopInvert?-1:1);
+ const v=new T.Vector3(axis.endsWith('X')?sign:0,axis.endsWith('Y')?sign:0,axis.endsWith('Z')?sign:0);
+ if(!v.lengthSq())v.set(0,0,-1);
+ return v.applyQuaternion(target.getWorldQuaternion(new T.Quaternion())).normalize().toArray();
+}
 function regionalNormals(T,g,changed){
  if(!g.attributes.normal)g.computeVertexNormals();
  const pos=g.attributes.position,n=g.attributes.normal,ix=g.index,len=ix?.count??pos.count;
@@ -86,6 +97,11 @@ export function createClothInstance(T,root,mesh,config){
  const skin=mesh.isSkinnedMesh,si=original.attributes.skinIndex,sw=original.attributes.skinWeight;
  if(skin&&(!si||!sw))throw Error('Malla skinned sin pesos de esqueleto');
  const m=new T.Matrix4(),weighted=new T.Matrix4(),local=new T.Matrix4(),inverse=new T.Matrix4(),v=new T.Vector3(),world=new T.Vector3();
+ const normalMatrix=new T.Matrix3(),normalV=new T.Vector3(),baseV=new T.Vector3();
+ const normalAttr=original.attributes.normal||geometry.attributes.normal.clone();
+ const directions=[],limitPoint=[0,0,0],limitBase=[0,0,0],renderDirection=[0,0,0];
+ const limits=!!(config.maxDistanceEnabled||config.backstopEnabled),backstop=!!config.backstopEnabled;
+
  let boneMatrices=[],base=[],solver=null,acc=0,time=0,suspended=false,disposed=false,lastOrigin=null;
  const attrPart=(a,i,j)=>j===0?a.getX(i):j===1?a.getY(i):j===2?a.getZ(i):a.getW(i);
  function prepare(){
@@ -103,6 +119,21 @@ export function createClothInstance(T,root,mesh,config){
  }
  function baseline(i){return v.set(attr.getX(i),attr.getY(i),attr.getZ(i)).applyMatrix4(matrix(i)).toArray()}
  function readBase(indices){for(const i of indices){const xyz=[0,0,0];for(const j of samples[i]){const p=baseline(j);for(let k=0;k<3;k++)xyz[k]+=p[k]/samples[i].length}base[i]=xyz}}
+ function readDirections(indices){
+  if(!backstop)return;
+  const axis=clothBackstopAxis(T,root,{...clothDefaults,...config});
+  for(const i of indices){
+   if(axis){directions[i]=axis;continue}
+   const sum=[0,0,0];
+   for(const j of samples[i]){
+    normalV.fromBufferAttribute(normalAttr,j).applyMatrix3(normalMatrix.getNormalMatrix(matrix(j))).normalize();
+    if(config.backstopInvert)normalV.negate();
+    sum[0]+=normalV.x;sum[1]+=normalV.y;sum[2]+=normalV.z;
+   }
+   const len=Math.hypot(...sum);directions[i]=len>1e-8?sum.map(v=>v/len):null;
+  }
+ }
+
  prepare();readBase(topology.nodes.keys());
  solver=createClothSolver(topology,region.weights,base,config);
  mesh.geometry=geometry;mesh.frustumCulled=false;
@@ -120,15 +151,24 @@ export function createClothInstance(T,root,mesh,config){
   const capsules=(config.capsules||[]).map(c=>capsulePose(T,root,c)).filter(Boolean);
   acc=Math.min(acc+Math.max(0,Math.min(.1,dt)),.1);
   const step=1/30;
-  let stepped=false;while(acc>=step){time+=step;solver.step(step,base,capsules,time);acc-=step;stepped=true}
+  if(acc>=step)readDirections(solver.needed);
+  let stepped=false;while(acc>=step){time+=step;solver.step(step,base,capsules,time,directions);acc-=step;stepped=true}
   if(!stepped)return;
   for(const r of render){
    const delta=[0,0,0];
    if(!r.direct)for(const [i,w] of r.blend){const factor=w*Math.min(1,r.weight/Math.max(.0001,region.weights[i]/255));for(let k=0;k<3;k++)delta[k]+=(solver.p[i][k]-base[i][k])*factor}
+   if(backstop){renderDirection.fill(0);for(const [i,w] of r.blend){const n=directions[i];if(n)for(let k=0;k<3;k++)renderDirection[k]+=n[k]*w}}
    for(const j of r.members){
     inverse.copy(matrix(j));if(Math.abs(inverse.determinant())<1e-10)continue;
     if(r.direct)v.fromArray(solver.p[r.blend[0][0]]);
     else{v.set(attr.getX(j),attr.getY(j),attr.getZ(j)).applyMatrix4(inverse);v.x+=delta[0];v.y+=delta[1];v.z+=delta[2]}
+    // Also clamp the high-resolution reconstruction: proxy blending cannot bypass the limits.
+    if(limits){
+     baseV.set(attr.getX(j),attr.getY(j),attr.getZ(j)).applyMatrix4(inverse);
+     limitBase[0]=baseV.x;limitBase[1]=baseV.y;limitBase[2]=baseV.z;
+     limitPoint[0]=v.x;limitPoint[1]=v.y;limitPoint[2]=v.z;
+     projectClothLimits(limitPoint,limitBase,r.weight,config,backstop?renderDirection:null);v.fromArray(limitPoint);
+    }
     v.applyMatrix4(inverse.invert());position.setXYZ(j,v.x,v.y,v.z);
    }
   }
