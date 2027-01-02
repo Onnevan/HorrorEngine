@@ -1,13 +1,32 @@
-import {clothDefaults,paintCloth,clothWeights,writeClothWeights} from './cloth-core.js?v=6642';
-import {clothMeshes,clothRows,clothSignature,geometryTopology,createClothInstance,capsulePose} from './cloth-runtime.js?v=6642';
+import {clothDefaults,paintCloth,clothWeights,writeClothWeights} from './cloth-core.js?v=6643';
+import {clothMeshes,clothRows,clothSignature,geometryTopology,createClothInstance,capsulePose,clothPressureDirection} from './cloth-runtime.js?v=6643';
 
 export function createClothEditor(T,{scene,getRoot,getCamera,getCanvas,checkpoint,save,refresh,status,clips,play}){
- let id=null,choice='',mode='',overlay=null,preview=null,ctx=null,stroke=null,capsuleViews=[],opened=false,lastPaint=0;
+ let id=null,choice='',mode='',overlay=null,preview=null,ctx=null,stroke=null,capsuleViews=[],opened=false,lastPaint=0,pressureArrow=null,pressureSamples=[];
  const ray=new T.Raycaster(),ptr=new T.Vector2(),v=new T.Vector3(),color=new T.Color();
  function releaseStroke(){if(!stroke)return;const changed=stroke.changed;try{getCanvas().releasePointerCapture(stroke.pointer)}catch{}stroke=null;if(changed)save()}
- function stopPreview(){preview?.dispose();preview=null}
+ function stopPreview(){preview?.dispose();preview=null;clearPressureArrow()}
  function clearOverlay(){if(!overlay)return;overlay.removeFromParent();overlay.geometry.dispose();overlay.material.dispose();overlay=null}
  function clearCapsules(){for(const o of capsuleViews){o.removeFromParent();o.geometry.dispose();o.material.dispose()}capsuleViews=[]}
+ function clearPressureArrow(){if(!pressureArrow)return;pressureArrow.removeFromParent();pressureArrow.dispose();pressureArrow=null;pressureSamples=[]}
+ function makePressureArrow(){
+  clearPressureArrow();if(!ctx)return;
+  const dir=clothPressureDirection(T,ctx.root,{...clothDefaults,...ctx.config});if(!dir){status('Tela: la dirección de empuje es nula');return}
+  const indices=[];for(let i=0;i<ctx.weights.length;i++)if(ctx.weights[i]>0)indices.push(i);
+  pressureSamples=indices.length<=8?indices:Array.from({length:8},(_,i)=>indices[Math.round(i*(indices.length-1)/7)]);
+  pressureArrow=new T.ArrowHelper(new T.Vector3(...dir),new T.Vector3(),.4,0x29e8dd,.10,.06);
+  pressureArrow.userData.clothHelper=true;pressureArrow.traverse(o=>{o.raycast=()=>{};o.renderOrder=999;if(o.material){o.material.depthTest=false;o.material.depthWrite=false}});
+  scene.add(pressureArrow);updatePressureArrow();
+ }
+ function updatePressureArrow(){
+  if(!pressureArrow||!ctx)return;
+  const {root,row,config}=ctx,dir=clothPressureDirection(T,root,{...clothDefaults,...config});
+  pressureArrow.visible=!!dir;if(!dir)return;
+  const center=pressureArrow.position;center.set(0,0,0);row.mesh.updateWorldMatrix(true,false);
+  if(pressureSamples.length){if(row.mesh.isSkinnedMesh)row.mesh.skeleton.update();for(const i of pressureSamples){row.mesh.getVertexPosition(i,v).applyMatrix4(row.mesh.matrixWorld);center.add(v)}center.multiplyScalar(1/pressureSamples.length)}
+  else row.mesh.getWorldPosition(center);
+  pressureArrow.setDirection(v.fromArray(dir));pressureArrow.setLength(Math.min(.9,Math.max(.25,(Number(config.pressureProjection)||.1)+.25)),.10,.06);
+ }
  function detach(){releaseStroke();stopPreview();clearOverlay();clearCapsules();mode='';ctx=null}
  function selectionChanged(next){if(id!==next){detach();id=next;choice='';opened=false}}
  function updateColors(){
@@ -61,11 +80,23 @@ export function createClothEditor(T,{scene,getRoot,getCamera,getCanvas,checkpoin
   small(box,'Pinta primero la zona de tela; después toca su anclaje con Gradiente. Por defecto, el gradiente queda dentro de la zona pintada.');
   button(box,'Poner todos los pesos a cero',()=>{if(!confirm('¿Restablecer todos los pesos de esta malla?'))return;releaseStroke();stopPreview();checkpoint();ctx.weights.fill(0);writeClothWeights(config,ctx.weights);save();updateColors();refresh()});
   const physics=document.createElement('details');const sum=document.createElement('summary');sum.textContent='Propiedades físicas';physics.append(sum);box.append(physics);
-  for(const [k,l,min,max,step] of [['particles','Partículas físicas máximas',16,500,16],['gravity','Gravedad',-2,3,.1],['stiffness','Rigidez',0,1,.05],['bend','Flexión',0,1,.05],['damping','Amortiguación',0,.95,.01],['iterations','Iteraciones',1,10,1],['thickness','Margen de colisión (m)',0,.2,.005],['wind','Viento',0,10,.1],['distance','Distancia de simulación (m; 0 sin límite)',0,100,1]])number(physics,l,config[k]??clothDefaults[k],min,max,step,v=>edit(k,v));
+  for(const [k,l,min,max,step] of [['particles','Partículas físicas máximas',16,500,16],['gravity','Gravedad',-2,3,.1],['stiffness','Rigidez',0,1,.05],['bend','Flexión',0,1,.05],['damping','Amortiguación',0,.95,.01],['iterations','Iteraciones',1,10,1],['thickness','Margen de colisión (m)',0,.2,.005],['wind','Viento oscilante (ráfagas)',0,10,.1],['distance','Distancia de simulación (m; 0 sin límite)',0,100,1]])number(physics,l,config[k]??clothDefaults[k],min,max,step,v=>edit(k,v));
   const cap=document.createElement('details'),cs=document.createElement('summary');cs.textContent='Cápsulas de colisión ('+(config.capsules||[]).length+')';cap.append(cs);box.append(cap);
   const bones=[];root.traverse(o=>{if(o.isBone&&o.name&&!bones.includes(o.name))bones.push(o.name)});
   const limits=document.createElement('details'),ls=document.createElement('summary');ls.textContent='Límites de movimiento · Backstop';limits.append(ls);box.insertBefore(limits,cap);
   const editLimit=(k,v)=>{const running=!!preview;edit(k,v);if(running)beginPreview()};
+  const pressure=document.createElement('details'),ps=document.createElement('summary');ps.textContent='Viento homogéneo · Empuje sostenido';pressure.open=config.pressureEnabled===true;pressure.append(ps);box.insertBefore(pressure,limits);
+  const editPressure=(k,v)=>{const running=!!preview,shown=!!pressureArrow;edit(k,v);if(running)beginPreview();else if(shown||config.pressureEnabled)makePressureArrow()};
+  check(pressure,'Activar empuje direccional constante',config.pressureEnabled===true,v=>editPressure('pressureEnabled',v));
+  number(pressure,'Fuerza constante (m/s²)',config.pressureStrength??8,0,100,.5,v=>editPressure('pressureStrength',v));
+  number(pressure,'Proyección mínima objetivo (m; 0 solo viento)',config.pressureProjection??.10,0,3,.01,v=>editPressure('pressureProjection',v));
+  number(pressure,'Firmeza de proyección (0–1)',config.pressureHold??.8,0,1,.05,v=>editPressure('pressureHold',v));
+  select(pressure,'Referencia de dirección',[['object','Objeto (gira con el personaje)'],['bone','Hueso (gira con el rig)'],['world','Mundo (dirección fija)']],config.pressureSpace??'object',v=>editPressure('pressureSpace',v));
+  select(pressure,'Hueso de referencia',[['','Raíz del objeto'],...bones.map(n=>[n,n])],config.pressureBone||'',v=>editPressure('pressureBone',v));
+  for(const [j,axis] of ['X','Y','Z'].entries())number(pressure,'Dirección '+axis,config.pressureVector?.[j]??clothDefaults.pressureVector[j],-1,1,.05,v=>{const a=[...(config.pressureVector||clothDefaults.pressureVector)];a[j]=v;editPressure('pressureVector',a)});
+  button(pressure,'Mostrar / ocultar flecha de empuje',()=>{if(pressureArrow)clearPressureArrow();else makePressureArrow()});
+  small(pressure,'La flecha turquesa muestra hacia dónde sopla. La proyección sostiene la tela en esa dirección incluso con gravedad. Si el Backstop anterior actúa en sentido contrario, desactívalo o invierte su dirección.');
+
   check(limits,'Limitar distancia máxima desde pose animada',config.maxDistanceEnabled===true,v=>editLimit('maxDistanceEnabled',v));
   number(limits,'Desplazamiento máximo (m)',config.maxDistance??.25,0,10,.01,v=>editLimit('maxDistance',v));
   check(limits,'Activar Backstop · barrera interior',config.backstopEnabled===true,v=>editLimit('backstopEnabled',v));
@@ -89,7 +120,7 @@ export function createClothEditor(T,{scene,getRoot,getCamera,getCanvas,checkpoin
   }
   button(cap,'Mostrar cápsulas',()=>{if(capsuleViews.length)clearCapsules();else makeCapsules()});
   if(clips&&play){const clipSelect=select(box,'Animación de prueba',[['','Sin animación']], '',v=>{if(v)play(d.id,v)});Promise.resolve(clips(d)).then(names=>{if(clipSelect.isConnected)for(const n of names||[])clipSelect.add(new Option(typeof n==='string'?n:n.name,typeof n==='string'?n:n.name))}).catch(()=>{})}
-  function beginPreview(){setMode('');try{preview=createClothInstance(T,root,row.mesh,{...clothDefaults,...config,distance:0});makeCapsules();status('Tela: '+preview.sourceActive+' vértices de superficie · '+preview.active+' partículas físicas')}catch(e){status('Tela: '+e.message)}}
+  function beginPreview(){setMode('');try{preview=createClothInstance(T,root,row.mesh,{...clothDefaults,...config,distance:0});makeCapsules();if(config.pressureEnabled)makePressureArrow();status('Tela: '+preview.sourceActive+' vértices de superficie · '+preview.active+' partículas físicas')}catch(e){status('Tela: '+e.message)}}
   button(box,'Simular en el visor',beginPreview);
   button(box,'Detener simulación',()=>{stopPreview();clearCapsules();status('Simulación detenida')});
   button(box,'Eliminar tela de esta malla',()=>{if(!confirm('¿Eliminar los pesos y propiedades de esta tela?'))return;detach();checkpoint();d.cloth=clothRows(d).filter(c=>c!==config);save();refresh()});
@@ -114,6 +145,7 @@ export function createClothEditor(T,{scene,getRoot,getCamera,getCanvas,checkpoin
  function tick(dt){
   if(!ctx)return;const {root,row,config}=ctx;
   if(preview)preview.update(dt);
+  updatePressureArrow();
 
   for(const [i,o] of capsuleViews.entries()){const pose=capsulePose(T,root,config.capsules[i]);o.visible=!!pose;if(pose){o.position.copy(pose.center);o.quaternion.copy(pose.q)}}
  }

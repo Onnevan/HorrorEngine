@@ -1,6 +1,6 @@
 // Cloth topology: weld only matching triangle edges (UV seams), not arbitrary nearby vertices.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const clothDefaults={enabled:true,weld:true,radius:.35,strength:1,weight:1,gradientLength:.8,maxAngle:180,material:-1,gradientMask:true,particles:500,gravity:1,stiffness:.9,bend:.35,damping:.035,iterations:4,thickness:.025,wind:0,distance:25,maxDistanceEnabled:false,maxDistance:.25,backstopEnabled:false,backstopDistance:0,backstopSpace:'normal',backstopAxis:'-Z',backstopBone:'',backstopInvert:false,capsules:[]};
+export const clothDefaults={enabled:true,weld:true,radius:.35,strength:1,weight:1,gradientLength:.8,maxAngle:180,material:-1,gradientMask:true,particles:500,gravity:1,stiffness:.9,bend:.35,damping:.035,iterations:4,thickness:.025,wind:0,distance:25,maxDistanceEnabled:false,maxDistance:.25,backstopEnabled:false,backstopDistance:0,backstopSpace:'normal',backstopAxis:'-Z',backstopBone:'',backstopInvert:false,pressureEnabled:false,pressureStrength:8,pressureProjection:.10,pressureHold:.8,pressureSpace:'object',pressureBone:'',pressureVector:[0,0,-1],capsules:[]};
 export function buildClothTopology(positions,index,groups=[],weld=true,scale=[1,1,1]){
  const count=positions.length/3,idx=index||Array.from({length:count},(_,i)=>i),parent=Array.from({length:count},(_,i)=>i);
  const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i};
@@ -105,6 +105,18 @@ export function projectClothLimits(p,base,weight,options={},direction=null){
  }
  p[0]=base[0]+x;p[1]=base[1]+y;p[2]=base[2]+z;return p;
 }
+// A steady one-sided positional lift, in addition to homogeneous acceleration.
+export function projectClothPressure(p,base,weight,config,direction){
+ if(!config.pressureEnabled||!direction||!weight)return p;
+ const projection=Math.max(0,Number(config.pressureProjection)||0);
+ const hold=clamp(Number(config.pressureHold??.8)||0,0,1);
+ if(!projection||!hold)return p;
+ const max=Number(config.maxDistance);
+ const target=(config.maxDistanceEnabled?Math.min(projection,Math.max(0,Number.isFinite(max)?max:.25)):projection)*weight;
+ const dot=(p[0]-base[0])*direction[0]+(p[1]-base[1])*direction[1]+(p[2]-base[2])*direction[2];
+ if(dot<target){const correction=(target-dot)*hold;for(let i=0;i<3;i++)p[i]+=direction[i]*correction}
+ return p;
+}
 export function createClothSolver(topology,weights,initial,config={}){
  const options={...clothDefaults,...config},mass=nodeWeights(topology,weights),active=mass.map((w,i)=>w>0?i:-1).filter(i=>i>=0);
  const edges=[...topology.edges.map(e=>({...e,k:options.stiffness})),...topology.bends.map(e=>({...e,k:options.bend}))].filter(e=>(mass[e.a]||mass[e.b])&&e.k>0);
@@ -112,12 +124,12 @@ export function createClothSolver(topology,weights,initial,config={}){
  const p=initial.map(v=>v.slice()),prev=initial.map(v=>v.slice());
  for(const e of edges)e.rest=Math.hypot(...p[e.a].map((v,i)=>v-p[e.b][i]));
  function reset(base){for(const i of needed){p[i]=base[i].slice();prev[i]=base[i].slice()}}
- function step(dt,base,capsules=[],time=0,directions=null){
-  const damp=clamp(options.damping,0,.99),wind=Number(options.wind)||0;
+ function step(dt,base,capsules=[],time=0,directions=null,pressureDirection=null){
+  const damp=clamp(options.damping,0,.99),wind=Number(options.wind)||0,pressure=options.pressureEnabled&&pressureDirection?clamp(Number(options.pressureStrength)||0,0,100):0;
   for(const i of needed){
    if(!mass[i]){p[i]=base[i].slice();prev[i]=base[i].slice();continue}
    const old=p[i].slice();for(let j=0;j<3;j++)p[i][j]+=(p[i][j]-prev[i][j])*(1-damp);
-   p[i][1]-=9.81*options.gravity*dt*dt;p[i][0]+=wind*Math.sin(time*1.7+i*.41)*dt*dt;prev[i]=old;
+   p[i][1]-=9.81*options.gravity*dt*dt;p[i][0]+=wind*Math.sin(time*1.7+i*.41)*dt*dt;if(pressure)for(let j=0;j<3;j++)p[i][j]+=pressureDirection[j]*pressure*mass[i]*dt*dt;prev[i]=old;
   }
   for(let iteration=0;iteration<clamp(Math.round(options.iterations),1,10);iteration++){
    for(const e of edges){
@@ -130,6 +142,7 @@ export function createClothSolver(topology,weights,initial,config={}){
     // Partial weights tether particles to the current skinned pose.
     const tether=(1-mass[i])*.8;
     for(let j=0;j<3;j++)p[i][j]+=(base[i][j]-p[i][j])*tether;
+    if(options.pressureEnabled&&pressureDirection)projectClothPressure(p[i],base[i],mass[i],options,pressureDirection);
     for(const c of capsules)projectCapsule(p[i],c.a,c.b,c.radius+options.thickness);
     if(options.maxDistanceEnabled||options.backstopEnabled)projectClothLimits(p[i],base[i],mass[i],options,directions?.[i]);
    }

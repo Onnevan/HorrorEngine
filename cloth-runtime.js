@@ -1,4 +1,4 @@
-import {clothDefaults,buildClothTopology,createClothSolver,clothWeights,hasClothWeights,regionalCloth,projectClothLimits} from './cloth-core.js?v=6642';
+import {clothDefaults,buildClothTopology,createClothSolver,clothWeights,hasClothWeights,regionalCloth,projectClothLimits,projectClothPressure} from './cloth-core.js?v=6643';
 const finite=(v,f)=>Number.isFinite(Number(v))?Number(v):f;
 export const clothRows=d=>Array.isArray(d?.cloth)?d.cloth:[];
 export const clothEnabled=d=>clothRows(d).some(c=>c.enabled!==false&&hasClothWeights(c));
@@ -62,6 +62,16 @@ export function clothBackstopAxis(T,root,c){
  if(!v.lengthSq())v.set(0,0,-1);
  return v.applyQuaternion(target.getWorldQuaternion(new T.Quaternion())).normalize().toArray();
 }
+export function clothPressureDirection(T,root,c){
+ const raw=Array.isArray(c.pressureVector)?c.pressureVector:clothDefaults.pressureVector;
+ const v=new T.Vector3(...[0,1,2].map(i=>finite(raw[i],0)));
+ if(v.lengthSq()<1e-10)return null;
+ if(c.pressureSpace!=='world'){
+  const bone=c.pressureSpace==='bone'&&c.pressureBone?root.getObjectByName(c.pressureBone):null;
+  v.applyQuaternion((bone?.isBone?bone:root).getWorldQuaternion(new T.Quaternion()));
+ }
+ return v.normalize().toArray();
+}
 function regionalNormals(T,g,changed){
  if(!g.attributes.normal)g.computeVertexNormals();
  const pos=g.attributes.position,n=g.attributes.normal,ix=g.index,len=ix?.count??pos.count;
@@ -100,7 +110,7 @@ export function createClothInstance(T,root,mesh,config){
  const normalMatrix=new T.Matrix3(),normalV=new T.Vector3(),baseV=new T.Vector3();
  const normalAttr=original.attributes.normal||geometry.attributes.normal.clone();
  const directions=[],limitPoint=[0,0,0],limitBase=[0,0,0],renderDirection=[0,0,0];
- const limits=!!(config.maxDistanceEnabled||config.backstopEnabled),backstop=!!config.backstopEnabled;
+ const limits=!!(config.maxDistanceEnabled||config.backstopEnabled),backstop=!!config.backstopEnabled,pressure=!!config.pressureEnabled;
 
  let boneMatrices=[],base=[],solver=null,acc=0,time=0,suspended=false,disposed=false,lastOrigin=null;
  const attrPart=(a,i,j)=>j===0?a.getX(i):j===1?a.getY(i):j===2?a.getZ(i):a.getW(i);
@@ -152,7 +162,8 @@ export function createClothInstance(T,root,mesh,config){
   acc=Math.min(acc+Math.max(0,Math.min(.1,dt)),.1);
   const step=1/30;
   if(acc>=step)readDirections(solver.needed);
-  let stepped=false;while(acc>=step){time+=step;solver.step(step,base,capsules,time,directions);acc-=step;stepped=true}
+  const pressureDirection=pressure&&acc>=step?clothPressureDirection(T,root,config):null;
+  let stepped=false;while(acc>=step){time+=step;solver.step(step,base,capsules,time,directions,pressureDirection);acc-=step;stepped=true}
   if(!stepped)return;
   for(const r of render){
    const delta=[0,0,0];
@@ -163,11 +174,12 @@ export function createClothInstance(T,root,mesh,config){
     if(r.direct)v.fromArray(solver.p[r.blend[0][0]]);
     else{v.set(attr.getX(j),attr.getY(j),attr.getZ(j)).applyMatrix4(inverse);v.x+=delta[0];v.y+=delta[1];v.z+=delta[2]}
     // Also clamp the high-resolution reconstruction: proxy blending cannot bypass the limits.
-    if(limits){
+    if(limits||pressureDirection&&region.reduced&&config.pressureProjection>0&&!capsules.length){
      baseV.set(attr.getX(j),attr.getY(j),attr.getZ(j)).applyMatrix4(inverse);
      limitBase[0]=baseV.x;limitBase[1]=baseV.y;limitBase[2]=baseV.z;
      limitPoint[0]=v.x;limitPoint[1]=v.y;limitPoint[2]=v.z;
-     projectClothLimits(limitPoint,limitBase,r.weight,config,backstop?renderDirection:null);v.fromArray(limitPoint);
+     if(pressureDirection&&region.reduced&&!capsules.length)projectClothPressure(limitPoint,limitBase,r.weight,config,pressureDirection);
+     if(limits)projectClothLimits(limitPoint,limitBase,r.weight,config,backstop?renderDirection:null);v.fromArray(limitPoint);
     }
     v.applyMatrix4(inverse.invert());position.setXYZ(j,v.x,v.y,v.z);
    }
