@@ -8,7 +8,7 @@ export function navMarker(d){
   pin.rotation.x=Math.PI;g.add(pin);
  }else{
   const body=new T.Mesh(new T.CapsuleGeometry(.22,.56,4,10),new T.MeshStandardMaterial({color:d.color}));
-  body.scale.set(d.w/.44,d.h,d.depth/.44);g.add(body);
+  body.scale.set(d.w/.44,d.h,d.depth/.44);g.add(body);g.userData.navBase=d.h/2;
   const nose=new T.Mesh(new T.BoxGeometry(.14,.08,.08),new T.MeshBasicMaterial({color:0xffffff}));
   nose.position.set(0,.27*d.h,d.depth/2);g.add(nose);
  }
@@ -59,7 +59,12 @@ export function navInspector(el,d,change,src,clips){
   number('navWait','Pausa (s)',1,0,120);
  }
  number('navSpeed','Velocidad (m/s)',1.25,.1,8,.05);
- number('navClearance','Radio de navegación (m)',Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),.08,3,.01);number('navRadius','Radio collider (m)',Math.max(.15,Math.min(d.w,d.depth)*.45),.08,3,.01);number('navFootOffset','Origen sobre suelo (m)',d.h/2,-3,5,.01);select('navCollisionMode','Colisión física',[['circle','Circular (estable)'],['box','Volumétrica (experimental)']],'circle');number('navBodyWidth','Anchura física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navBodyDepth','Longitud física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navCenterX','Centro collider X (m)',0,-5,5,.01);number('navCenterZ','Centro collider Z (m)',0,-5,5,.01);number('navVisualOffset','Desplazamiento visual Y (m)',0,-3,3,.01);const auto=document.createElement('button');auto.textContent='Ajustar collider a dimensiones';auto.onclick=()=>change('navAuto',true);card.append(auto);
+ number('navClearance','Radio de navegación (m)',Math.max(.15,Math.min(.45,Math.min(d.w,d.depth)*.45)),.08,3,.01);number('navRadius','Radio collider (m)',Math.max(.15,Math.min(d.w,d.depth)*.45),.08,3,.01);select('navSupportMode','Apoyo de pies',[['auto','Automático · base del modelo'],['manual','Manual · origen sobre suelo']],'auto');
+ if(d.navSupportMode==='manual')number('navFootOffset','Origen sobre suelo (m)',d.h/2,-3,5,.01);
+ number('navGroundReach','Buscar suelo hacia abajo (m)',1.5,0,5,.05);
+ number('navColliderY','Desplazamiento vertical del collider (m)',0,-3,3,.01);
+ const feet=document.createElement('button');feet.textContent='Ajustar pies al suelo';feet.onclick=()=>change('navFeet',true);card.append(feet);
+ select('navCollisionMode','Colisión física',[['circle','Circular (estable)'],['box','Volumétrica (experimental)']],'circle');number('navBodyWidth','Anchura física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navBodyDepth','Longitud física (m)',(d.navRadius??.24)*2,.08,12,.01);number('navCenterX','Centro collider X (m)',0,-5,5,.01);number('navCenterZ','Centro collider Z (m)',0,-5,5,.01);number('navVisualOffset','Desplazamiento visual Y (m)',0,-3,3,.01);const auto=document.createElement('button');auto.textContent='Ajustar collider a dimensiones';auto.onclick=()=>change('navAuto',true);card.append(auto);
  number('navHeight','Altura de navegación (m)',Math.min(1.75,d.h),.2,4,.05);
  number('navAcceleration','Aceleración (m/s²)',3,.1,20,.1);number('navBraking','Frenado (m/s²)',4,.1,20,.1);number('navTurnSpeed','Velocidad giro (°/s)',180,15,720,5);number('navPivotX','Pivote X (m)',d.navCenterX??0,-10,10,.01);number('navPivotZ','Pivote Z (m)',d.navCenterZ??0,-10,10,.01);number('navOffset','Ajuste frontal (°)',0,-180,180,1);
  if(src)clips(src).then(list=>{
