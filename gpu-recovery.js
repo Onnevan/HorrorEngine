@@ -22,15 +22,17 @@ export function gameRestartURL(href,{alreadyRetried=false,preferWebGL=false}={})
 // suspend the GPU while its document is in the background.
 export function frameGate(renderer,onFailure,enabled,{maxOutstanding=2,timeoutMs=8000,paused=()=>false}={}){
  const queue=renderer.backend?.device?.queue;
- const pending=new Set();let closed=false;
+ const pending=new Set();let closed=false,lastQueueMs=null;
  return {
-  ready:()=>!closed&&pending.size<maxOutstanding&&!paused(),
+  ready:(limit=maxOutstanding)=>!closed&&pending.size<Math.min(limit,maxOutstanding)&&!paused(),
+  get queueMs(){return lastQueueMs},get pending(){return pending.size},
   close(){closed=true;for(const job of pending)clearTimeout(job.timer);pending.clear()},
   submitted(){
    if(closed||!enabled||!queue?.onSubmittedWorkDone||pending.size>=maxOutstanding)return;
-   const job={timer:null};pending.add(job);
+   const job={timer:null,start:performance.now()};pending.add(job);
    const done=error=>{
     if(!pending.delete(job))return;
+    if(!error)lastQueueMs=Math.round((performance.now()-job.start)*10)/10;
     clearTimeout(job.timer);
     if(error&&!closed)onFailure(new Error('GPUDevice: '+(error.message||error)));
    };

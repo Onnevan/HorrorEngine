@@ -82,7 +82,8 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null,maxMaps=Infi
   if(skyFade?.baked)return 'Cercano 1024 + estático 768 px · '+skyFade.baked.meshes+' mallas';
   if(!far)return 'Mapa único · fundido a distancia';
   return far.map?.depthTexture?'Dos mapas · 1024 + 512 px':'Mapa lejano pendiente';
- },get stats(){return stats},tick(now,cap=Infinity,pressure=0){
+ },get stats(){return stats},tick(now,cap=Infinity,pressure=0,stagger=false){
+  const deferred=stagger?[]:null;
   if(now-scan>1000){
    refresh(now);
    if(Number.isFinite(cap)||lights.length>maxMaps){
@@ -130,7 +131,16 @@ export function shadowBudget(T,scene,camera,flashlight,skyFade=null,maxMaps=Infi
    l.shadow.autoUpdate=false;const dynamic=moving.some(a=>affects(l,a));if(dynamic||changed)dynamicCount++;
    if(s.auditAt===null)s.auditAt=now+500+(i%8)*62.5;const auditDue=now>=s.auditAt;if(auditDue)s.auditAt=now+1000;if(dynamic||changed||auditDue)s.pending=true;
    if(shifted||dirty||s.last===-Infinity||s.pending&&(l===flashlight||now-s.last>=pressure*40)){
+    if(deferred&&!shifted&&!dirty&&l!==flashlight&&s.last!==-Infinity&&l.shadow.map?.depthTexture){
+     deferred.push({l,s});continue
+    }
     s.pending=false;l.shadow.needsUpdate=true;s.last=now;updates++
+   }
+  }
+  if(deferred?.length){
+   deferred.sort((a,b)=>a.s.last-b.s.last);
+   for(let i=0;i<Math.min(2,deferred.length);i++){
+    const {l,s}=deferred[i];s.pending=false;l.shadow.needsUpdate=true;s.last=now;updates++
    }
   }
   dirty=false;stats=active+'/'+lights.length+' luces | '+updates+' solicitadas/frame | '+dynamicCount+' fluidas';
