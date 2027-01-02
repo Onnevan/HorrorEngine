@@ -18,7 +18,7 @@ function index(items,padding=1){
  return (x,z)=>large.concat(buckets.get(key(Math.floor(x/4),Math.floor(z/4)))||[]);
 }
 export function navMesh(walk,solids,terrain,open,hidden,radius,height){
- const floors=index(walk),cache=new Map();let obstacles=index(solids,Math.max(1,radius+8));
+ const floorIndex=()=>index([...walk,...solids.filter(d=>d.navSurface===true)]),cache=new Map();let floors=floorIndex(),obstacles=index(solids,Math.max(1,radius+8));
  function blocked(x,y,z){
   for(const {d,c,s} of obstacles(x,z)){
    if(open.has(d.id)||hidden(d.id)||d.y+d.h/2<=y+.2||d.y-d.h/2>=y+height)continue;
@@ -44,7 +44,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   const ys=[];
   for(const {d,c,s} of floors(x,z)){
    const dx=x-d.x,dz=z-d.z,u=dx*c-dz*s;
-   if(hidden(d.id)||Math.abs(u)>d.w/2+.001||Math.abs(dx*s+dz*c)>d.depth/2+.001)continue;
+   if(hidden(d.id)||d.navSurface&&open.has(d.id)||Math.abs(u)>d.w/2+.001||Math.abs(dx*s+dz*c)>d.depth/2+.001)continue;
    ys.push(d.type==='Rampa'||d.type==='Escalera'?d.base+d.rise*(u/d.w+.5):d.y+d.h/2);
   }
   const h=terrain(x,z);if(Number.isFinite(h))ys.push(h);
@@ -128,7 +128,7 @@ export function navMesh(walk,solids,terrain,open,hidden,radius,height){
   }
   return [];
  }
- return {nearest,route,cache,blocked,bodyBlocked,bodyOverlap,heights,segment,clear:()=>{cache.clear();obstacles=index(solids,Math.max(1,radius+8))}};
+ return {nearest,route,cache,blocked,bodyBlocked,bodyOverlap,heights,segment,clear:()=>{cache.clear();floors=floorIndex();obstacles=index(solids,Math.max(1,radius+8))}};
 }
 
 export const isAgent=d=>d.type==='Enfermera'||d.type==='Personaje'||(d.type==='GLB'&&!d.terrain&&['idle','wander','patrol'].includes(d.navMode));
