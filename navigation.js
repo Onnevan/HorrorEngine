@@ -280,7 +280,15 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
      const delta=a.attackYaw-a.root.rotation.y,turn=Math.atan2(Math.sin(delta),Math.cos(delta)),limit=(d.navTurnSpeed??180)*Math.PI/180*Math.min(.05,dt);if(Number.isFinite(turn)){const next=a.root.rotation.y+Math.max(-limit,Math.min(limit,turn));if(a.mesh.bodyOverlap(p.x,foot,p.z,next,d)<=a.mesh.bodyOverlap(p.x,foot,p.z,a.root.rotation.y,d)+1e-5)a.root.rotation.y=next}a.attackTime+=dt;
      if(!a.attackApplied&&a.attackTime>=(d.attackDelay??.65)){
       a.attackApplied=true;
-      if(sameFloor&&dist<=(d.attackRange??1.2)+.25&&visible(a,player)&&onDeath(d)!==false){
+      const w=a.equipment;
+      if(w){
+       w.delay=w.v.cooldown;
+       if(w.v.mode==='hitscan'){
+        w.ammo--;
+        if(!w.ammo&&w.reserve){const count=Math.min(w.reserve,w.v.magazine);w.ammo=count;w.reserve-=count;w.delay=Math.max(w.delay,w.v.reloadTime)}
+       }
+      }
+      if(sameFloor&&dist<=(w?.v.reach??d.attackRange??1.2)+(w?0:.25)&&visible(a,player)&&onDeath(w?{...d,attackDamage:w.v.damage}:d)!==false){
        a.dead=true;event('playerDead',d.id);
       }
      }
@@ -294,7 +302,8 @@ export function navigation({objects,roots,walk,solids,terrain,opened,animate,not
     else if(a.hostileState==='chase'){a.lostTime=(a.lostTime??0)+dt;if(a.lostTime>1.5){a.hostileState='search';event('chaseEnd',d.id)}}
     if(!a.sees&&a.hears&&noise&&a.hostileState!=='chase'&&a.heardNoise!==noise){a.heardNoise=noise;const fresh=a.hostileState!=='search';a.hostileState='search';a.memory=d.searchSeconds??6;a.target={...a.lastStimulus};a.listen=0;if(fresh){a.path=[];a.search=null;a.wait=0;a.repath=0;event('investigateStart',d.id)}}
     if(a.hostileState==='search'){a.memory-=dt;if(a.memory<=0){a.hostileState=null;a.target=null;a.path=[];a.search=null;a.wait=0}}
-    if(a.hostileState==='chase'&&sameFloor&&dist<=(d.attackRange??1.2)&&visible(a,player)){a.hostileState='attack';a.attackApplied=false;a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.attackYaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;const key=nextAttack(a);
+    const arm=a.equipment;
+    if(a.hostileState==='chase'&&sameFloor&&dist<=(arm?.v.reach??d.attackRange??1.2)&&visible(a,player)&&(!arm||arm.delay<=0&&(arm.v.mode!=='hitscan'||arm.ammo>0))){a.hostileState='attack';a.attackApplied=false;a.attackTime=0;a.path=[];a.search=null;a.speed=0;a.attackYaw=Math.atan2(dx,dz)+(d.navOffset??0)*Math.PI/180;const key=nextAttack(a);
      if(key)motion.play(a,key,{attack:true,priority:1});
      event('attackStart',d.id,key);continue}
     if(a.hostileState==='chase'||a.hostileState==='search'){a.repath=(a.repath??0)-dt;if(a.repath<=0&&(!a.search)&&(!a.path.length||!a.routeTarget||distance(a.target,a.routeTarget)>.65)){a.repath=.65;a.path=[];a.wait=0}}
