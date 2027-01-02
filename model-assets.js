@@ -204,19 +204,9 @@ async function fittedAssembly(d,isCurrent){
  }catch(error){pool.releaseTree(wrapper);throw error}
 }
 export async function fittedAsset(d,isCurrent=()=>true){if(d.parametricAssembly)return fittedAssembly(d,isCurrent);if(!isCurrent())return null;const src=visualSource(d),g=await pool.get(src);if(!isCurrent())return null;const model=clone(g.scene);const wrapper=new T.Group(),orientation=new T.Group();wrapper.add(orientation);orientation.add(model);const angles=d.visual?.rotation||[0,0,0];orientation.rotation.set(...[0,1,2].map(i=>T.MathUtils.degToRad(Number(angles[i])||0)));const bounds=visualBounds(orientation),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());orientation.position.sub(center);const visualScale=Math.max(.01,Math.min(10,Number(d.visualScale)||1));const sx=d.w/Math.max(.001,size.x),sy=d.h/Math.max(.001,size.y),sz=d.depth/Math.max(.001,size.z),fit=d.moduleArray?'stretch':d.visual?.fit||'stretch';if(fit==='height'){wrapper.scale.setScalar(sy*visualScale);wrapper.position.y=d.h*(visualScale-1)/2}else if(fit==='bridge'){orientation.position.set(0,0,0);wrapper.scale.setScalar(visualScale)}else if(fit==='contain'||fit==='original'){const k=fit==='original'?1:Math.min(sx,sy,sz);wrapper.scale.setScalar(k*visualScale);wrapper.position.y=(size.y*k*visualScale-d.h)/2}else wrapper.scale.set(sx,sy,sz).multiplyScalar(visualScale);hideHelpers(model);model.traverse(n=>{if(n.isSkinnedMesh)n.frustumCulled=false});if(d.type==='Personaje'||d.type==='Enfermera'||(d.navMode&&d.navMode!=='off')){
- // Cache the fitted rest pose before independent cosmetic offsets or animation.
- wrapper.updateWorldMatrix(true,true);
- const v=new T.Vector3();let low=Infinity;
- wrapper.traverseVisible(mesh=>{
-  if(!mesh.isMesh||!mesh.geometry.attributes.position)return;
-  if(mesh.isSkinnedMesh)mesh.skeleton.update();
-  const count=mesh.geometry.attributes.position.count;
-  for(let i=0;i<count;i++){
-   mesh.getVertexPosition(i,v);
-   low=Math.min(low,v.applyMatrix4(mesh.matrixWorld).y);
-  }
- });
- const base=Number.isFinite(low)?-low:-wrapper.position.y-(bounds.min.y+orientation.position.y)*wrapper.scale.y;
+ // The fitting pass already established the local lower plane. Skinning a
+ // second time before the first animation update can move it by a pelvis height.
+ const base=-(wrapper.position.y+(bounds.min.y+orientation.position.y)*wrapper.scale.y);
  if(Number.isFinite(base))wrapper.userData.navBase=base;
  wrapper.position.y+=d.navVisualOffset??0;
 }if(g.animations.length){const controller=makeController(model,g.animations);wrapper.userData.animationController=controller;if(d.navInPlace!==false&&(d.type==='Personaje'||d.type==='Enfermera'||['idle','wander','patrol'].includes(d.navMode))){let bone=d.navBone?model.getObjectByName(d.navBone):null;if(!bone?.isBone)model.traverse(o=>{if(!bone&&o.isBone&&/^(root|rootmotion|root_motion|motion|hips|pelvis|mixamorighips)$/i.test(o.name.replace(/[:_ ]/g,'')))bone=o});if(bone?.isBone){const v=new T.Vector3(),base=model.position.clone();wrapper.updateWorldMatrix(true,true);const anchor=orientation.worldToLocal(bone.getWorldPosition(v)).clone();const tick=controller.tick.bind(controller);controller.tick=dt=>{model.position.copy(base);tick(dt);model.position.x=base.x;model.position.z=base.z;wrapper.updateWorldMatrix(true,true);const p=orientation.worldToLocal(bone.getWorldPosition(v));model.position.x=base.x+anchor.x-p.x;model.position.z=base.z+anchor.z-p.z}}}}if(d.moduleArray&&(g.animations.length||!repeatModel(T,wrapper,d)))wrapper.userData.arrayUnsupported=true;
