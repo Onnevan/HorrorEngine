@@ -86,7 +86,7 @@ import {compound,proxyBoxes,worldBoxes,preview,readProxyBake} from './compound-c
 import {applyEntityRotation,runtimeCollider} from './entity-transform.js?v=6567';
 import {collisionGrid} from './collision-grid.js?v=648';
 import {blockGeometry,blockEligible} from './blockout.js?v=1';
-import {startupProfiler} from './startup-profiler.js?v=1';
+import {startupProfiler} from './startup-profiler.js?v=6644';
 import {createHealth,deathMotion} from './combat.js?v=2';
 import {createWeapon} from './weapons.js?v=5';
 import {logicRuntime} from './logic.js?v=6638';
@@ -128,7 +128,7 @@ import {builtIn,visualSource,isPickup,inventoryName,samePickupName} from './enti
 import {wallParts,floorParts,connection,addConnection,local} from './architecture.js?v=5';import {slabGeometries,staticArchitectureIds} from './slab-surfaces.js?v=6570';import * as T from 'three';import {staticBatch,staticInstances} from './static-batch.js?v=650';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const gpuJournalKey='he-gpu-journal-v1';
 function gpuJournalRead(){try{return JSON.parse(localStorage.getItem(gpuJournalKey)||'[]')}catch{return []}}
-function gpuJournal(stage,detail={}){try{const rows=gpuJournalRead();rows.push({time:new Date().toISOString(),stage,version:'0.66.43',safe:new URLSearchParams(location.search).get('safe')==='1',...detail});localStorage.setItem(gpuJournalKey,JSON.stringify(rows.slice(-100)))}catch{}}
+function gpuJournal(stage,detail={}){try{const rows=gpuJournalRead();rows.push({time:new Date().toISOString(),stage,version:'0.66.44',safe:new URLSearchParams(location.search).get('safe')==='1',...detail});localStorage.setItem(gpuJournalKey,JSON.stringify(rows.slice(-100)))}catch{}}
 gpuJournal('Inicio de página',{retry:new URLSearchParams(location.search).get('bootRetry')==='1'});
 const startup=startupProfiler();window.heGameStarted=false;window.heGameBootRestarting=false;const bootParams=new URLSearchParams(location.search);
 const labCases=['base','shadows','particles','fog','post','gi','gi-temporal','ssr','aa','combined'];
@@ -182,7 +182,7 @@ window.heGameStartupRetry=(error,shadowRetry=false)=>{
  },450);
  return true;
 };
-const scene=new T.Scene();scene.background=new T.Color(0x080808);const camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.05,100);camera.rotation.order='YXZ';camera.position.set(0,1.65,4);scene.add(camera);const level=await gameLevel(),baseGraphicsPost={...(level.post||{})};const profileDeviceKey='he-graphics-profile-'+(new URLSearchParams(location.search).get('mode')==='draft'||new URLSearchParams(location.search).get('world')==='local'?'local':'published');let profileOverride='project';try{const saved=localStorage.getItem(profileDeviceKey);if(['auto','high','standard','mobile','scene'].includes(saved))profileOverride=saved}catch{}let currentGraphics=resolveProfile(level.graphicsProfiles,profileOverride);level.post=applyProfile(baseGraphicsPost,currentGraphics);
+const scene=new T.Scene();scene.background=new T.Color(0x080808);const camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.05,100);camera.rotation.order='YXZ';camera.position.set(0,1.65,4);scene.add(camera);const level=await gameLevel(),baseGraphicsPost={...(level.post||{})};startup.configure(level.name,level.gameUI?.loadingBackground);const profileDeviceKey='he-graphics-profile-'+(new URLSearchParams(location.search).get('mode')==='draft'||new URLSearchParams(location.search).get('world')==='local'?'local':'published');let profileOverride='project';try{const saved=localStorage.getItem(profileDeviceKey);if(['auto','high','standard','mobile','scene'].includes(saved))profileOverride=saved}catch{}let currentGraphics=resolveProfile(level.graphicsProfiles,profileOverride);level.post=applyProfile(baseGraphicsPost,currentGraphics);
 // Start audio downloads/decodes before renderer creation and GLB warmup.
 const sound=spatialAudio(v=>{if(window.heGameStarted)message(v);else console.warn('Audio',v)});
 const emitters=level.objects.filter(d=>d.type==='Sonido'),bindings=objectAudio(level.objects,sound);
@@ -548,7 +548,7 @@ if(singleSky.baked){
  skyWidthControl.value='0';shadowManager.setSkyWidth(0);
  $('dualSkyStatus').textContent=retryBoot?'Reinicio de GPU · cobertura completa':'Mapa estático no disponible · cobertura completa';
 }
-shadowRefresh=()=>shadowManager.invalidate();const batchControl=document.createElement('button');batchControl.style.position='static';batchControl.textContent='Arquitectura: '+(architectureBatch?.stats||'sin lotes');batchControl.onclick=()=>{architectureBatch?.disable();batchControl.textContent='Arquitectura sin agrupar';batchControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(batchControl);const instanceControl=document.createElement('button');instanceControl.style.position='static';const instanceLabel=()=>{if(!instanceControl.disabled)instanceControl.textContent='Instancing: '+(instanceBatch?.stats||'sin lotes')};instanceLabel();instanceControl.onclick=()=>{instanceBatch?.disable();instanceControl.textContent='Instancing desactivado';instanceControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(instanceControl);const physicsInfo=document.createElement('div');$('graphics').append(physicsInfo);physicsInfo.textContent='Físicas: '+physics.stats();const profiler=createProfiler(renderer,'Juego · 0.66.43',()=>roots,()=>scene,()=>objects,shadowManager);
+shadowRefresh=()=>shadowManager.invalidate();const batchControl=document.createElement('button');batchControl.style.position='static';batchControl.textContent='Arquitectura: '+(architectureBatch?.stats||'sin lotes');batchControl.onclick=()=>{architectureBatch?.disable();batchControl.textContent='Arquitectura sin agrupar';batchControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(batchControl);const instanceControl=document.createElement('button');instanceControl.style.position='static';const instanceLabel=()=>{if(!instanceControl.disabled)instanceControl.textContent='Instancing: '+(instanceBatch?.stats||'sin lotes')};instanceLabel();instanceControl.onclick=()=>{instanceBatch?.disable();instanceControl.textContent='Instancing desactivado';instanceControl.disabled=true;shadowManager.invalidate()};document.getElementById('graphics').append(instanceControl);const physicsInfo=document.createElement('div');$('graphics').append(physicsInfo);physicsInfo.textContent='Físicas: '+physics.stats();const profiler=createProfiler(renderer,'Juego · 0.66.44',()=>roots,()=>scene,()=>objects,shadowManager);
 let frozen=false,freezeTime=0,disabledControls=[];
 function freezeBenchmark(value){
  if(value===frozen)return;
@@ -741,7 +741,7 @@ function beginGameplay(){if(labActive){if(startupReduced||!renderer.backend?.dev
  if((startupReduced||!fx&&!refining)&&!document.getElementById('lightRenderNotice')){
   const notice=document.createElement('button');
   notice.style.cssText='position:fixed;top:12px;right:auto;bottom:auto;left:50%;transform:translateX(-50%);z-index:9999;background:#331e12;color:white;padding:10px;width:min(78vw,540px);height:auto;overflow-wrap:anywhere';
-  notice.textContent=(startupReduced?'0.66.43 · WebGL 2 · Sombras y efectos desactivados':'Postprocesado no disponible · '+fxError)+' · Reiniciar con efectos';
+  notice.textContent=(startupReduced?'0.66.44 · WebGL 2 · Sombras y efectos desactivados':'Postprocesado no disponible · '+fxError)+' · Reiniciar con efectos';
   notice.onclick=()=>{if(!confirm('¿Reiniciar la escena con efectos? Se perderá el progreso de esta partida.'))return;const u=new URL(location.href);u.searchParams.delete('safe');u.searchParams.set('bootRetry','1');location.replace(u.href)};
   document.body.append(notice);
  }
@@ -761,13 +761,44 @@ async function prepareFirstFrames(){
    const initialRotation=camera.rotation.clone();
    try{for(let i=1;i<=8;i++){
     if(window.heGameBootRestarting||gameGpuStopped)return;
-    startup.stage('Precalentamiento GPU · vista '+i+' de 8');gpuJournal('Precalentamiento',{view:i});
+    startup.stage('Preparando vistas',i-1,8);gpuJournal('Precalentamiento',{view:i});
     await new Promise(resolve=>requestAnimationFrame(resolve));
     if(window.heGameBootRestarting||gameGpuStopped)return;
     camera.rotation.set(pitch,yaw+(i%8)*Math.PI/4,0);camera.updateMatrixWorld(true);
-    directRender();await waitGPUReady(renderer,ipadDevice?15000:8000);
+    if(refining||startupReduced||labActive)directRender();else renderGameOutput();await waitGPUReady(renderer,ipadDevice?15000:8000);
     startup.mark('Precalentamiento GPU · vista '+i);
    }}finally{camera.rotation.copy(initialRotation);camera.updateMatrixWorld(true)}
+   startup.stage('Preparando vistas',8,8);
+   if(!refining&&!startupReduced&&!labActive){
+    const stopped=()=>window.heGameBootRestarting||gameGpuStopped||gameGPUReleased;
+    const warmFrame=async()=>{
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     if(stopped())return;
+     if(renderer.shadowMap.enabled)shadowManager.tick(performance.now(),budget.lights,budget.level);
+     renderGameOutput();
+     await waitGPUReady(renderer,ipadDevice?15000:8000);
+    };
+    if(lamp.userData.lampActive){
+     startup.stage('Preparando linterna');
+     try{
+      lamp.userData.lampActive=false;lamp.intensity=0;
+      await warmFrame();
+     }finally{syncLamp()}
+     if(stopped())return;
+     await warmFrame();
+     if(stopped())return;
+     startup.mark('Linterna · apagado y restauración');
+    }
+    const start=performance.now();let stable=0,n=0;
+    while(stable<5&&n<36&&performance.now()-start<1800){
+     startup.stage('Estabilizando imagen');
+     const t=performance.now();
+     await warmFrame();
+     if(stopped())return;
+     stable=performance.now()-t<50?stable+1:0;n++;
+    }
+    startup.mark('Estabilización · '+n+' fotogramas');
+   }
    gpuJournal('Precalentamiento completado');
   }
   if(!refining&&!priorityAudioDone){startup.stage('Preparando música de entrada…');await Promise.race([priorityAudio,new Promise(r=>setTimeout(r,1500))])}
